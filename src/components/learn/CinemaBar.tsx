@@ -221,7 +221,7 @@ export function CinemaBar({ director }: { director: TourDirector }) {
   // ---- the sync law: words arrive as the voice says them -----------------
   // (hooks run unconditionally — the bar may appear mid-life at any stop)
   const caption = useSyncedCaption(stop, director.beatProgress);
-  const staticCaption = stop?.source !== 'stop' || !beat;
+  const staticCaption = stop?.source !== 'stop' || !beat || director.authoredRoam;
   const shown = staticCaption ? stop?.text ?? '' : caption.shown;
   const streaming = !staticCaption && caption.streaming;
   const textRef = useRef<HTMLParagraphElement>(null);

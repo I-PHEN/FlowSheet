@@ -151,6 +151,7 @@ export function useTourDirector(synthesize?: (ref: Ref) => RoamCaption | null) {
   const [pace, setPace] = useState<Pace>('guided');
   const [playing, setPlaying] = useState(true);
   const [roamStop, setRoamStop] = useState<DirectorStop | null>(null);
+  const [authoredRoam, setAuthoredRoam] = useState(false);
   const [cam, setCam] = useState<CamIntent | null>(null);
   const [beatProgress, setBeatProgress] = useState(0);
   const beatProgressRef = useRef(0);
@@ -159,6 +160,8 @@ export function useTourDirector(synthesize?: (ref: Ref) => RoamCaption | null) {
   const pendingAudioSeekRef = useRef<{ beatIndex: number; seconds: number } | null>(null);
   const resumePositionRef = useRef<{ seconds: number; duration: number } | null>(null);
   const completionArmedRef = useRef<string | null>(null);
+  const naturallyEndedScriptRef = useRef<string | null>(null);
+  const timerRef = useRef<number | null>(null);
   const restartAfterSeekRef = useRef(false);
   const seqRef = useRef(0);
   const suppressNarratorAdvanceRef = useRef(false);
@@ -166,6 +169,14 @@ export function useTourDirector(synthesize?: (ref: Ref) => RoamCaption | null) {
     const boundedDuration = Math.max(0.001, duration);
     const boundedSeconds = Math.max(0, Math.min(boundedDuration, seconds));
     const progress = boundedSeconds / boundedDuration;
+    if (progress < 1 && completionArmedRef.current !== null) {
+      completionArmedRef.current = null;
+      if (timerRef.current != null) {
+        window.clearTimeout(timerRef.current);
+        timerRef.current = null;
+      }
+    }
+    if (progress < 1) naturallyEndedScriptRef.current = null;
     positionRef.current = { seconds: boundedSeconds, duration: boundedDuration };
     beatProgressRef.current = progress;
     setBeatProgress(progress);
@@ -203,7 +214,6 @@ export function useTourDirector(synthesize?: (ref: Ref) => RoamCaption | null) {
   // the auto-advance timer (voice-gap / reading dwell) — same cancellation
   // contract as the camera phases; declared here so every thread action
   // below can clear both
-  const timerRef = useRef<number | null>(null);
   const clearTimer = useCallback(() => {
     if (timerRef.current != null) {
       window.clearTimeout(timerRef.current);
@@ -216,6 +226,7 @@ export function useTourDirector(synthesize?: (ref: Ref) => RoamCaption | null) {
   const start = useCallback(
     (t: Tour, at = 0) => {
       completionArmedRef.current = null;
+      naturallyEndedScriptRef.current = null;
       restartAfterSeekRef.current = false;
       pendingAudioSeekRef.current = null;
       resumePositionRef.current = null;
@@ -229,6 +240,7 @@ export function useTourDirector(synthesize?: (ref: Ref) => RoamCaption | null) {
       setPace('guided');
       setPlaying(true);
       setRoamStop(null);
+      setAuthoredRoam(false);
       aim(t.steps[i]); // an overview stop opens wide — the whole plant first
     },
     [aim, clearTimer, clearCamPhase],
@@ -237,6 +249,7 @@ export function useTourDirector(synthesize?: (ref: Ref) => RoamCaption | null) {
   const end = useCallback(() => {
     if (!tour) return; // nothing to end — don't yank the camera either
     completionArmedRef.current = null;
+    naturallyEndedScriptRef.current = null;
     restartAfterSeekRef.current = false;
     pendingAudioSeekRef.current = null;
     resumePositionRef.current = null;
@@ -245,6 +258,7 @@ export function useTourDirector(synthesize?: (ref: Ref) => RoamCaption | null) {
     clearCamPhase();
     setTour(null);
     setRoamStop(null);
+    setAuthoredRoam(false);
     fit(); // the tour lands on the whole plant, and stays there
   }, [tour, fit, clearTimer, clearCamPhase]);
 
@@ -252,6 +266,7 @@ export function useTourDirector(synthesize?: (ref: Ref) => RoamCaption | null) {
     (i: number) => {
       if (!tour) return;
       completionArmedRef.current = null;
+      naturallyEndedScriptRef.current = null;
       restartAfterSeekRef.current = false;
       pendingAudioSeekRef.current = null;
       resumePositionRef.current = null;
@@ -263,6 +278,7 @@ export function useTourDirector(synthesize?: (ref: Ref) => RoamCaption | null) {
       setPace('guided'); // jumping is a thread action — playback continues
       setPlaying(true);
       setRoamStop(null);
+      setAuthoredRoam(false);
       aim(tour.steps[c]);
     },
     [tour, aim, clearTimer, clearCamPhase],
@@ -281,7 +297,7 @@ export function useTourDirector(synthesize?: (ref: Ref) => RoamCaption | null) {
 
   const pause = useCallback(() => {
     const beat = tour?.steps[idx];
-    if (isNarrativeBeat(beat) && narrator.scriptOn() === stepScript(beat)) {
+    if (isNarrativeBeat(beat) && narrator.state === 'speaking' && narrator.scriptOn() === stepScript(beat)) {
       const duration = narrator.durationSeconds();
       const seconds = narrator.currentSeconds();
       if (duration !== null && seconds !== null) setPosition(seconds, duration);
@@ -294,6 +310,7 @@ export function useTourDirector(synthesize?: (ref: Ref) => RoamCaption | null) {
     clearCamPhase(); // a pending dive must not fire into a paused tour
     setPace('roam');
     setPlaying(false); // pause = silence, like any video
+    setAuthoredRoam(false);
   }, [tour, idx, clearCamPhase, clearTimer, setPosition]);
 
   const resume = useCallback(() => {
@@ -310,6 +327,7 @@ export function useTourDirector(synthesize?: (ref: Ref) => RoamCaption | null) {
     setPace('guided');
     setPlaying(true);
     setRoamStop(null);
+    setAuthoredRoam(false);
     if (tour) aim(tour.steps[idx]);
   }, [tour, idx, aim, clearTimer, clearCamPhase]);
 
@@ -318,6 +336,7 @@ export function useTourDirector(synthesize?: (ref: Ref) => RoamCaption | null) {
     (ref: Ref) => {
       if (!tour) return;
       completionArmedRef.current = null;
+      naturallyEndedScriptRef.current = null;
       restartAfterSeekRef.current = false;
       pendingAudioSeekRef.current = null;
       resumePositionRef.current = { ...positionRef.current };
@@ -331,7 +350,9 @@ export function useTourDirector(synthesize?: (ref: Ref) => RoamCaption | null) {
         // the click landed on an authored stop — show it, thread stays there
         setIdx(hit);
         setRoamStop(null);
+        setAuthoredRoam(true);
       } else {
+        setAuthoredRoam(false);
         const made = synthesize?.(ref) ?? null;
         setRoamStop(
           made
@@ -452,7 +473,7 @@ export function useTourDirector(synthesize?: (ref: Ref) => RoamCaption | null) {
     const expectedScript = stepScript(currentBeat);
     const silentClock = !audio.prefs.voice || audio.narration === 'error' || audio.narration === 'blocked';
     const tick = (now: number) => {
-      const live = narrator.scriptOn() === expectedScript;
+      const live = narrator.state === 'speaking' && narrator.scriptOn() === expectedScript;
       const duration = live ? narrator.durationSeconds() : null;
       const seconds = live ? narrator.currentSeconds() : null;
       if (duration !== null && seconds !== null) {
@@ -554,6 +575,7 @@ export function useTourDirector(synthesize?: (ref: Ref) => RoamCaption | null) {
     const unsub = narrator.subscribe((s, cause) => {
       const from = prevNarr.current;
       prevNarr.current = s;
+      if (s === 'loading' || s === 'speaking' || cause === 'stopped') naturallyEndedScriptRef.current = null;
       if (s === 'speaking') {
         speakingScriptRef.current = narrator.scriptOn();
         suppressNarratorAdvanceRef.current = false;
@@ -564,6 +586,7 @@ export function useTourDirector(synthesize?: (ref: Ref) => RoamCaption | null) {
         return;
       }
       if (s === 'idle' && cause === 'ended' && from === 'speaking' && speakingScriptRef.current === script) {
+        naturallyEndedScriptRef.current = script;
         if (currentBeat) setPosition(positionRef.current.duration, positionRef.current.duration);
         armCompletion();
       }
@@ -580,8 +603,17 @@ export function useTourDirector(synthesize?: (ref: Ref) => RoamCaption | null) {
 
   useEffect(() => {
     if (!currentBeat || pace !== 'guided' || !playing || beatProgress !== 1) return;
+    const silent = !audio.prefs.voice || audio.narration === 'error' || audio.narration === 'blocked';
+    const naturallyEnded = audio.narration === 'idle' && narrator.state === 'idle' &&
+      naturallyEndedScriptRef.current === stepScript(currentBeat);
+    if (!silent && !naturallyEnded) {
+      if (narrator.state !== 'speaking' || narrator.scriptOn() !== stepScript(currentBeat)) return;
+      const duration = narrator.durationSeconds();
+      const seconds = narrator.currentSeconds();
+      if (duration === null || seconds === null || seconds < duration) return;
+    }
     armCompletion();
-  }, [currentBeat, pace, playing, beatProgress, clockEpoch, armCompletion]);
+  }, [currentBeat, pace, playing, beatProgress, clockEpoch, audio.prefs.voice, audio.narration, armCompletion]);
 
   // Legacy tours retain their reading-time dwell.
   useEffect(() => {
@@ -630,6 +662,7 @@ export function useTourDirector(synthesize?: (ref: Ref) => RoamCaption | null) {
     pace,
     playing,
     stop,
+    authoredRoam,
     spotlights,
     cam,
     audio,

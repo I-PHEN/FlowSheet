@@ -190,11 +190,33 @@ await check('roaming captions do not inherit documentary beat progress', () => w
   assert.ok(view().includes('Roaming caption is independent'), 'roaming caption inherited beat progress');
 }, true));
 
+await check('authored documentary caption remains visible when roaming to another beat', () => withDirector(async ({ current, clock, view }) => {
+  await act(async () => { current().start(documentary); });
+  await act(async () => { current().roamTo({ type: 'unit', id: 'B' }); });
+  assert.equal(current().idx, 1);
+  assert.equal(current().playing, false);
+  assert.ok(view().includes('One two three four five six.'), 'authored roam caption is blank');
+  await clock.advance(5000);
+  assert.equal(current().beatProgress, 0, 'roaming restarted the documentary clock');
+}, true));
+
 await check('pause and resume preserve 60 local seconds in 120-second audio', () => withDirector(async ({ current, speaking, media }) => {
   await act(async () => { current().start(documentary); });
   await speaking(60, 120);
   await act(async () => { current().pause(); });
   await act(async () => { current().resume(); });
+  await speaking(0, 120);
+  assert.equal(media.currentTime, 60);
+}));
+
+await check('loading ignores stale stopped-media time and retains 60 local seconds', () => withDirector(async ({ current, speaking, media, clock }) => {
+  await act(async () => { current().start(documentary); });
+  await speaking(60, 120);
+  await act(async () => { current().pause(); });
+  media.currentTime = 0; // a stopped audio element remains readable during the next load
+  await act(async () => { current().resume(); });
+  await clock.advance(16);
+  assert.ok(current().beatProgress > 0.49 && current().beatProgress < 0.51, 'loading rewound the retained clock');
   await speaking(0, 120);
   assert.equal(media.currentTime, 60);
 }));
@@ -229,6 +251,33 @@ await check('endpoint seek during landing re-arms completion and advances', () =
   await clock.advance(900);
   await clock.advance(900);
   assert.equal(current().idx, 1);
+}));
+
+await check('authored terminal during loading waits for resolved media timing', () => withDirector(async ({ current, clock }) => {
+  await act(async () => { current().start(documentary, 1); });
+  await act(async () => { current().seekBy(80); });
+  assert.equal(current().beatProgress, 1);
+  await clock.advance(900);
+  assert.ok(current().tour, 'unresolved authored endpoint ended the tour');
+}));
+
+await check('longer loaded audio cancels a stale terminal landing timer', () => withDirector(async ({ current, speaking, clock }) => {
+  await act(async () => { current().start(documentary, 1); });
+  await act(async () => { current().seekBy(80); });
+  await speaking(0, 120);
+  assert.ok(current().beatProgress > 0.66 && current().beatProgress < 0.67, 'live duration did not correct progress');
+  await clock.advance(900);
+  assert.ok(current().tour, 'stale authored landing timer ended the tour');
+}));
+
+await check('authoritative subterminal timing cancels an armed landing timer', () => withDirector(async ({ current, speaking, media, clock }) => {
+  await act(async () => { current().start(documentary, 1); });
+  await speaking(120, 120);
+  media.currentTime = 80;
+  await clock.advance(16);
+  assert.ok(current().beatProgress > 0.66 && current().beatProgress < 0.67, 'live clock did not move below terminal');
+  await clock.advance(900);
+  assert.ok(current().tour, 'armed landing timer survived authoritative subterminal timing');
 }));
 
 await check('voice-off intentional stop continues silently without terminal jump', () => withDirector(async ({ current, speaking, clock }) => {
