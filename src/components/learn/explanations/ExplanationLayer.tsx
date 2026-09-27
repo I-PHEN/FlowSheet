@@ -4,6 +4,7 @@ import { resolveAnchorBox } from '@/lib/flowsheet/explanationGeometry';
 import type { PlantLayout } from '@/lib/flowsheet/layout';
 import type { NarrativeMetric } from '@/lib/narrative/types';
 import type { ExplanationScene, VisualPrimitive } from '@/lib/narrative/visuals/types';
+import type { Focus } from '@/components/flowsheet/Diagram';
 import { ExplanationBoundary } from './ExplanationBoundary';
 import { MetricCallout } from './MetricCallout';
 import { ProcessParticles } from './ProcessParticles';
@@ -20,6 +21,49 @@ export interface ExplanationLayerProps {
 }
 
 type ActiveExplanationProps = Omit<ExplanationLayerProps, 'scene'> & { scene: ExplanationScene };
+
+function safeScene(value: unknown): ExplanationScene | null {
+  try {
+    if (!value || typeof value !== 'object') return null;
+    const scene = value as ExplanationScene;
+    const focus = (ref: unknown): ref is Focus => !!ref && typeof ref === 'object' &&
+      ((ref as Focus).type === 'unit' || (ref as Focus).type === 'stream') &&
+      typeof (ref as Focus).id === 'string';
+    const refs = (items: unknown): items is Focus[] => Array.isArray(items) && items.every(focus);
+    const species = (items: unknown): items is string[] =>
+      Array.isArray(items) && items.every((item) => typeof item === 'string');
+    if (!focus(scene.anchor) || !Array.isArray(scene.primitives)) return null;
+    const valid = scene.primitives.every((item) => {
+      if (!item || typeof item !== 'object') return false;
+      const primitive = item as VisualPrimitive;
+      switch (primitive.kind) {
+        case 'particle-flow':
+          return refs(primitive.refs) && species(primitive.species) &&
+            (primitive.direction === 'forward' || primitive.direction === 'reverse');
+        case 'loop':
+          return refs(primitive.refs) &&
+            (primitive.purgeRef === undefined || focus(primitive.purgeRef));
+        case 'reaction':
+          return focus(primitive.anchor) && species(primitive.species) && Number.isFinite(primitive.intensity);
+        case 'heat':
+          return focus(primitive.anchor) && (primitive.direction === 'in' || primitive.direction === 'out') &&
+            Number.isFinite(primitive.intensity);
+        case 'pressure':
+          return focus(primitive.anchor) && Number.isFinite(primitive.intensity);
+        case 'capture':
+        case 'phase-change':
+          return focus(primitive.anchor) && refs(primitive.refs) && species(primitive.species);
+        case 'metric':
+          return focus(primitive.anchor) && typeof primitive.metricId === 'string';
+        default:
+          return false;
+      }
+    });
+    return valid ? scene : null;
+  } catch {
+    return null;
+  }
+}
 
 function ExplanationContent({ view, viewportPx, layout, scene, metrics, progress, reducedMotion }: ActiveExplanationProps) {
   if (!resolveAnchorBox(layout, scene.anchor)) return null;
@@ -41,13 +85,14 @@ function ExplanationContent({ view, viewportPx, layout, scene, metrics, progress
         progress={progress} reducedMotion={reducedMotion}
       />)}
       {cutaways.length > 0 && <UnitCutaway
-        layout={layout} primitives={cutaways} view={view} scale={scale}
+        layout={layout} primitives={cutaways} view={view} viewportPx={viewportPx} scale={scale}
         progress={progress} reducedMotion={reducedMotion}
       />}
       {metricsToShow.map((primitive, index) => {
         const box = resolveAnchorBox(layout, primitive.anchor);
         return box && <MetricCallout key={index} box={box} metricId={primitive.metricId}
           metrics={metrics} index={index} view={view} scale={scale}
+          viewportPx={viewportPx}
           progress={progress} reducedMotion={reducedMotion} />;
       })}
     </svg>;
@@ -56,6 +101,11 @@ function ExplanationContent({ view, viewportPx, layout, scene, metrics, progress
 export function ExplanationLayer(props: ExplanationLayerProps) {
   if (!props.scene) return null;
   return <ExplanationBoundary sceneKey={props.scene}>
-    <ExplanationContent {...props} scene={props.scene} />
+    <SafeExplanationContent {...props} scene={props.scene} />
   </ExplanationBoundary>;
+}
+
+function SafeExplanationContent(props: ActiveExplanationProps) {
+  const scene = safeScene(props.scene);
+  return scene ? <ExplanationContent {...props} scene={scene} /> : null;
 }

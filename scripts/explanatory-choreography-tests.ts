@@ -3,7 +3,7 @@
 import { isDeepStrictEqual } from 'node:util';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { createElement } from 'react';
+import React, { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import TestRenderer, { act } from 'react-test-renderer';
 import { narrator } from '../src/lib/audio/narration';
@@ -16,11 +16,13 @@ import { FLASH_LAYOUT } from '../src/lib/flowsheet/flashLayout';
 import { openSide, resolveAnchorBox, resolveStreamPath } from '../src/lib/flowsheet/explanationGeometry';
 import { ExplanationLayer } from '../src/components/learn/explanations/ExplanationLayer';
 import { ExplanationBoundary } from '../src/components/learn/explanations/ExplanationBoundary';
+import * as canvasCamera from '../src/components/flowsheet/Canvas';
 import { formatMetricAtProgress } from '../src/components/learn/explanations/MetricCallout';
 import { makeReferenceNarrative } from '../src/lib/narrative/reference';
 import { validateNarrative } from '../src/lib/narrative/validate';
 import { expandExplanation, SUPPORTED_PRESETS } from '../src/lib/narrative/visuals/presets';
 import type { DomainPreset, ExplanationInstruction } from '../src/lib/narrative/visuals/types';
+import type { NarrativeMetric } from '../src/lib/narrative/types';
 
 let passed = 0;
 let failed = 0;
@@ -116,12 +118,12 @@ check('captions consume director progress', /useSyncedCaption\(\s*stop,\s*direct
 check('caption hook has no private animation clock', !/requestAnimationFrame/.test(captionSource));
 check('fallback completion uses terminal beat progress', /beatProgress !== 1/.test(directorSource));
 check('one completion guard owns terminal signals', /completionArmedRef/.test(directorSource));
-check('J and L seek ten seconds in the documentary',
-  /e\.key\.toLowerCase\(\) === 'j'/.test(directorSource) && /e\.key\.toLowerCase\(\) === 'l'/.test(directorSource));
-check('arrows retain whole-beat chapter navigation',
+check('J and L are documentary seek keys',
+  /e\.key\.toLowerCase\(\) === 'j'/.test(directorSource) && /=== 'l'/.test(directorSource));
+check('arrow keys retain whole-beat chapter navigation',
   /e\.key === 'ArrowRight'[\s\S]*?next\(\)/.test(directorSource) &&
-    /e\.key === 'ArrowLeft'[\s\S]*?prev\(\)/.test(directorSource));
-check('keyboard navigation ignores editable focus',
+  /e\.key === 'ArrowLeft'[\s\S]*?prev\(\)/.test(directorSource));
+check('keyboard seek ignores editable focus',
   /tagName === 'INPUT'[\s\S]*?tagName === 'TEXTAREA'[\s\S]*?isContentEditable/.test(directorSource));
 
 const resolveCue = (choreography as typeof choreography & {
@@ -470,6 +472,147 @@ const cutawayXs = [...multiUnitSvg.matchAll(/transform="translate\(([-\d.]+) [-\
 check('one cutaway presentation places primitives at their own unit anchors',
   multiUnitSvg.includes('REACTION') && multiUnitSvg.includes('HEAT IN') &&
   cutawayXs.length === 2 && cutawayXs[1] - cutawayXs[0] > 200);
+
+// Task 8: runtime failures, static equivalents, and viewport-safe placement.
+const task8Props = {
+  view: { x: 0, y: 0, w: 1200, h: 620 }, viewportPx: { width: 1200, height: 620 },
+  layout: FLASH_LAYOUT, scene: flashScene, metrics: [], progress: 0.1, reducedMotion: true,
+};
+check('reduced motion renders arrows without moving particle circles',
+  renderExplanation(0.1, true, { ...flashScene,
+    primitives: flashScene.primitives.filter((primitive) => primitive.kind === 'particle-flow'),
+  }).includes('<path') && !renderExplanation(0.1, true, { ...flashScene,
+    primitives: flashScene.primitives.filter((primitive) => primitive.kind === 'particle-flow'),
+  }).includes('<circle cx='));
+const staticMetric = renderToStaticMarkup(createElement(ExplanationLayer, {
+  ...task8Props, scene: metricScene,
+  metrics: [{ key: 'productionTpd', label: 'Output', raw: 0.17, display: '17%' }],
+}));
+check('reduced motion shows final metric at the start of a cue', staticMetric.includes('17%'));
+for (const bad of [
+  { ...flashScene, primitives: null },
+  { ...flashScene, primitives: [null] },
+  { ...flashScene, primitives: [{ kind: 'phase-change', anchor: flashScene.anchor, species: null }] },
+  { ...flashScene, anchor: null },
+  { ...flashScene, primitives: [{ kind: 'unknown' }] },
+]) {
+  let empty = false;
+  try {
+    empty = renderToStaticMarkup(createElement(ExplanationLayer, {
+      ...task8Props, scene: bad as unknown as typeof flashScene,
+    })) === '';
+  } catch { /* malformed scenes must resolve without relying on React recovery */ }
+  check('malformed runtime scene resolves to an empty overlay', empty);
+}
+check('renderers expose no graph or project mutation callbacks',
+  !explanationSources.some((item) => /\b(onChange|onConnect|onDelete|onMove|setGraph|updateNode|updateEdge|saveProject|dispatch)\b/.test(item)));
+
+const placedScene = {
+  anchor: { type: 'unit' as const, id: 'DRUM' },
+  primitives: [
+    { kind: 'reaction' as const, anchor: flashScene.anchor, species: ['A'], intensity: 1 },
+    { kind: 'heat' as const, anchor: flashScene.anchor, direction: 'in' as const, intensity: 1 },
+    { kind: 'particle-flow' as const, refs: flashInstruction.refs!, direction: 'forward' as const, species: [] },
+    { kind: 'metric' as const, anchor: flashScene.anchor, metricId: 'productionTpd' },
+  ],
+};
+const placementSvg = (w: number, h: number, anchor: { x: number; y: number; w: number; h: number }) =>
+  renderToStaticMarkup(createElement(ExplanationLayer, {
+    ...task8Props, view: { x: 0, y: 0, w, h }, viewportPx: { width: w, height: h },
+    layout: { ...FLASH_LAYOUT, units: [{ ...FLASH_LAYOUT.units[0], id: 'DRUM', ...anchor }] },
+    scene: placedScene, metrics: [{ key: 'productionTpd', label: 'Output', raw: 17, display: '17%' }],
+  }));
+const firstPlacement = (svg: string) => {
+  const match = svg.match(/transform="translate\(([-\d.]+) ([-\d.]+)\) scale\([^)]+\)"/);
+  return match ? { x: Number(match[1]), y: Number(match[2]) } : null;
+};
+for (const [w, h] of [[1280, 720], [1280, 520], [768, 1024], [390, 844]]) {
+  const svg = placementSvg(w, h, { x: w / 2 - 40, y: h - 110, w: 80, h: 80 });
+  const at = firstPlacement(svg);
+  check(`${w}x${h} cutaway clears caption reserve and world margins`,
+    svg.includes('REACTION') && !!at && at.x >= 24 && at.x + 150 <= w - 24 &&
+    at.y >= 24 && at.y + 100 <= h - 76);
+}
+const above = firstPlacement(placementSvg(300, 400, { x: 110, y: 230, w: 80, h: 80 }));
+check('narrow view falls back above anchor when neither side fits', !!above && above.y + 100 <= 212);
+const cramped = placementSvg(300, 180, { x: 110, y: 40, w: 80, h: 80 });
+check('no fitting cutaway degrades to paths and metrics',
+  !cramped.includes('REACTION') && !cramped.includes('HEAT IN') && cramped.includes('<path') && cramped.includes('17%'));
+const scaledPlacement = renderToStaticMarkup(createElement(ExplanationLayer, {
+  ...task8Props, view: { x: 0, y: 0, w: 1200, h: 620 },
+  viewportPx: { width: 600, height: 310 },
+  layout: { ...FLASH_LAYOUT, units: [{ ...FLASH_LAYOUT.units[0], id: 'DRUM', x: 540, y: 495, w: 80, h: 80 }] },
+  scene: placedScene,
+}));
+const scaledAt = firstPlacement(scaledPlacement);
+check('caption reserve converts viewport pixels into visible world coordinates',
+  !!scaledAt && scaledAt.y + 200 <= 468 && scaledAt.x >= 24 && scaledAt.x + 300 <= 1176);
+
+let primitiveFailureIsolated = false;
+let sameSceneLatched = false;
+let nextSceneRecovered = false;
+let diagramMounts = 0;
+function DiagramSentinel() {
+  // The initializer detects remounts, not just a sibling being rendered again.
+  React.useState(() => { diagramMounts++; return true; });
+  return createElement('svg', { id: 'diagram' });
+}
+const explosiveMetric: NarrativeMetric = { key: 'productionTpd', label: 'Output', raw: 17, display: null as unknown as string };
+const safeMetric: NarrativeMetric = { key: 'productionTpd', label: 'Output', raw: 17, display: '17%' };
+const tree = (scene: typeof metricScene, metric: NarrativeMetric = safeMetric) => createElement('div', null,
+  createElement(DiagramSentinel), createElement(ExplanationLayer, { ...task8Props, scene, metrics: [metric] }));
+try {
+  console.error = () => {};
+  (globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+  let renderer: TestRenderer.ReactTestRenderer | undefined;
+  await act(async () => { renderer = TestRenderer.create(tree(metricScene)); });
+  await act(async () => renderer!.update(tree(metricScene, explosiveMetric)));
+  primitiveFailureIsolated = renderer!.root.findAllByType('svg').length === 1 && diagramMounts === 1;
+  await act(async () => renderer!.update(tree(metricScene)));
+  sameSceneLatched = renderer!.root.findAllByType('svg').length === 1;
+  await act(async () => renderer!.update(tree({ ...metricScene })));
+  nextSceneRecovered = renderer!.root.findAllByType('svg').length === 2 && diagramMounts === 1;
+  await act(async () => renderer!.unmount());
+} finally {
+  console.error = previousError;
+  (globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = previousActEnvironment;
+}
+check('throwing primitive hides only overlay and preserves mounted diagram', primitiveFailureIsolated);
+check('failed primitive remains hidden for the same scene', sameSceneLatched);
+check('next scene restores overlay without remounting diagram', nextSceneRecovered);
+
+const originalFetch = globalThis.fetch;
+const originalWindow = (globalThis as typeof globalThis & { window?: Window }).window;
+let ttsRequests = 0;
+try {
+  (globalThis as typeof globalThis & { window?: Window }).window = {
+    setTimeout, clearTimeout,
+  } as unknown as Window & typeof globalThis;
+  globalThis.fetch = async (input) => {
+    if (input !== '/api/tts') throw new Error('unexpected request');
+    ttsRequests++;
+    return new Response('unavailable', { status: 503 });
+  };
+  const failedScript = 'Task 8 failed narration fixture';
+  narrator.prefetch(failedScript);
+  narrator.prefetch(failedScript);
+  await narrator.speak(failedScript);
+  check('failed TTS reaches fallback-ready error state without duplicate requests',
+    ttsRequests === 1 && String(narrator.state) === 'error');
+} finally {
+  narrator.stop();
+  globalThis.fetch = originalFetch;
+  (globalThis as typeof globalThis & { window?: Window }).window = originalWindow;
+}
+check('director advances the cue clock when narration errors',
+  /audio\.narration === 'error'/.test(directorSource) &&
+  /silentClock[\s\S]*?setPosition\(fallbackSeconds, positionRef\.current\.duration\)/.test(directorSource));
+const cameraEase = (canvasCamera as typeof canvasCamera & {
+  cameraEase?: (frame: number, start: number, duration: number) => number;
+}).cameraEase;
+check('camera tween cannot extrapolate a negative view width before its first frame',
+  cameraEase?.(900, 1000, 520) === 0 && cameraEase(1260, 1000, 520) === 0.875 &&
+  cameraEase(1600, 1000, 520) === 1);
 
 console.log(`\nChoreography gate: ${passed} passed, ${failed} failed`);
 if (failed > 0) process.exit(1);

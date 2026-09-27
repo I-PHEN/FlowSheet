@@ -9,6 +9,7 @@ interface Props {
   layout: PlantLayout;
   primitives: CutawayPrimitive[];
   view: { x: number; y: number; w: number; h: number };
+  viewportPx: { width: number; height: number };
   scale: number;
   progress: number;
   reducedMotion: boolean;
@@ -53,7 +54,7 @@ function SymbolRow({ primitive, y, progress }: { primitive: CutawayPrimitive; y:
   }
 }
 
-export function UnitCutaway({ layout, primitives, view, scale, progress, reducedMotion }: Props) {
+export function UnitCutaway({ layout, primitives, view, viewportPx, scale, progress, reducedMotion }: Props) {
   const groups = new Map<string, { box: AnchorBox; primitives: CutawayPrimitive[] }>();
   for (const primitive of primitives) {
     const box = resolveAnchorBox(layout, primitive.anchor);
@@ -65,17 +66,31 @@ export function UnitCutaway({ layout, primitives, view, scale, progress, reduced
   }
   if (groups.size === 0) return null;
   const visible = reducedMotion ? 1 : Math.max(0, Math.min(1, progress));
+  const margin = 24;
+  const safeBottomWorld = view.y + view.h - (76 / Math.max(1, viewportPx.height)) * view.h;
   return <g opacity={visible} aria-hidden="true">
     {[...groups].map(([key, { box, primitives: groupPrimitives }]) => {
       const side = openSide(layout, box);
       const width = 150 / scale;
       const height = (groupPrimitives.length * 46 + 8) / scale;
       const gap = 18 / scale;
-      const requestedX = side === 'left' ? box.x - width - gap : side === 'right' ? box.x + box.w + gap : box.x + box.w / 2 - width / 2;
-      const requestedY = side === 'above' ? box.y - height - gap : box.y + box.h / 2 - height / 2;
-      const x = Math.max(view.x + gap, Math.min(requestedX, view.x + view.w - width - gap));
-      const y = Math.max(view.y + gap, Math.min(requestedY, view.y + view.h - height - gap));
-      return <g key={key} transform={`translate(${x} ${y}) scale(${1 / scale})`}>
+      const minX = view.x + margin;
+      const maxX = view.x + view.w - margin - width;
+      const minY = view.y + margin;
+      const maxY = safeBottomWorld - margin - height;
+      if (maxX < minX || maxY < minY) return null;
+      const sideY = Math.max(minY, Math.min(box.y + box.h / 2 - height / 2, maxY));
+      const sideOrder = side === 'left' ? ['left', 'right'] : ['right', 'left'];
+      const sideX = sideOrder.map((choice) => choice === 'left'
+        ? box.x - width - gap : box.x + box.w + gap).find((candidate) => candidate >= minX && candidate <= maxX);
+      const aboveX = Math.max(minX, Math.min(box.x + box.w / 2 - width / 2, maxX));
+      const aboveY = box.y - height - gap;
+      const placement = sideX === undefined
+        ? aboveY >= minY && aboveY <= maxY ? { x: aboveX, y: aboveY } : null
+        : { x: sideX, y: sideY };
+      if (!placement) return null;
+      return <g key={key} data-explanation-cutaway="" transform={`translate(${placement.x} ${placement.y}) scale(${1 / scale})`}>
+        <rect width={150} height={groupPrimitives.length * 46 + 8} fill="none" />
         <line x1={0} y1={0} x2={128} y2={0} strokeWidth={1} style={{ stroke: C.inkFaint }} />
         {groupPrimitives.map((primitive, index) => <SymbolRow key={index} primitive={primitive} y={18 + index * 46} progress={visible} />)}
       </g>;

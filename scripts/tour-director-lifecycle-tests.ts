@@ -126,8 +126,9 @@ async function withDirector(run: (context: {
   let director: Director | null = null;
   let renderer: ReactTestRenderer | null = null;
   function Harness() {
-    director = useTourDirector(() => ({ title: 'Roam', text: 'Roaming caption is independent.' }));
-    return showBar ? React.createElement(CinemaBar, { director }) : null;
+    const current = useTourDirector(() => ({ title: 'Roam', text: 'Roaming caption is independent.' }));
+    React.useEffect(() => { director = current; }, [current]);
+    return showBar ? React.createElement(CinemaBar, { director: current }) : null;
   }
   try {
     await act(async () => { renderer = create(React.createElement(Harness)); });

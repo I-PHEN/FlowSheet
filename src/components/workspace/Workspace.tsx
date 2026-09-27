@@ -225,6 +225,7 @@ export function Workspace() {
             explanation={director.activeExplanation}
             explanationProgress={director.explanationProgress}
             explanationMetrics={director.activeMetrics}
+            cinematic={director.tour !== null}
             onSelect={select}
           />
           {/* the tour lives on the stage — captions at the bottom, narration

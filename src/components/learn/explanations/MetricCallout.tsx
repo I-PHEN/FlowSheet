@@ -26,19 +26,24 @@ interface Props {
   metrics: NarrativeMetric[];
   index: number;
   view: { x: number; y: number; w: number; h: number };
+  viewportPx: { width: number; height: number };
   scale: number;
   progress: number;
   reducedMotion: boolean;
 }
 
-export function MetricCallout({ box, metricId, metrics, index, view, scale, progress, reducedMotion }: Props) {
+export function MetricCallout({ box, metricId, metrics, index, view, viewportPx, scale, progress, reducedMotion }: Props) {
   const metric = metrics.find((item) => String(item.key) === metricId);
   if (!metric) return null;
   const value = formatMetricAtProgress(metric.display, reducedMotion ? 1 : progress);
   if (!value) return null;
   const pad = 12 / scale;
-  const x = Math.max(view.x + pad, Math.min(box.x + box.w / 2, view.x + view.w - 170 / scale));
-  const y = Math.max(view.y + 28 / scale, Math.min(box.y - 18 / scale - index * 42 / scale, view.y + view.h - 10 / scale));
+  const safeBottomWorld = view.y + view.h - (76 / Math.max(1, viewportPx.height)) * view.h;
+  const maxX = view.x + view.w - 170 / scale - pad;
+  const maxY = safeBottomWorld - 24 / scale;
+  if (maxX < view.x + pad || maxY < view.y + 28 / scale) return null;
+  const x = Math.max(view.x + pad, Math.min(box.x + box.w / 2, maxX));
+  const y = Math.max(view.y + 28 / scale, Math.min(box.y - 18 / scale - index * 42 / scale, maxY));
   return <g transform={`translate(${x} ${y}) scale(${1 / scale})`} aria-label={`${metric.label}: ${value}`}>
     <line x1={0} y1={4} x2={18} y2={4} strokeWidth={1} style={{ stroke: C.inkFaint }} />
     <text x={24} y={7} fontSize={11} fontWeight={600} style={{ fill: C.ink }}>{value}</text>

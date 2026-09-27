@@ -30,6 +30,11 @@ import { FlowLayer } from './FlowLayer';
 
 type View = { x: number; y: number; w: number; h: number };
 
+export function cameraEase(frame: number, start: number, duration: number): number {
+  const progress = Math.max(0, Math.min(1, (frame - start) / duration));
+  return 1 - (1 - progress) ** 3;
+}
+
 export interface CanvasHandle {
   panTo: (box: Box, opts?: { immediate?: boolean }) => void;
   fit: () => void;
@@ -37,6 +42,8 @@ export interface CanvasHandle {
 }
 
 interface CanvasProps {
+  /** Reserve the bottom story rail while a narrated tour is on stage. */
+  cinematic?: boolean;
   /** the plant to draw (defaults to the SMR reference sheet) */
   layout?: PlantLayout;
   result: PlantResult;
@@ -102,7 +109,7 @@ function clampView(v: View, L: PlantLayout): View {
 }
 
 export const FlowsheetCanvas = forwardRef<CanvasHandle, CanvasProps>(function FlowsheetCanvas(
-  { layout, result, selected, spotlight, explanation = null, explanationProgress = 0, explanationMetrics = [], onSelect },
+  { layout, result, selected, spotlight, cinematic = false, explanation = null, explanationProgress = 0, explanationMetrics = [], onSelect },
   ref,
 ) {
   const L = layout ?? REFERENCE_LAYOUT;
@@ -122,7 +129,9 @@ export const FlowsheetCanvas = forwardRef<CanvasHandle, CanvasProps>(function Fl
   })();
   const wrapRef = useRef<HTMLDivElement>(null);
   const [viewportPx, setViewportPx] = useState({ width: 1, height: 1 });
-  const [reducedMotion, setReducedMotion] = useState(false);
+  const [reducedMotion, setReducedMotion] = useState(() =>
+    typeof window !== 'undefined' && !!window.matchMedia?.('(prefers-reduced-motion: reduce)').matches,
+  );
   useEffect(() => {
     const el = wrapRef.current;
     if (!el) return;
@@ -135,7 +144,6 @@ export const FlowsheetCanvas = forwardRef<CanvasHandle, CanvasProps>(function Fl
   useEffect(() => {
     const media = window.matchMedia?.('(prefers-reduced-motion: reduce)');
     if (!media) return;
-    setReducedMotion(media.matches);
     const onChange = (event: MediaQueryListEvent) => setReducedMotion(event.matches);
     media.addEventListener('change', onChange);
     return () => media.removeEventListener('change', onChange);
@@ -236,15 +244,14 @@ export const FlowsheetCanvas = forwardRef<CanvasHandle, CanvasProps>(function Fl
     const from = viewRef.current;
     const t0 = performance.now();
     const step = (t: number) => {
-      const p = Math.min(1, (t - t0) / 560);
-      const e = 1 - Math.pow(1 - p, 3);
+      const e = cameraEase(t, t0, 560);
       setView({
         x: from.x + (target.x - from.x) * e,
         y: from.y + (target.y - from.y) * e,
         w: from.w + (target.w - from.w) * e,
         h: from.h + (target.h - from.h) * e,
       });
-      if (p < 1) animRef.current = requestAnimationFrame(step);
+      if (e < 1) animRef.current = requestAnimationFrame(step);
     };
     animRef.current = requestAnimationFrame(step);
   }, [stopAnim, L]);
@@ -266,15 +273,14 @@ export const FlowsheetCanvas = forwardRef<CanvasHandle, CanvasProps>(function Fl
       const from = viewRef.current;
       const t0 = performance.now();
       const step = (t: number) => {
-        const p = Math.min(1, (t - t0) / 520);
-        const e = 1 - Math.pow(1 - p, 3);
+        const e = cameraEase(t, t0, 520);
         setView({
           x: from.x + (target.x - from.x) * e,
           y: from.y + (target.y - from.y) * e,
           w: from.w + (target.w - from.w) * e,
           h: from.h + (target.h - from.h) * e,
         });
-        if (p < 1) animRef.current = requestAnimationFrame(step);
+        if (e < 1) animRef.current = requestAnimationFrame(step);
       };
       animRef.current = requestAnimationFrame(step);
     },
@@ -499,7 +505,7 @@ export const FlowsheetCanvas = forwardRef<CanvasHandle, CanvasProps>(function Fl
 
       {/* zoom + flow controls */}
       <div
-        className="absolute bottom-3 right-3 z-10 flex overflow-hidden rounded-lg border"
+        className={`absolute right-3 z-10 flex overflow-hidden rounded-lg border transition-[bottom] duration-200 ${cinematic ? 'bottom-[180px] sm:bottom-[72px]' : 'bottom-3'}`}
         style={{ borderColor: C.bandLine, background: C.paper }}
       >
         <button

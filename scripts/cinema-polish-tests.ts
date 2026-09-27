@@ -292,7 +292,9 @@ console.log('\nH. FIX PACK A (music level · breathing camera · the hero player
   check('auto-tours open wide (overview) and land wide (outro)', /framing: 'fit'/.test(tour));
   check('safeTour forces open-wide/land-wide on AI tours too', /steps\[0\]\.framing = 'fit'/.test(tour) && /steps\[steps\.length - 1\]\.framing = 'fit'/.test(tour));
   check('BuildCanvas.fit is a flight, not a cut (shared tween)', /tweenView\(viewRef\.current, to/.test(build));
-  check('FlowsheetCanvas.fit is a flight, not a cut (eased rAF)', /\/ 560\)/.test(fcanvas) && /from\.w \+ \(target\.w - from\.w\) \* e/.test(fcanvas));
+  check('FlowsheetCanvas.fit is a flight, not a cut (eased rAF)',
+    /cameraEase\(t, t0, 560\)/.test(fcanvas) && /from\.w \+ \(target\.w - from\.w\) \* e/.test(fcanvas));
+  check('mobile tour zoom controls clear the caption', /cinematic \? 'bottom-\[180px\] sm:bottom-\[72px\]/.test(fcanvas));
 
   // the narrator's voice can be SEEN
   check('narrator.amplitude() exposes the live loudness (0..1)', /amplitude\(\): number \| null/.test(narr));
