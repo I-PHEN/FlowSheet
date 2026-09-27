@@ -31,6 +31,7 @@ import { TourIndex } from '@/components/learn/TourIndex';
 import { DetailPanel } from './DetailPanel';
 import { OperatePanel } from './OperatePanel';
 import { ColorAnswer, TutorHome } from './TutorPanel';
+import { makeReferenceNarrative } from '@/lib/narrative/reference';
 
 type Mode = 'learn' | 'operate';
 
@@ -52,6 +53,7 @@ export function Workspace() {
   // the whole canvas + every panel + every tooltip reads from this one solve
   const result = useMemo(() => run(spec), [spec]);
   const baseKpis = useMemo(() => run(baseCase()).kpis, []);
+  const documentary = useMemo(() => makeReferenceNarrative(result), [result]);
   const canvasRef = useRef<CanvasHandle>(null);
   const [selected, setSelected] = useState<Focus | null>(null);
   const [colors, setColors] = useState(false);
@@ -106,7 +108,7 @@ export function Workspace() {
     // The cinema owns the panel now: it collapses for the tour (useCinemaPanel)
     setColors(false);
     setSelected(null);
-    director.start(t);
+    director.start(t.id === 'walkthrough' ? documentary : t);
   };
 
   const select = (f: Focus | null) => {
@@ -220,6 +222,9 @@ export function Workspace() {
             result={result}
             selected={selected}
             spotlight={director.stop?.ref ?? null}
+            explanation={director.activeExplanation}
+            explanationProgress={director.explanationProgress}
+            explanationMetrics={director.activeMetrics}
             onSelect={select}
           />
           {/* the tour lives on the stage — captions at the bottom, narration

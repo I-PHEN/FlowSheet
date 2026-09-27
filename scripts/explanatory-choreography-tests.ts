@@ -68,6 +68,10 @@ check('narrator refuses a seek without audio', narrator.seekToSeconds(2) === fal
 
 const source = (path: string) => readFileSync(join(process.cwd(), path), 'utf8');
 const directorSource = source('src/lib/ui/tourDirector.ts');
+const canvasSource = source('src/components/flowsheet/Canvas.tsx');
+const workspaceSource = source('src/components/workspace/Workspace.tsx');
+const flashWorkspaceSource = source('src/components/flash/FlashWorkspace.tsx');
+const distillationWorkspaceSource = source('src/components/distillation/DistillationWorkspace.tsx');
 const captionSource = source('src/lib/ui/useSyncedCaption.ts');
 const cinemaSource = source('src/components/learn/CinemaBar.tsx');
 check('director exposes a single seek command', /seekBy/.test(directorSource));
@@ -75,6 +79,37 @@ check('seeking is limited to documentary tours', /tour\.mode !== 'documentary'/.
 check('director seeks live audio in seconds', /narrator\.seekToSeconds/.test(directorSource));
 check('director retains pending seeks while audio loads', /pendingAudioSeekRef/.test(directorSource));
 check('cue progress comes from the beat clock', /cueProgress/.test(directorSource));
+check('director exposes active explanation from the active cue',
+  /activeExplanation:\s*activeCue\?\.explanation\s*\?\s*expandExplanation\(activeCue\.explanation\)/.test(directorSource));
+check('director exposes synchronized cue progress and beat metrics',
+  /explanationProgress:\s*cueProgress/.test(directorSource) &&
+  /activeMetrics:\s*currentBeat\?\.metrics\s*\?\?\s*\[\]/.test(directorSource));
+check('canvas explanation props are optional for every flowsheet workspace',
+  /explanation\?:\s*ExplanationScene\s*\|\s*null/.test(canvasSource) &&
+  /explanationProgress\?:\s*number/.test(canvasSource) &&
+  /explanationMetrics\?:\s*NarrativeMetric\[\]/.test(canvasSource) &&
+  [workspaceSource, flashWorkspaceSource, distillationWorkspaceSource].every((item) => /<FlowsheetCanvas\b/.test(item)));
+check('explanation layer follows the flow layer and shares its view',
+  /<FlowLayer[\s\S]*?\/>\s*(?:\{\/\*[\s\S]*?\*\/\}\s*)?<ExplanationLayer[\s\S]*?view=\{view\}/.test(canvasSource));
+check('canvas passes measured viewport size and active layout',
+  /viewportPx=\{viewportPx\}/.test(canvasSource) && /layout=\{L\}/.test(canvasSource));
+check('canvas observes size and reduced motion with cleanup',
+  /new ResizeObserver/.test(canvasSource) && /observer\.disconnect\(\)/.test(canvasSource) &&
+  /addEventListener\('change',/.test(canvasSource) && /removeEventListener\('change',/.test(canvasSource));
+check('reference passes synchronized explanation state',
+  /explanation=\{director\.activeExplanation\}/.test(workspaceSource) &&
+  /explanationProgress=\{director\.explanationProgress\}/.test(workspaceSource) &&
+  /explanationMetrics=\{director\.activeMetrics\}/.test(workspaceSource));
+check('reference walkthrough launches the authored documentary',
+  /makeReferenceNarrative\(result\)/.test(workspaceSource) &&
+  /director\.start\(t\.id === 'walkthrough' \? documentary : t\)/.test(workspaceSource));
+check('flash and distillation keep explanation props absent',
+  !/\bexplanation(?:Progress|Metrics)?=/.test(flashWorkspaceSource) &&
+  !/\bexplanation(?:Progress|Metrics)?=/.test(distillationWorkspaceSource));
+check('canvas flow preference is separate from reduced-motion updates',
+  /const \[flowOn, setFlowOn\]/.test(canvasSource) &&
+  /const \[reducedMotion, setReducedMotion\]/.test(canvasSource) &&
+  !/setFlowOn\(.*matches/.test(canvasSource));
 check('old independent choreography interval stays absent', !/setInterval/.test(directorSource));
 check('captions consume director progress', /useSyncedCaption\(\s*stop,\s*director\.beatProgress/.test(cinemaSource));
 check('caption hook has no private animation clock', !/requestAnimationFrame/.test(captionSource));

@@ -22,6 +22,9 @@ import { bboxOf, boxToAspect, type Box } from '@/lib/flowsheet/geom';
 import { dotColor, type FlowSpec } from '@/lib/flowsheet/flowAnim';
 import { SPECIES } from '@/lib/engine/species';
 import type { PlantResult } from '@/lib/engine/types';
+import type { NarrativeMetric } from '@/lib/narrative/types';
+import type { ExplanationScene } from '@/lib/narrative/visuals/types';
+import { ExplanationLayer } from '@/components/learn/explanations/ExplanationLayer';
 import { Diagram, type Focus } from './Diagram';
 import { FlowLayer } from './FlowLayer';
 
@@ -39,6 +42,9 @@ interface CanvasProps {
   result: PlantResult;
   selected: Focus | null;
   spotlight?: Focus | null;
+  explanation?: ExplanationScene | null;
+  explanationProgress?: number;
+  explanationMetrics?: NarrativeMetric[];
   onSelect: (f: Focus | null) => void;
 }
 
@@ -96,7 +102,7 @@ function clampView(v: View, L: PlantLayout): View {
 }
 
 export const FlowsheetCanvas = forwardRef<CanvasHandle, CanvasProps>(function FlowsheetCanvas(
-  { layout, result, selected, spotlight, onSelect },
+  { layout, result, selected, spotlight, explanation = null, explanationProgress = 0, explanationMetrics = [], onSelect },
   ref,
 ) {
   const L = layout ?? REFERENCE_LAYOUT;
@@ -115,6 +121,25 @@ export const FlowsheetCanvas = forwardRef<CanvasHandle, CanvasProps>(function Fl
     }));
   })();
   const wrapRef = useRef<HTMLDivElement>(null);
+  const [viewportPx, setViewportPx] = useState({ width: 1, height: 1 });
+  const [reducedMotion, setReducedMotion] = useState(false);
+  useEffect(() => {
+    const el = wrapRef.current;
+    if (!el) return;
+    const observer = new ResizeObserver(([entry]) => {
+      setViewportPx({ width: entry.contentRect.width, height: entry.contentRect.height });
+    });
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, []);
+  useEffect(() => {
+    const media = window.matchMedia?.('(prefers-reduced-motion: reduce)');
+    if (!media) return;
+    setReducedMotion(media.matches);
+    const onChange = (event: MediaQueryListEvent) => setReducedMotion(event.matches);
+    media.addEventListener('change', onChange);
+    return () => media.removeEventListener('change', onChange);
+  }, []);
   const [view, setView] = useState<View>(FULL);
   const viewRef = useRef(view);
   useEffect(() => {
@@ -408,6 +433,15 @@ export const FlowsheetCanvas = forwardRef<CanvasHandle, CanvasProps>(function Fl
       {/* material movement — an overlay svg sharing the diagram's exact
           viewBox: pixel-locked to the lines, rides pan/zoom for free */}
       <FlowLayer view={view} streams={flowSpecs} active={flowOn} dimExcept={activeStreamId} />
+      <ExplanationLayer
+        view={view}
+        viewportPx={viewportPx}
+        layout={L}
+        scene={explanation}
+        metrics={explanationMetrics}
+        progress={explanationProgress}
+        reducedMotion={reducedMotion}
+      />
 
       {/* hover tooltip */}
       {hover && tipData && (

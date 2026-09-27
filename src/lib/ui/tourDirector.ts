@@ -42,6 +42,7 @@ import { stepScript, useTourAudio, unlockAudio } from '@/lib/audio/tourAudio';
 import { setTourActive } from '@/lib/ui/tourBus';
 import { isNarrativeBeat } from '@/lib/narrative/types';
 import { seekTimeline } from '@/lib/narrative/timeline';
+import { expandExplanation } from '@/lib/narrative/visuals/presets';
 import {
   resolveActiveCue,
 } from '@/lib/narrative/choreography';
@@ -673,6 +674,9 @@ export function useTourDirector(synthesize?: (ref: Ref) => RoamCaption | null) {
     beatProgress,
     activeCue,
     cueProgress,
+    activeExplanation: activeCue?.explanation ? expandExplanation(activeCue.explanation) : null,
+    explanationProgress: cueProgress,
+    activeMetrics: currentBeat?.metrics ?? [],
     // thread control
     start,
     end,
