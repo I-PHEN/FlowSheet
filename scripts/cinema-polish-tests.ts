@@ -144,7 +144,17 @@ console.log('\nC. CARD LAW (a bounded player — never a strip across the screen
   check('the caption leads the bar (row 1)', captionAt !== -1 && captionAt < dotsAt && captionAt < transportAt);
   check('the scrubber rides under the caption (row 2)', dotsAt !== -1 && dotsAt < transportAt);
   check('the transport row is the LAST row of the bar (row 3)', transportAt !== -1 && transportAt > dotsAt);
-  check('the pause button lives in the transport row, under the dots', pauseAt !== -1 && pauseAt > dotsAt && pauseAt > transportAt);
+  check('the persistent pause button follows the chapter dots', pauseAt !== -1 && pauseAt > dotsAt);
+  check('rewind ten is persistent before auxiliary controls',
+    cinema.indexOf('Rewind 10 seconds') >= 0 && cinema.indexOf('Rewind 10 seconds') < cinema.indexOf('data-aux-controls'));
+  check('forward ten is persistent before auxiliary controls',
+    cinema.indexOf('Forward 10 seconds') >= 0 && cinema.indexOf('Forward 10 seconds') < cinema.indexOf('data-aux-controls'));
+  check('persistent transport order is rewind, pause, forward, stop',
+    cinema.indexOf('Rewind 10 seconds') < cinema.indexOf('Pause — explore freely') &&
+      cinema.indexOf('Pause — explore freely') < cinema.indexOf('Forward 10 seconds') &&
+      cinema.indexOf('Forward 10 seconds') < cinema.indexOf('End tour'));
+  check('persistent seek buttons use exact ten-second deltas',
+    /director\.seekBy\(-10\)/.test(cinema) && /director\.seekBy\(10\)/.test(cinema));
 }
 
 // ---------------------------------------------------------------------------

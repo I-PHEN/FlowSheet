@@ -36,7 +36,7 @@
  */
 
 import { useEffect, useRef, useState } from 'react';
-import { Pause, Play, RotateCcw, SkipBack, SkipForward, Volume1, Volume2, VolumeX, X } from 'lucide-react';
+import { Pause, Play, RotateCcw, RotateCw, SkipBack, SkipForward, Volume1, Volume2, VolumeX, X } from 'lucide-react';
 import { C } from '@/lib/design/tokens';
 import type { TourDirector } from '@/lib/ui/tourDirector';
 import { useSyncedCaption } from '@/lib/ui/useSyncedCaption';
@@ -299,10 +299,39 @@ export function CinemaBar({ director }: { director: TourDirector }) {
           </span>
         </div>
 
+        <div className="flex items-center justify-end gap-1.5 px-4 pb-2.5 pt-1">
+          <CtrlBtn label="Rewind 10 seconds" onClick={() => director.seekBy(-10)}>
+            <span className="relative">
+              <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
+              <span className="absolute -bottom-1 -right-1 font-mono text-[7px] font-bold leading-none" aria-hidden="true">10</span>
+            </span>
+          </CtrlBtn>
+          {guided ? (
+            <CtrlBtn label="Pause — explore freely" onClick={director.pause}>
+              <Pause className="h-3.5 w-3.5" aria-hidden="true" />
+            </CtrlBtn>
+          ) : (
+            <CtrlBtn label="Resume the guided tour" onClick={director.resume} primary>
+              <Play className="h-3 w-3" aria-hidden="true" />
+              <span className="ml-1">RESUME</span>
+            </CtrlBtn>
+          )}
+          <CtrlBtn label="Forward 10 seconds" onClick={() => director.seekBy(10)}>
+            <span className="relative">
+              <RotateCw className="h-3.5 w-3.5" aria-hidden="true" />
+              <span className="absolute -bottom-1 -right-1 font-mono text-[7px] font-bold leading-none" aria-hidden="true">10</span>
+            </span>
+          </CtrlBtn>
+          <CtrlBtn label="End tour" onClick={director.end}>
+            <X className="h-3.5 w-3.5" aria-hidden="true" />
+          </CtrlBtn>
+        </div>
+
         {/* 3 — the transport row: the very bottom of the screen. Fades and
               collapses away when the viewer is idle; the pause button lives
               on the bottom edge, where every player keeps it. */}
         <div
+          data-aux-controls
           className="grid transition-[grid-template-rows,opacity] duration-300 ease-out motion-reduce:transition-none"
           style={{
             gridTemplateRows: chromeHidden ? '0fr' : '1fr',
@@ -340,16 +369,6 @@ export function CinemaBar({ director }: { director: TourDirector }) {
                 <CtrlBtn label="Previous stop" onClick={director.prev} disabled={stop.source === 'stop' && idx === 0}>
                   <SkipBack className="h-3.5 w-3.5" aria-hidden="true" />
                 </CtrlBtn>
-                {guided ? (
-                  <CtrlBtn label="Pause — explore freely" onClick={director.pause}>
-                    <Pause className="h-3.5 w-3.5" aria-hidden="true" />
-                  </CtrlBtn>
-                ) : (
-                  <CtrlBtn label="Resume the guided tour" onClick={director.resume} primary>
-                    <Play className="h-3 w-3" aria-hidden="true" />
-                    <span className="ml-1">RESUME</span>
-                  </CtrlBtn>
-                )}
                 <CtrlBtn
                   label={last ? 'Finish the tour' : 'Next stop'}
                   onClick={director.next}
@@ -375,9 +394,6 @@ export function CinemaBar({ director }: { director: TourDirector }) {
                   onClick={guided ? audio.replay : director.speakCurrent}
                 >
                   <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
-                </CtrlBtn>
-                <CtrlBtn label="End tour" onClick={director.end}>
-                  <X className="h-3.5 w-3.5" aria-hidden="true" />
                 </CtrlBtn>
               </div>
             </div>

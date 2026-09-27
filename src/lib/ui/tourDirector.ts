@@ -639,6 +639,10 @@ export function useTourDirector(synthesize?: (ref: Ref) => RoamCaption | null) {
         next();
       } else if (e.key === 'ArrowLeft') {
         prev();
+      } else if (e.key.toLowerCase() === 'j') {
+        seekBy(-10);
+      } else if (e.key.toLowerCase() === 'l') {
+        seekBy(10);
       } else if (e.key === ' ') {
         if (t && t.tagName === 'BUTTON') return; // space clicks the focused button
         e.preventDefault();
@@ -653,7 +657,7 @@ export function useTourDirector(synthesize?: (ref: Ref) => RoamCaption | null) {
     };
     window.addEventListener('keydown', onKey, true);
     return () => window.removeEventListener('keydown', onKey, true);
-  }, [tour, pace, playing, next, prev, pause, resume, end]);
+  }, [tour, pace, playing, next, prev, pause, resume, end, seekBy]);
 
   return {
     // state

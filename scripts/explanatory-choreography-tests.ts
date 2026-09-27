@@ -66,6 +66,13 @@ check('captions consume director progress', /useSyncedCaption\(\s*stop,\s*direct
 check('caption hook has no private animation clock', !/requestAnimationFrame/.test(captionSource));
 check('fallback completion uses terminal beat progress', /beatProgress !== 1/.test(directorSource));
 check('one completion guard owns terminal signals', /completionArmedRef/.test(directorSource));
+check('J and L seek ten seconds in the documentary',
+  /e\.key\.toLowerCase\(\) === 'j'/.test(directorSource) && /e\.key\.toLowerCase\(\) === 'l'/.test(directorSource));
+check('arrows retain whole-beat chapter navigation',
+  /e\.key === 'ArrowRight'[\s\S]*?next\(\)/.test(directorSource) &&
+    /e\.key === 'ArrowLeft'[\s\S]*?prev\(\)/.test(directorSource));
+check('keyboard navigation ignores editable focus',
+  /tagName === 'INPUT'[\s\S]*?tagName === 'TEXTAREA'[\s\S]*?isContentEditable/.test(directorSource));
 
 const resolveCue = (choreography as typeof choreography & {
   resolveActiveCue?: (beat: Parameters<typeof choreography.activeNarrativeCue>[0], progress: number) =>
