@@ -11,6 +11,7 @@ export type NarrativeIssueCode =
   | 'metric-mismatch'
   | 'empty-beat'
   | 'story-shape'
+  | 'missing-explanation'
   | 'unknown-visual-preset'
   | 'unknown-visual-reference'
   | 'unknown-visual-metric'
@@ -53,6 +54,9 @@ export function validateNarrative(
 
     if (beat.cues.length < 3 || beat.cues.map((cue) => cue.text).join(' ') !== beat.text) {
       issues.push({ code: 'story-shape', beatId: beat.id, message: `${beat.id} has an incomplete semantic cue track` });
+    }
+    if (script.id === 'reference-documentary' && !beat.cues.some((cue) => cue.explanation)) {
+      issues.push({ code: 'missing-explanation', beatId: beat.id, message: `${beat.id} has no explanation cue` });
     }
     for (const ref of [beat.ref, ...beat.spotlights, ...beat.cues.flatMap((cue) => cue.focus)]) {
       const known = ref.type === 'unit' ? units.has(ref.id) : streams.has(ref.id);

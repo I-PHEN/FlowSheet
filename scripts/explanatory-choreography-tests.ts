@@ -198,6 +198,28 @@ check('generic visual files contain no beat IDs or reference-layout logic',
 
 const plantResult = run(baseCase());
 const flashNarrative = makeReferenceNarrative(plantResult);
+const expectedBeatScenes: Record<string, Array<[number, DomainPreset]>> = {
+  promise: [[1, 'process-overview'], [3, 'process-overview']],
+  'feed-contract': [[2, 'mixing-ratio'], [3, 'process-overview']],
+  'make-hydrogen': [[2, 'heated-reaction'], [3, 'metric-payoff'], [4, 'heated-reaction']],
+  'protect-the-catalyst': [[1, 'selective-removal'], [2, 'selective-removal'], [3, 'selective-removal'], [4, 'selective-removal'], [5, 'selective-removal']],
+  'buy-pressure': [[2, 'compression']],
+  'equilibrium-bargain': [[1, 'catalyst-beds'], [3, 'catalyst-beds']],
+  'patience-made-visible': [[2, 'phase-separation'], [3, 'recycle-purge'], [5, 'recycle-purge']],
+  payoff: [[1, 'metric-payoff'], [2, 'metric-payoff'], [3, 'process-overview']],
+};
+check('all eight reference beats have the intended explanation sequence',
+  flashNarrative.steps.every((beat) => isDeepStrictEqual(
+    beat.cues.flatMap((cue, index) => cue.explanation ? [[index + 1, cue.explanation.preset]] : []),
+    expectedBeatScenes[beat.id],
+  )));
+check('reference explanation metrics are bound to the beat that speaks them',
+  flashNarrative.steps.every((beat) => isDeepStrictEqual(
+    [...new Set(beat.cues.flatMap((cue) => cue.explanation?.metricIds ?? []))].sort(),
+    (beat.metrics ?? []).map((metric) => metric.key).sort(),
+  )));
+check('every reference explanation validates against the actual layout and solved metrics',
+  validateNarrative(flashNarrative, plantResult, REFERENCE_LAYOUT).ok);
 flashNarrative.steps[0].cues[0].explanation = flashInstruction;
 const flashLayout = {
   ...REFERENCE_LAYOUT,

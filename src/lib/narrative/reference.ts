@@ -1,6 +1,7 @@
 import type { PlantResult } from '@/lib/engine/types';
 import { REFERENCE_LAYOUT } from '@/lib/flowsheet/layout';
 import type { NarrativeBeat, NarrativeCue, NarrativeScript } from './types';
+import { REFERENCE_EXPLANATIONS } from './referenceVisuals';
 import { assertValidNarrative } from './validate';
 
 const words = (text: string): number => text.trim().split(/\s+/).filter(Boolean).length;
@@ -203,7 +204,11 @@ export function makeReferenceNarrative(result: PlantResult): NarrativeScript {
 
   const steps: NarrativeBeat[] = raw.map((beat) => ({
     ...beat,
-    cues: makeCues(beat.id, beat.text, beat.spotlights, beat.visual?.kind ?? 'unit', beat.music.intensity),
+    cues: makeCues(beat.id, beat.text, beat.spotlights, beat.visual?.kind ?? 'unit', beat.music.intensity)
+      .map((cue) => {
+        const explanation = REFERENCE_EXPLANATIONS[cue.id];
+        return explanation ? { ...cue, explanation } : cue;
+      }),
     estimatedSeconds: secondsFor(`${beat.title}. ${beat.text}`),
   }));
   const wordCount = steps.reduce((sum, beat) => sum + words(`${beat.title}. ${beat.text}`), 0);

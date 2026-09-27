@@ -58,6 +58,18 @@ check('story remains compatible with Tour', narrative.steps.every((b) => b.ref &
 console.log('\nB. GROUNDING AND QUALITY');
 const validation = validateNarrative(narrative, result, REFERENCE_LAYOUT);
 check('reference documentary validates', validation.ok, validation.issues.join('; '));
+check('every ammonia beat has a meaningful explanation',
+  narrative.steps.every((beat) => beat.cues.some((cue) => cue.explanation)));
+const missingExplanation = structuredClone(narrative);
+missingExplanation.steps[2].cues.forEach((cue) => { delete cue.explanation; });
+check('reference documentary requires an explanation in every beat',
+  validateNarrative(missingExplanation, result, REFERENCE_LAYOUT).issues.some(
+    (issue) => issue.code === 'missing-explanation' && issue.beatId === missingExplanation.steps[2].id,
+  ));
+const otherNarrative = structuredClone(missingExplanation);
+otherNarrative.id = 'another-documentary';
+check('other narratives may omit explanation instructions during migration',
+  validateNarrative(otherNarrative, result, REFERENCE_LAYOUT).ok);
 check('all declared metrics match the solved result', validation.issues.every((i) => i.code !== 'metric-mismatch'));
 check(
   'production beat uses the solved production number',
