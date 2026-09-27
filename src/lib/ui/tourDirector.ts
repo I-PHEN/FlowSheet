@@ -40,6 +40,11 @@ import type { Ref, Tour, TourStep } from '@/lib/content/units';
 import { narrator } from '@/lib/audio/narration';
 import { stepScript, useTourAudio, unlockAudio } from '@/lib/audio/tourAudio';
 import { setTourActive } from '@/lib/ui/tourBus';
+import { isNarrativeBeat } from '@/lib/narrative/types';
+import { seekTimeline } from '@/lib/narrative/timeline';
+import {
+  resolveActiveCue,
+} from '@/lib/narrative/choreography';
 
 export type Pace = 'guided' | 'roam';
 
@@ -99,6 +104,10 @@ export function dwellFor(text: string): number {
   return Math.min(14000, 2600 + words * 270);
 }
 
+export function shouldRunTourAudio(tourActive: boolean, pace: Pace, playing: boolean): boolean {
+  return tourActive && pace === 'guided' && playing;
+}
+
 /**
  * How long a caption should take to STREAM in, ms.
  *
@@ -143,7 +152,19 @@ export function useTourDirector(synthesize?: (ref: Ref) => RoamCaption | null) {
   const [playing, setPlaying] = useState(true);
   const [roamStop, setRoamStop] = useState<DirectorStop | null>(null);
   const [cam, setCam] = useState<CamIntent | null>(null);
+  const [beatProgress, setBeatProgress] = useState(0);
+  const beatProgressRef = useRef(0);
+  const [clockEpoch, restartClock] = useState(0);
+  const pendingAudioSeekRef = useRef<{ beatIndex: number; seconds: number } | null>(null);
+  const resumeProgressRef = useRef<number | null>(null);
+  const completionArmedRef = useRef<string | null>(null);
   const seqRef = useRef(0);
+  const suppressNarratorAdvanceRef = useRef(false);
+  const setProgress = useCallback((progress: number) => {
+    const bounded = Math.max(0, Math.min(1, progress));
+    beatProgressRef.current = bounded;
+    setBeatProgress(bounded);
+  }, []);
 
   const fly = useCallback((ref: Ref) => {
     setCam({ kind: 'fly', ref, seq: ++seqRef.current });
@@ -189,6 +210,10 @@ export function useTourDirector(synthesize?: (ref: Ref) => RoamCaption | null) {
 
   const start = useCallback(
     (t: Tour, at = 0) => {
+      completionArmedRef.current = null;
+      pendingAudioSeekRef.current = null;
+      resumeProgressRef.current = null;
+      suppressNarratorAdvanceRef.current = true;
       unlockAudio(); // audio needs a user gesture — the click that got us here
       clearTimer();
       clearCamPhase();
@@ -205,6 +230,10 @@ export function useTourDirector(synthesize?: (ref: Ref) => RoamCaption | null) {
 
   const end = useCallback(() => {
     if (!tour) return; // nothing to end — don't yank the camera either
+    completionArmedRef.current = null;
+    pendingAudioSeekRef.current = null;
+    resumeProgressRef.current = null;
+    suppressNarratorAdvanceRef.current = true;
     clearTimer();
     clearCamPhase();
     setTour(null);
@@ -215,6 +244,10 @@ export function useTourDirector(synthesize?: (ref: Ref) => RoamCaption | null) {
   const jump = useCallback(
     (i: number) => {
       if (!tour) return;
+      completionArmedRef.current = null;
+      pendingAudioSeekRef.current = null;
+      resumeProgressRef.current = null;
+      suppressNarratorAdvanceRef.current = true;
       clearTimer();
       clearCamPhase(); // the user took the thread — pending phases die
       const c = Math.max(0, Math.min(tour.steps.length - 1, i));
@@ -239,23 +272,41 @@ export function useTourDirector(synthesize?: (ref: Ref) => RoamCaption | null) {
   }, [tour, idx, jump]);
 
   const pause = useCallback(() => {
+    resumeProgressRef.current = beatProgressRef.current;
+    completionArmedRef.current = null;
+    suppressNarratorAdvanceRef.current = true;
+    clearTimer();
     clearCamPhase(); // a pending dive must not fire into a paused tour
     setPace('roam');
     setPlaying(false); // pause = silence, like any video
-  }, [clearCamPhase]);
+  }, [clearCamPhase, clearTimer]);
 
   const resume = useCallback(() => {
+    completionArmedRef.current = null;
+    clearTimer();
     clearCamPhase();
+    const beat = tour?.steps[idx];
+    if (isNarrativeBeat(beat) && !pendingAudioSeekRef.current) {
+      pendingAudioSeekRef.current = {
+        beatIndex: idx,
+        seconds: (resumeProgressRef.current ?? beatProgressRef.current) * beat.estimatedSeconds,
+      };
+    }
     setPace('guided');
     setPlaying(true);
     setRoamStop(null);
     if (tour) aim(tour.steps[idx]);
-  }, [tour, idx, aim, clearCamPhase]);
+  }, [tour, idx, aim, clearTimer, clearCamPhase]);
 
   /** free roam: the user clicked something on the sheet */
   const roamTo = useCallback(
     (ref: Ref) => {
       if (!tour) return;
+      completionArmedRef.current = null;
+      pendingAudioSeekRef.current = null;
+      resumeProgressRef.current = beatProgressRef.current;
+      suppressNarratorAdvanceRef.current = true;
+      clearTimer();
       clearCamPhase(); // the user owns the camera now
       setPace('roam');
       setPlaying(false);
@@ -280,8 +331,40 @@ export function useTourDirector(synthesize?: (ref: Ref) => RoamCaption | null) {
       }
       fly(ref);
     },
-    [tour, idx, synthesize, clearCamPhase, fly],
+    [tour, idx, synthesize, clearCamPhase, clearTimer, fly],
   );
+
+  const seekBy = useCallback((deltaSeconds: number) => {
+    if (!tour || !('mode' in tour) || tour.mode !== 'documentary' ||
+      !isNarrativeBeat(tour.steps[idx]) || !Number.isFinite(deltaSeconds)) return;
+    const beats = tour.steps;
+    if (!beats.every(isNarrativeBeat)) return;
+    const expectedScript = stepScript(beats[idx]);
+    const live = narrator.state === 'speaking' && narrator.scriptOn() === expectedScript;
+    const liveDuration = live ? narrator.durationSeconds() : null;
+    const durations = beats.map((beat, beatIndex) => ({
+      estimatedSeconds: beatIndex === idx && liveDuration !== null ? liveDuration : beat.estimatedSeconds,
+    }));
+    const currentSeconds = live ? narrator.currentSeconds() : null;
+    const localSeconds = currentSeconds ?? beatProgressRef.current * durations[idx].estimatedSeconds;
+    const target = seekTimeline(durations, { beatIndex: idx, secondsIntoBeat: localSeconds }, deltaSeconds);
+    clearTimer();
+    clearCamPhase();
+    completionArmedRef.current = null;
+    pendingAudioSeekRef.current = { beatIndex: target.beatIndex, seconds: target.secondsIntoBeat };
+    setProgress(target.beatProgress);
+    if (!playing) resumeProgressRef.current = target.beatProgress;
+    restartClock((epoch) => epoch + 1);
+    if (target.beatIndex === idx) {
+      if (live && narrator.seekToSeconds(target.secondsIntoBeat)) pendingAudioSeekRef.current = null;
+      return;
+    }
+    suppressNarratorAdvanceRef.current = true;
+    setIdx(target.beatIndex);
+    setRoamStop(null);
+    setPace('guided');
+    aim(beats[target.beatIndex]);
+  }, [tour, idx, playing, clearTimer, clearCamPhase, setProgress, aim]);
 
   /** roam: narrate the card on the screen (optional by design) */
   const speakCurrent = useCallback(() => {
@@ -292,12 +375,85 @@ export function useTourDirector(synthesize?: (ref: Ref) => RoamCaption | null) {
   // ---- derived state -------------------------------------------------------
 
   const stop = useMemo(() => resolveStop(tour, idx, roamStop), [tour, idx, roamStop]);
+  const currentBeat = isNarrativeBeat(tour?.steps[idx]) ? tour.steps[idx] : null;
+  const cueState = useMemo(
+    () => currentBeat ? resolveActiveCue(currentBeat, beatProgress) : null,
+    [currentBeat, beatProgress],
+  );
+  const activeCue = cueState?.cue ?? null;
+  const cueProgress = cueState?.cueProgress ?? 0;
   const script = tour && playing && pace === 'guided' && tour.steps[idx]
     ? stepScript(tour.steps[idx])
     : null;
 
   // audio is owned HERE, at page level — panels may come and go
-  const audio = useTourAudio(script, tour !== null);
+  const audio = useTourAudio(
+    script,
+    shouldRunTourAudio(tour !== null, pace, playing),
+    activeCue?.musicIntensity ?? currentBeat?.music.intensity ?? 1,
+  );
+
+  // THE CUE CLOCK — one 0..1 clock drives every documentary system. Real
+  // audio progress owns it when available; a failed/disabled voice uses the
+  // authored beat duration, preserving the same edit even in silent mode.
+  useEffect(() => {
+    completionArmedRef.current = null;
+    const pending = pendingAudioSeekRef.current;
+    const step = tour?.steps[idx];
+    setProgress(pending?.beatIndex === idx && isNarrativeBeat(step)
+      ? pending.seconds / Math.max(0.001, step.estimatedSeconds)
+      : 0);
+  }, [tour?.id, idx]);
+
+  useEffect(() => {
+    if (!currentBeat || audio.narration !== 'speaking' || narrator.scriptOn() !== stepScript(currentBeat)) return;
+    const pending = pendingAudioSeekRef.current;
+    if (!pending || pending.beatIndex !== idx) return;
+    const duration = narrator.durationSeconds();
+    if (duration === null) return;
+    const seconds = Math.max(0, Math.min(duration, pending.seconds));
+    if (narrator.seekToSeconds(seconds)) {
+      pendingAudioSeekRef.current = null;
+      setProgress(seconds / duration);
+    }
+  }, [currentBeat, idx, audio.narration, setProgress]);
+
+  useEffect(() => {
+    if (!currentBeat || pace !== 'guided' || !playing) return;
+    let raf = 0;
+    let fallbackStarted: number | null = null;
+    const expectedScript = stepScript(currentBeat);
+    const silentClock = !audio.prefs.voice || audio.narration === 'error' || audio.narration === 'blocked';
+    const tick = (now: number) => {
+      let next = narrator.scriptOn() === expectedScript ? narrator.progress() : null;
+      if (next == null && silentClock) {
+        if (fallbackStarted == null) fallbackStarted = now - beatProgressRef.current * currentBeat.estimatedSeconds * 1000;
+        next = (now - fallbackStarted) / Math.max(1, currentBeat.estimatedSeconds * 1000);
+      }
+      if (next != null) {
+        const bounded = Math.max(0, Math.min(1, next));
+        if (Math.abs(beatProgressRef.current - bounded) >= 0.002 ||
+          (bounded === 1 && beatProgressRef.current !== 1)) setProgress(bounded);
+      }
+      raf = window.requestAnimationFrame(tick);
+    };
+    raf = window.requestAnimationFrame(tick);
+    return () => window.cancelAnimationFrame(raf);
+  }, [currentBeat, pace, playing, audio.prefs.voice, audio.narration, clockEpoch, setProgress]);
+
+  // Camera edits happen only when the spoken thought changes. Highlight and
+  // music state are derived from that same cue below, so nothing can drift.
+  useEffect(() => {
+    if (!currentBeat || !activeCue || pace !== 'guided' || !playing) return;
+    if (activeCue.camera === 'fit') fit();
+    else if (activeCue.camera === 'focus' && activeCue.focus[0]) fly(activeCue.focus[0]);
+  }, [currentBeat, activeCue?.id, pace, playing, fit, fly]);
+
+  const spotlights = useMemo(() => {
+    if (roamStop) return [roamStop.ref];
+    if (currentBeat) return activeCue?.focus ?? currentBeat.spotlights;
+    return stop ? [stop.ref] : [];
+  }, [roamStop, currentBeat, activeCue, stop]);
 
   // publish tour state for the floating Build button (ducks while narrating)
   useEffect(() => {
@@ -352,21 +508,39 @@ export function useTourDirector(synthesize?: (ref: Ref) => RoamCaption | null) {
     }
   }, [jump, end, fit, clearTimer, clearCamPhase]);
 
-  // voice path: advance ~0.9 s after the narrator finishes a line — the
-  // caption now completes WITH the voice, so the viewer gets a breath to
-  // land the last revealed words before the camera flies on
+  const armCompletion = useCallback(() => {
+    const step = tour?.steps[idx];
+    if (!step || pace !== 'guided' || !playing) return;
+    const key = `${tour.id}:${idx}:${stepScript(step)}`;
+    if (completionArmedRef.current === key) return;
+    completionArmedRef.current = key;
+    clearTimer();
+    timerRef.current = window.setTimeout(advance, 900);
+  }, [tour, idx, pace, playing, clearTimer, advance]);
+
+  // The voice-ended signal and silent terminal clock share one landing breath.
   const prevNarr = useRef<string>('idle');
+  const speakingScriptRef = useRef<string | null>(null);
   useEffect(() => {
     const unsub = narrator.subscribe((s) => {
       const from = prevNarr.current;
       prevNarr.current = s;
-      if (s === 'idle' && from === 'speaking') {
-        clearTimer();
-        timerRef.current = window.setTimeout(advance, 900);
+      if (s === 'speaking') {
+        speakingScriptRef.current = narrator.scriptOn();
+        suppressNarratorAdvanceRef.current = false;
+        return;
+      }
+      if (suppressNarratorAdvanceRef.current) {
+        suppressNarratorAdvanceRef.current = false;
+        return;
+      }
+      if (s === 'idle' && from === 'speaking' && speakingScriptRef.current === script) {
+        if (currentBeat) setProgress(1);
+        armCompletion();
       }
     });
     return unsub;
-  }, [advance]);
+  }, [script, currentBeat, setProgress, armCompletion]);
   useEffect(
     () => () => {
       clearTimer();
@@ -375,18 +549,24 @@ export function useTourDirector(synthesize?: (ref: Ref) => RoamCaption | null) {
     [clearTimer, clearCamPhase],
   );
 
-  // dwell path: voice off (or TTS failed/blocked) → reading-time dwell
+  useEffect(() => {
+    if (!currentBeat || pace !== 'guided' || !playing || beatProgress !== 1) return;
+    const silent = !audio.prefs.voice || audio.narration === 'error' || audio.narration === 'blocked';
+    if (silent) armCompletion();
+  }, [currentBeat, pace, playing, beatProgress, audio.prefs.voice, audio.narration, clockEpoch, armCompletion]);
+
+  // Legacy tours retain their reading-time dwell.
   useEffect(() => {
     if (!tour || pace !== 'guided' || !playing) return;
     const step = tour.steps[idx];
-    if (!step) return;
+    if (!step || currentBeat) return;
     const voiceOff =
       !audio.prefs.voice || audio.narration === 'error' || audio.narration === 'blocked';
     if (!voiceOff) return; // the voice path owns advancement
     clearTimer();
     timerRef.current = window.setTimeout(advance, dwellFor(stepScript(step)));
     return clearTimer;
-  }, [tour, idx, pace, playing, audio.prefs.voice, audio.narration, advance]);
+  }, [tour, idx, pace, playing, audio.prefs.voice, audio.narration, currentBeat, advance]);
 
   // ---- keyboard (capture phase — the canvas never sees these) --------------
 
@@ -422,8 +602,12 @@ export function useTourDirector(synthesize?: (ref: Ref) => RoamCaption | null) {
     pace,
     playing,
     stop,
+    spotlights,
     cam,
     audio,
+    beatProgress,
+    activeCue,
+    cueProgress,
     // thread control
     start,
     end,
@@ -434,6 +618,7 @@ export function useTourDirector(synthesize?: (ref: Ref) => RoamCaption | null) {
     resume,
     roamTo,
     speakCurrent,
+    seekBy,
   };
 }
 

@@ -1,8 +1,12 @@
 /** Run: bun scripts/explanatory-choreography-tests.ts */
 
 import { isDeepStrictEqual } from 'node:util';
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { narrator } from '../src/lib/audio/narration';
 import { documentarySeconds, seekTimeline } from '../src/lib/narrative/timeline';
+import * as choreography from '../src/lib/narrative/choreography';
+import * as captions from '../src/lib/ui/useSyncedCaption';
 
 let passed = 0;
 let failed = 0;
@@ -47,6 +51,54 @@ check('zero-duration beats retain a seekable minimum',
 check('narrator reports no timing without audio',
   narrator.currentSeconds() === null && narrator.durationSeconds() === null);
 check('narrator refuses a seek without audio', narrator.seekToSeconds(2) === false);
+
+const source = (path: string) => readFileSync(join(process.cwd(), path), 'utf8');
+const directorSource = source('src/lib/ui/tourDirector.ts');
+const captionSource = source('src/lib/ui/useSyncedCaption.ts');
+const cinemaSource = source('src/components/learn/CinemaBar.tsx');
+check('director exposes a single seek command', /seekBy/.test(directorSource));
+check('seeking is limited to documentary tours', /tour\.mode !== 'documentary'/.test(directorSource));
+check('director seeks live audio in seconds', /narrator\.seekToSeconds/.test(directorSource));
+check('director retains pending seeks while audio loads', /pendingAudioSeekRef/.test(directorSource));
+check('cue progress comes from the beat clock', /cueProgress/.test(directorSource));
+check('old independent choreography interval stays absent', !/setInterval/.test(directorSource));
+check('captions consume director progress', /useSyncedCaption\(\s*stop,\s*director\.beatProgress/.test(cinemaSource));
+check('caption hook has no private animation clock', !/requestAnimationFrame/.test(captionSource));
+check('fallback completion uses terminal beat progress', /beatProgress !== 1/.test(directorSource));
+check('one completion guard owns terminal signals', /completionArmedRef/.test(directorSource));
+check('terminal completion re-arms after a seek',
+  /\[currentBeat, pace, playing, beatProgress, audio\.prefs\.voice, audio\.narration, clockEpoch, armCompletion\]/.test(directorSource));
+check('live media duration changes only the current effective beat',
+  /beatIndex === idx && liveDuration !== null \? liveDuration : beat\.estimatedSeconds/.test(directorSource));
+check('pending seek preserves target local seconds',
+  /Math\.min\(duration, pending\.seconds\)/.test(directorSource) &&
+  /narrator\.seekToSeconds\(seconds\)/.test(directorSource));
+
+const resolveCue = (choreography as typeof choreography & {
+  resolveActiveCue?: (beat: Parameters<typeof choreography.activeNarrativeCue>[0], progress: number) =>
+    { cue: { id: string; start: number; end: number }; cueProgress: number } | null;
+}).resolveActiveCue;
+const sampleBeat = {
+  title: 'Title',
+  cues: [
+    { id: 'a', text: 'one two', focus: [], camera: 'hold' },
+    { id: 'b', text: 'three four', focus: [], camera: 'hold' },
+  ],
+} as unknown as Parameters<typeof choreography.activeNarrativeCue>[0];
+const timeline = choreography.buildCueTimeline(sampleBeat);
+const middle = (timeline[1].start + timeline[1].end) / 2;
+check('cue resolver returns cue-relative midpoint', resolveCue?.(sampleBeat, middle)?.cue.id === 'b' &&
+  Math.abs((resolveCue?.(sampleBeat, middle)?.cueProgress ?? -1) - 0.5) < 1e-9);
+check('cue resolver clamps terminal progress', resolveCue?.(sampleBeat, 2)?.cueProgress === 1);
+
+const captionWords = (captions as typeof captions & {
+  captionWordCountAtProgress?: (title: string, text: string, progress: number) => number;
+}).captionWordCountAtProgress;
+check('title occupies the spoken lead-in before caption words',
+  captionWords?.('Title', 'V-103 flows', 0) === 0);
+check('caption reveal follows spoken expansion and seeks backward',
+  captionWords?.('Title', 'V-103 flows', 0.5) === 1 &&
+  captionWords?.('Title', 'V-103 flows', 0.1) === 0);
 
 const audio = { currentTime: 4, duration: 10 };
 const currentTime = () => audio.currentTime;

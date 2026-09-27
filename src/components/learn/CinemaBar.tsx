@@ -218,8 +218,7 @@ export function CinemaBar({ director }: { director: TourDirector }) {
 
   // ---- the sync law: words arrive as the voice says them -----------------
   // (hooks run unconditionally — the bar may appear mid-life at any stop)
-  const voiceLive = audio.prefs.voice && audio.narration !== 'error' && audio.narration !== 'blocked';
-  const { shown, streaming } = useSyncedCaption(stop, voiceLive, guided && voiceLive);
+  const { shown, streaming } = useSyncedCaption(stop, director.beatProgress);
   const textRef = useRef<HTMLParagraphElement>(null);
   useEffect(() => {
     const el = textRef.current; // long captions: keep the newest words in view
