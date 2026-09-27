@@ -202,7 +202,7 @@ const expectedBeatScenes: Record<string, Array<[number, DomainPreset]>> = {
   promise: [[1, 'process-overview'], [3, 'process-overview']],
   'feed-contract': [[2, 'mixing-ratio']],
   'make-hydrogen': [[2, 'heated-reaction'], [3, 'metric-payoff'], [4, 'heated-reaction']],
-  'protect-the-catalyst': [[1, 'selective-removal'], [2, 'selective-removal'], [3, 'selective-removal'], [4, 'selective-removal']],
+  'protect-the-catalyst': [[2, 'selective-removal'], [3, 'selective-removal'], [4, 'selective-removal'], [5, 'selective-removal'], [6, 'selective-removal']],
   'buy-pressure': [[2, 'compression']],
   'equilibrium-bargain': [[1, 'catalyst-beds'], [3, 'catalyst-beds']],
   'patience-made-visible': [[2, 'phase-separation'], [3, 'recycle-purge'], [5, 'recycle-purge']],
@@ -228,13 +228,28 @@ const airCues = feedBeat?.cues.filter((cue) => cue.explanation?.refs?.some(
 check('process air path appears in the cue that narrates process air',
   Boolean(airStream && feedBeat && airCues.length === 1 &&
     airCues[0] === feedBeat.cues[1] && /process air/i.test(airCues[0].text)));
-const methanator = Object.values(plantResult.units).find((unit) => unit.name === 'Methanator');
 const purificationBeat = flashNarrative.steps.find((beat) => beat.purpose === 'purification');
-const methanatorCues = purificationBeat?.cues.filter((cue) =>
-  cue.explanation?.anchor.type === 'unit' && cue.explanation.anchor.id === methanator?.id) ?? [];
-check('methanator cutaway appears in the cue that narrates methanation',
-  Boolean(methanator && purificationBeat && methanatorCues.length === 1 &&
-    methanatorCues[0] === purificationBeat.cues[3] && /methanator/i.test(methanatorCues[0].text)));
+const purificationOperations = [
+  { unitName: 'High-temp shift', cueIndex: 1, spoken: /high-temperature shift/i },
+  { unitName: 'Low-temp shift', cueIndex: 2, spoken: /low-temperature shift/i },
+  { unitName: 'Knockout drum 1', cueIndex: 3, spoken: /knockout drum/i },
+  { unitName: 'CO2 removal', cueIndex: 4, spoken: /amine system/i },
+  { unitName: 'Methanator', cueIndex: 5, spoken: /methanator/i },
+];
+const purificationUnits = purificationOperations.map(({ unitName }) =>
+  Object.values(plantResult.units).find((unit) => unit.name === unitName));
+check('purification has distinct cutaway anchors through shift, knockout, amine, and methanator',
+  purificationUnits.every(Boolean) && isDeepStrictEqual(
+    purificationBeat?.cues.flatMap((cue) => cue.explanation?.anchor.type === 'unit'
+      ? [cue.explanation.anchor.id] : []),
+    purificationUnits.map((unit) => unit?.id),
+  ));
+check('every purification cutaway coincides with narration naming its operation',
+  purificationOperations.every(({ cueIndex, spoken }, index) => {
+    const cue = purificationBeat?.cues[cueIndex];
+    return Boolean(cue && cue.explanation?.anchor.type === 'unit' &&
+      cue.explanation.anchor.id === purificationUnits[index]?.id && spoken.test(cue.text));
+  }));
 const phaseCue = flashNarrative.steps.find((beat) => beat.purpose === 'recycle')?.cues.find(
   (cue) => cue.explanation?.preset === 'phase-separation');
 const phaseSvg = renderToStaticMarkup(createElement(ExplanationLayer, {

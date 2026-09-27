@@ -1,5 +1,15 @@
 import type { ExplanationInstruction } from './visuals/types';
 
+export const REFERENCE_PURIFICATION_SPOTLIGHTS: ExplanationInstruction['anchor'][] = [
+  { type: 'stream', id: 'S07' },
+  { type: 'unit', id: 'R3' },
+  { type: 'unit', id: 'R4' },
+  { type: 'unit', id: 'V1' },
+  { type: 'unit', id: 'A1' },
+  { type: 'unit', id: 'R5' },
+  { type: 'stream', id: 'S15' },
+];
+
 export const REFERENCE_EXPLANATIONS: Record<string, ExplanationInstruction> = {
   'promise-1': {
     preset: 'process-overview', anchor: { type: 'unit', id: 'M1' },
@@ -34,26 +44,30 @@ export const REFERENCE_EXPLANATIONS: Record<string, ExplanationInstruction> = {
     refs: [{ type: 'stream', id: 'S04' }, { type: 'stream', id: 'S05' }, { type: 'stream', id: 'S06' }],
     species: ['H2', 'N2'],
   },
-  'protect-the-catalyst-1': {
+  'protect-the-catalyst-2': {
     preset: 'selective-removal', anchor: { type: 'unit', id: 'R3' },
     refs: [{ type: 'stream', id: 'S07' }, { type: 'stream', id: 'S08' }],
     species: ['CO', 'H2O', 'CO2'],
   },
-  'protect-the-catalyst-2': {
+  'protect-the-catalyst-3': {
     preset: 'selective-removal', anchor: { type: 'unit', id: 'R4' },
     refs: [{ type: 'stream', id: 'S09' }, { type: 'stream', id: 'S10' }],
     species: ['CO', 'H2O', 'CO2'],
   },
-  'protect-the-catalyst-3': {
+  'protect-the-catalyst-4': {
     preset: 'selective-removal', anchor: { type: 'unit', id: 'V1' },
     refs: [{ type: 'stream', id: 'S10' }, { type: 'stream', id: 'S12' }],
     species: ['H2O'],
   },
-  'protect-the-catalyst-4': {
+  'protect-the-catalyst-5': {
+    preset: 'selective-removal', anchor: { type: 'unit', id: 'A1' },
+    refs: [{ type: 'stream', id: 'S11' }, { type: 'stream', id: 'S14' }],
+    species: ['CO2'],
+  },
+  'protect-the-catalyst-6': {
     preset: 'selective-removal', anchor: { type: 'unit', id: 'R5' },
-    refs: [{ type: 'unit', id: 'A1' }, { type: 'stream', id: 'S11' },
-      { type: 'stream', id: 'S14' }, { type: 'stream', id: 'S13' }, { type: 'stream', id: 'S15' }],
-    species: ['CO2', 'CO'],
+    refs: [{ type: 'stream', id: 'S13' }, { type: 'stream', id: 'S15' }],
+    species: ['CO', 'CO2'],
   },
   'buy-pressure-2': {
     preset: 'compression', anchor: { type: 'unit', id: 'C1' },

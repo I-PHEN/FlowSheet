@@ -1,7 +1,7 @@
 import type { PlantResult } from '@/lib/engine/types';
 import { REFERENCE_LAYOUT } from '@/lib/flowsheet/layout';
 import type { NarrativeBeat, NarrativeCue, NarrativeScript } from './types';
-import { REFERENCE_EXPLANATIONS } from './referenceVisuals';
+import { REFERENCE_EXPLANATIONS, REFERENCE_PURIFICATION_SPOTLIGHTS } from './referenceVisuals';
 import { assertValidNarrative } from './validate';
 
 const words = (text: string): number => text.trim().split(/\s+/).filter(Boolean).length;
@@ -116,14 +116,8 @@ export function makeReferenceNarrative(result: PlantResult): NarrativeScript {
       purpose: 'purification',
       ref: { type: 'unit', id: 'R3' },
       title: 'Cleaning a gas the catalyst can trust',
-      text: `The reformers made hydrogen, but they also left carbon monoxide, carbon dioxide, water, and traces of methane. None of those belong in the ammonia converter. First, two shift reactors turn carbon monoxide and steam into more hydrogen and carbon dioxide. The plant cools between the beds because the chemistry and the catalyst prefer different temperatures at different moments. A knockout drum drains condensed water. An amine system then captures carbon dioxide, and the methanator converts the last poisonous traces of carbon oxides into methane and water. Notice the pattern: every cleaning step solves one problem and creates the conditions for the next. Purification is not housekeeping after the important chemistry. Purification is what makes the important chemistry possible.`,
-      spotlights: [
-        { type: 'unit', id: 'R3' },
-        { type: 'unit', id: 'R4' },
-        { type: 'unit', id: 'A1' },
-        { type: 'stream', id: 'S14' },
-        { type: 'unit', id: 'R5' },
-      ],
+      text: `The reformers made hydrogen, but they also left carbon monoxide, carbon dioxide, water, and traces of methane in a gas the ammonia catalyst cannot yet trust. The high-temperature shift reactor turns carbon monoxide and steam into more hydrogen and carbon dioxide. After intercooling, the low-temperature shift reactor converts more carbon monoxide at conditions its catalyst can tolerate. A knockout drum drains condensed water before the gas reaches the solvent system. An amine system captures carbon dioxide, keeping it away from the ammonia converter. The methanator converts the last poisonous traces of carbon oxides into methane and water. Each cleaning step solves one problem and prepares the next; purification is what makes the final ammonia chemistry possible.`,
+      spotlights: REFERENCE_PURIFICATION_SPOTLIGHTS,
       visual: { kind: 'flow', note: 'Sweep through the purification train and briefly follow removed CO2.' },
       music: { mood: 'quiet', intensity: 0.5 },
     },
