@@ -1,6 +1,7 @@
 import type { Focus } from '@/components/flowsheet/Diagram';
 import type { Kpis } from '@/lib/engine/types';
 import type { Tour, TourStep } from '@/lib/content/units';
+import type { ExplanationInstruction } from './visuals/types';
 
 export type StoryPurpose =
   | 'promise'
@@ -43,6 +44,7 @@ export interface NarrativeCue {
   focus: Focus[];
   camera: 'focus' | 'fit' | 'hold';
   musicIntensity?: number;
+  explanation?: ExplanationInstruction;
 }
 
 export interface NarrativeBeat extends TourStep {

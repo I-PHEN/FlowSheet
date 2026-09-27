@@ -1,6 +1,7 @@
 import type { PlantResult } from '@/lib/engine/types';
 import type { PlantLayout } from '@/lib/flowsheet/layout';
 import type { NarrativeScript } from './types';
+import { expandExplanation, SUPPORTED_PRESETS } from './visuals/presets';
 
 export type NarrativeIssueCode =
   | 'unknown-reference'
@@ -9,7 +10,11 @@ export type NarrativeIssueCode =
   | 'duration'
   | 'metric-mismatch'
   | 'empty-beat'
-  | 'story-shape';
+  | 'story-shape'
+  | 'unknown-visual-preset'
+  | 'unknown-visual-reference'
+  | 'unknown-visual-metric'
+  | 'invalid-visual-intensity';
 
 export interface NarrativeIssue {
   code: NarrativeIssueCode;
@@ -54,6 +59,31 @@ export function validateNarrative(
       if (!known) {
         issues.push({ code: 'unknown-reference', beatId: beat.id, message: `${ref.type} ${ref.id} is not on the reference sheet` });
       }
+    }
+    const beatMetricIds = new Set((beat.metrics ?? []).map((metric) => String(metric.key)));
+    for (const cue of beat.cues) {
+      const instruction = cue.explanation;
+      if (!instruction) continue;
+
+      const knownPreset = SUPPORTED_PRESETS.includes(instruction.preset);
+      if (!knownPreset) {
+        issues.push({ code: 'unknown-visual-preset', beatId: beat.id, message: `${instruction.preset} is not a supported visual preset` });
+      }
+      for (const ref of [instruction.anchor, ...(instruction.refs ?? [])]) {
+        const known = ref.type === 'unit' ? units.has(ref.id) : ref.type === 'stream' && streams.has(ref.id);
+        if (!known) {
+          issues.push({ code: 'unknown-visual-reference', beatId: beat.id, message: `${ref.type} ${ref.id} is not on the supplied layout` });
+        }
+      }
+      for (const metricId of instruction.metricIds ?? []) {
+        if (!beatMetricIds.has(metricId)) {
+          issues.push({ code: 'unknown-visual-metric', beatId: beat.id, message: `${metricId} is not declared on ${beat.id}` });
+        }
+      }
+      if (instruction.intensity !== undefined && (!Number.isFinite(instruction.intensity) || instruction.intensity < 0 || instruction.intensity > 1)) {
+        issues.push({ code: 'invalid-visual-intensity', beatId: beat.id, message: `${beat.id} has visual intensity outside 0..1` });
+      }
+      if (knownPreset) expandExplanation(instruction);
     }
     for (const metric of beat.metrics ?? []) {
       const actual = result.kpis[metric.key];

@@ -7,6 +7,12 @@ import { narrator } from '../src/lib/audio/narration';
 import { documentarySeconds, seekTimeline } from '../src/lib/narrative/timeline';
 import * as choreography from '../src/lib/narrative/choreography';
 import * as captions from '../src/lib/ui/useSyncedCaption';
+import { baseCase, run } from '../src/lib/engine';
+import { REFERENCE_LAYOUT } from '../src/lib/flowsheet/layout';
+import { makeReferenceNarrative } from '../src/lib/narrative/reference';
+import { validateNarrative } from '../src/lib/narrative/validate';
+import { expandExplanation, SUPPORTED_PRESETS } from '../src/lib/narrative/visuals/presets';
+import type { DomainPreset, ExplanationInstruction } from '../src/lib/narrative/visuals/types';
 
 let passed = 0;
 let failed = 0;
@@ -125,6 +131,91 @@ try {
   narrator.state = 'idle';
   liveNarrator.audio = null;
 }
+
+const flashInstruction: ExplanationInstruction = {
+  preset: 'phase-separation',
+  anchor: { type: 'unit', id: 'DRUM' },
+  refs: [{ type: 'stream', id: 'S03' }, { type: 'stream', id: 'S04' }],
+  species: ['LIGHT', 'HEAVY'],
+};
+const flashScene = expandExplanation(flashInstruction);
+check('flash fixture uses the shared registry',
+  flashScene.primitives.some((primitive) => primitive.kind === 'phase-change'));
+check('flash fixture retains caller-supplied refs and species',
+  isDeepStrictEqual(flashScene, {
+    anchor: { type: 'unit', id: 'DRUM' },
+    primitives: [
+      { kind: 'phase-change', anchor: { type: 'unit', id: 'DRUM' }, refs: flashInstruction.refs, species: ['LIGHT', 'HEAVY'] },
+      { kind: 'particle-flow', refs: flashInstruction.refs, direction: 'forward', species: ['LIGHT', 'HEAVY'] },
+    ],
+  }));
+
+const expectedPrimitives: Record<DomainPreset, string[]> = {
+  'process-overview': ['particle-flow', 'metric', 'metric'],
+  'mixing-ratio': ['particle-flow', 'metric', 'metric'],
+  'heated-reaction': ['heat', 'reaction', 'particle-flow'],
+  'selective-removal': ['particle-flow', 'capture'],
+  compression: ['pressure', 'metric', 'metric'],
+  'catalyst-beds': ['reaction', 'heat', 'metric', 'metric'],
+  'phase-separation': ['phase-change', 'particle-flow'],
+  'recycle-purge': ['loop', 'particle-flow', 'metric', 'metric'],
+  'metric-payoff': ['metric', 'metric'],
+};
+check('registry supports all nine visual presets',
+  isDeepStrictEqual([...SUPPORTED_PRESETS].sort(), Object.keys(expectedPrimitives).sort()));
+for (const preset of SUPPORTED_PRESETS) {
+  const scene = expandExplanation({ ...flashInstruction, preset, metricIds: ['yield', 'purity'], intensity: 2, direction: 'reverse' });
+  check(`${preset} expands to its required primitives`,
+    isDeepStrictEqual(scene.primitives.map((primitive) => primitive.kind), expectedPrimitives[preset]));
+  check(`${preset} keeps primitive intensity within bounds`,
+    scene.primitives.every((primitive) => !('intensity' in primitive) || primitive.intensity === 1));
+}
+check('expansion defaults optional values',
+  isDeepStrictEqual(expandExplanation({ preset: 'heated-reaction', anchor: flashInstruction.anchor }).primitives, [
+    { kind: 'heat', anchor: flashInstruction.anchor, direction: 'in', intensity: 1 },
+    { kind: 'reaction', anchor: flashInstruction.anchor, species: [], intensity: 1 },
+    { kind: 'particle-flow', refs: [], direction: 'forward', species: [] },
+  ]));
+check('metric payoff emits no placeholder without metric IDs',
+  expandExplanation({ preset: 'metric-payoff', anchor: flashInstruction.anchor }).primitives.length === 0);
+
+const genericSources = [
+  source('src/lib/narrative/visuals/types.ts'),
+  source('src/lib/narrative/visuals/presets.ts'),
+];
+check('generic visual files contain no ammonia IDs',
+  !genericSources.some((item) => /\b(M1|R6|S23|S24|ammonia|NH3)\b/i.test(item)));
+check('generic visual files contain no beat IDs or reference-layout logic',
+  !genericSources.some((item) => /\b(reference-layout|REFERENCE_LAYOUT|beatId|makeReferenceNarrative)\b/i.test(item)));
+
+const plantResult = run(baseCase());
+const flashNarrative = makeReferenceNarrative(plantResult);
+flashNarrative.steps[0].cues[0].explanation = flashInstruction;
+const flashLayout = {
+  ...REFERENCE_LAYOUT,
+  units: [...REFERENCE_LAYOUT.units, { ...REFERENCE_LAYOUT.units[0], id: 'DRUM' }],
+};
+check('flash explanation validates against its supplied layout',
+  validateNarrative(flashNarrative, plantResult, flashLayout).ok);
+check('flash anchor is rejected when absent from the supplied layout',
+  validateNarrative(flashNarrative, plantResult, REFERENCE_LAYOUT).issues.some((issue) => issue.code === 'unknown-visual-reference'));
+
+const invalidVisual = structuredClone(flashNarrative);
+invalidVisual.steps[0].cues[0].explanation!.preset = 'unlisted-preset' as DomainPreset;
+check('unknown visual preset is rejected',
+  validateNarrative(invalidVisual, plantResult, flashLayout).issues.some((issue) => issue.code === 'unknown-visual-preset'));
+invalidVisual.steps[0].cues[0].explanation = {
+  ...flashInstruction,
+  refs: [{ type: 'stream', id: 'MISSING_STREAM' }],
+  metricIds: ['missingMetric'],
+  intensity: Infinity,
+};
+const invalidIssues = validateNarrative(invalidVisual, plantResult, flashLayout).issues;
+check('unknown visual ref is rejected', invalidIssues.some((issue) => issue.code === 'unknown-visual-reference'));
+check('visual metrics must be declared on the same beat',
+  invalidIssues.some((issue) => issue.code === 'unknown-visual-metric'));
+check('visual intensity must be finite and in range',
+  invalidIssues.some((issue) => issue.code === 'invalid-visual-intensity'));
 
 console.log(`\nChoreography gate: ${passed} passed, ${failed} failed`);
 if (failed > 0) process.exit(1);
