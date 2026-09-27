@@ -5,6 +5,7 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
+import TestRenderer, { act } from 'react-test-renderer';
 import { narrator } from '../src/lib/audio/narration';
 import { documentarySeconds, seekTimeline } from '../src/lib/narrative/timeline';
 import * as choreography from '../src/lib/narrative/choreography';
@@ -318,6 +319,59 @@ check('boundary resets only when the scene key changes',
   ExplanationBoundary.getDerivedStateFromProps({ sceneKey: 'one', children: 'overlay' }, boundary.state) === null &&
   isDeepStrictEqual(ExplanationBoundary.getDerivedStateFromProps({ sceneKey: 'two', children: 'overlay' }, boundary.state),
     { sceneKey: 'two', hasError: false }));
+
+const throwingLayout = {
+  ...FLASH_LAYOUT,
+  units: { find: () => { throw new Error('layout unavailable'); } } as unknown as typeof FLASH_LAYOUT.units,
+};
+const previousError = console.error;
+const previousActEnvironment = (globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT;
+let isolatedOverlayError = false;
+let recoveredOverlay = false;
+try {
+  console.error = () => {};
+  (globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+  let renderer: TestRenderer.ReactTestRenderer | undefined;
+  await act(async () => {
+    renderer = TestRenderer.create(createElement(ExplanationLayer, {
+      view: { x: 0, y: 0, w: 1200, h: 620 }, viewportPx: { width: 1200, height: 620 },
+      layout: throwingLayout, scene: flashScene, metrics: [], progress: 0.5, reducedMotion: false,
+    }));
+  });
+  isolatedOverlayError = renderer?.toJSON() === null;
+  await act(async () => renderer?.update(createElement(ExplanationLayer, {
+    view: { x: 0, y: 0, w: 1200, h: 620 }, viewportPx: { width: 1200, height: 620 },
+    layout: FLASH_LAYOUT, scene: { ...flashScene }, metrics: [], progress: 0.5, reducedMotion: false,
+  })));
+  const restored = renderer?.toJSON();
+  recoveredOverlay = !Array.isArray(restored) && restored?.type === 'svg';
+  await act(async () => renderer?.unmount());
+} catch {
+  isolatedOverlayError = false;
+} finally {
+  console.error = previousError;
+  (globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = previousActEnvironment;
+}
+check('layout resolution errors are contained by the explanation boundary', isolatedOverlayError);
+check('a changed scene resets the overlay boundary after failure', recoveredOverlay);
+
+const multiUnitSvg = renderToStaticMarkup(createElement(ExplanationLayer, {
+  view: { x: 0, y: 0, w: 1200, h: 620 }, viewportPx: { width: 1200, height: 620 },
+  layout: FLASH_LAYOUT,
+  scene: {
+    anchor: { type: 'unit', id: 'FEED' },
+    primitives: [
+      { kind: 'reaction', anchor: { type: 'unit', id: 'FEED' }, species: ['A'], intensity: 1 },
+      { kind: 'heat', anchor: { type: 'unit', id: 'DRUM' }, direction: 'in', intensity: 1 },
+    ],
+  },
+  metrics: [], progress: 1, reducedMotion: false,
+}));
+const cutawayXs = [...multiUnitSvg.matchAll(/transform="translate\(([-\d.]+) [-\d.]+\) scale\([^)]+\)"/g)]
+  .map((match) => Number(match[1]));
+check('one cutaway presentation places primitives at their own unit anchors',
+  multiUnitSvg.includes('REACTION') && multiUnitSvg.includes('HEAT IN') &&
+  cutawayXs.length === 2 && cutawayXs[1] - cutawayXs[0] > 200);
 
 console.log(`\nChoreography gate: ${passed} passed, ${failed} failed`);
 if (failed > 0) process.exit(1);

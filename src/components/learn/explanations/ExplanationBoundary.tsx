@@ -3,12 +3,12 @@
 import { Component, type ReactNode } from 'react';
 
 interface Props {
-  sceneKey: string;
+  sceneKey: unknown;
   children: ReactNode;
 }
 
 interface State {
-  sceneKey: string;
+  sceneKey: unknown;
   hasError: boolean;
 }
 

@@ -7,7 +7,6 @@ type CutawayPrimitive = Extract<VisualPrimitive, { anchor: unknown }>;
 
 interface Props {
   layout: PlantLayout;
-  box: AnchorBox;
   primitives: CutawayPrimitive[];
   view: { x: number; y: number; w: number; h: number };
   scale: number;
@@ -54,20 +53,32 @@ function SymbolRow({ primitive, y, progress }: { primitive: CutawayPrimitive; y:
   }
 }
 
-export function UnitCutaway({ layout, box, primitives, view, scale, progress, reducedMotion }: Props) {
-  const active = primitives.filter((primitive) => resolveAnchorBox(layout, primitive.anchor));
-  if (active.length === 0) return null;
-  const side = openSide(layout, box);
-  const width = 150 / scale;
-  const height = (active.length * 46 + 8) / scale;
-  const gap = 18 / scale;
-  const requestedX = side === 'left' ? box.x - width - gap : side === 'right' ? box.x + box.w + gap : box.x + box.w / 2 - width / 2;
-  const requestedY = side === 'above' ? box.y - height - gap : box.y + box.h / 2 - height / 2;
-  const x = Math.max(view.x + gap, Math.min(requestedX, view.x + view.w - width - gap));
-  const y = Math.max(view.y + gap, Math.min(requestedY, view.y + view.h - height - gap));
+export function UnitCutaway({ layout, primitives, view, scale, progress, reducedMotion }: Props) {
+  const groups = new Map<string, { box: AnchorBox; primitives: CutawayPrimitive[] }>();
+  for (const primitive of primitives) {
+    const box = resolveAnchorBox(layout, primitive.anchor);
+    if (!box) continue;
+    const key = `${primitive.anchor.type}:${primitive.anchor.id}`;
+    const group = groups.get(key);
+    if (group) group.primitives.push(primitive);
+    else groups.set(key, { box, primitives: [primitive] });
+  }
+  if (groups.size === 0) return null;
   const visible = reducedMotion ? 1 : Math.max(0, Math.min(1, progress));
-  return <g transform={`translate(${x} ${y}) scale(${1 / scale})`} opacity={visible} aria-hidden="true">
-    <line x1={0} y1={0} x2={128} y2={0} strokeWidth={1} style={{ stroke: C.inkFaint }} />
-    {active.map((primitive, index) => <SymbolRow key={index} primitive={primitive} y={18 + index * 46} progress={visible} />)}
+  return <g opacity={visible} aria-hidden="true">
+    {[...groups].map(([key, { box, primitives: groupPrimitives }]) => {
+      const side = openSide(layout, box);
+      const width = 150 / scale;
+      const height = (groupPrimitives.length * 46 + 8) / scale;
+      const gap = 18 / scale;
+      const requestedX = side === 'left' ? box.x - width - gap : side === 'right' ? box.x + box.w + gap : box.x + box.w / 2 - width / 2;
+      const requestedY = side === 'above' ? box.y - height - gap : box.y + box.h / 2 - height / 2;
+      const x = Math.max(view.x + gap, Math.min(requestedX, view.x + view.w - width - gap));
+      const y = Math.max(view.y + gap, Math.min(requestedY, view.y + view.h - height - gap));
+      return <g key={key} transform={`translate(${x} ${y}) scale(${1 / scale})`}>
+        <line x1={0} y1={0} x2={128} y2={0} strokeWidth={1} style={{ stroke: C.inkFaint }} />
+        {groupPrimitives.map((primitive, index) => <SymbolRow key={index} primitive={primitive} y={18 + index * 46} progress={visible} />)}
+      </g>;
+    })}
   </g>;
 }

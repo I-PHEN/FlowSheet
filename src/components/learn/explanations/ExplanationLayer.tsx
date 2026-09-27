@@ -19,15 +19,16 @@ export interface ExplanationLayerProps {
   reducedMotion: boolean;
 }
 
-export function ExplanationLayer({ view, viewportPx, layout, scene, metrics, progress, reducedMotion }: ExplanationLayerProps) {
-  if (!scene || !resolveAnchorBox(layout, scene.anchor)) return null;
+type ActiveExplanationProps = Omit<ExplanationLayerProps, 'scene'> & { scene: ExplanationScene };
+
+function ExplanationContent({ view, viewportPx, layout, scene, metrics, progress, reducedMotion }: ActiveExplanationProps) {
+  if (!resolveAnchorBox(layout, scene.anchor)) return null;
   const scale = Math.max(0.001, Math.min(viewportPx.width / view.w, viewportPx.height / view.h));
   const paths = scene.primitives.filter((primitive) => primitive.kind === 'particle-flow' || primitive.kind === 'loop');
   const cutaways = scene.primitives.filter((primitive): primitive is Extract<VisualPrimitive, { anchor: unknown }> =>
     primitive.kind !== 'metric' && 'anchor' in primitive);
   const metricsToShow = scene.primitives.filter((primitive): primitive is Extract<VisualPrimitive, { kind: 'metric' }> => primitive.kind === 'metric');
-  return <ExplanationBoundary sceneKey={JSON.stringify(scene)}>
-    <svg
+  return <svg
       className="pointer-events-none absolute inset-0"
       viewBox={`${view.x} ${view.y} ${view.w} ${view.h}`}
       preserveAspectRatio="xMidYMid meet"
@@ -40,8 +41,7 @@ export function ExplanationLayer({ view, viewportPx, layout, scene, metrics, pro
         progress={progress} reducedMotion={reducedMotion}
       />)}
       {cutaways.length > 0 && <UnitCutaway
-        layout={layout} box={resolveAnchorBox(layout, cutaways[0].anchor)!}
-        primitives={cutaways} view={view} scale={scale}
+        layout={layout} primitives={cutaways} view={view} scale={scale}
         progress={progress} reducedMotion={reducedMotion}
       />}
       {metricsToShow.map((primitive, index) => {
@@ -50,6 +50,12 @@ export function ExplanationLayer({ view, viewportPx, layout, scene, metrics, pro
           metrics={metrics} index={index} view={view} scale={scale}
           progress={progress} reducedMotion={reducedMotion} />;
       })}
-    </svg>
+    </svg>;
+}
+
+export function ExplanationLayer(props: ExplanationLayerProps) {
+  if (!props.scene) return null;
+  return <ExplanationBoundary sceneKey={props.scene}>
+    <ExplanationContent {...props} scene={props.scene} />
   </ExplanationBoundary>;
 }
