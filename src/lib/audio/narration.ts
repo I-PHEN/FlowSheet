@@ -80,6 +80,23 @@ class Narrator {
     return Math.min(1, Math.max(0, el.currentTime / d));
   }
 
+  currentSeconds(): number | null {
+    const seconds = this.audio?.currentTime;
+    return seconds !== undefined && Number.isFinite(seconds) ? seconds : null;
+  }
+
+  durationSeconds(): number | null {
+    const seconds = this.audio?.duration;
+    return seconds !== undefined && Number.isFinite(seconds) && seconds > 0 ? seconds : null;
+  }
+
+  seekToSeconds(seconds: number): boolean {
+    const duration = this.durationSeconds();
+    if (!this.audio || this.state !== 'speaking' || duration === null || !Number.isFinite(seconds)) return false;
+    this.audio.currentTime = Math.min(duration, Math.max(0, seconds));
+    return true;
+  }
+
   private el(): HTMLAudioElement {
     if (!this.audio) {
       this.audio = new Audio();
