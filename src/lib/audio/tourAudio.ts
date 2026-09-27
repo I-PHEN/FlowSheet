@@ -78,7 +78,7 @@ export function stepScript(step: { title: string; text: string }): string {
  * @param script exact text to narrate, or null for silence
  * @param active whether a tour is on stage (drives the music bed)
  */
-export function useTourAudio(script: string | null, active: boolean) {
+export function useTourAudio(script: string | null, active: boolean, musicIntensity = 1) {
   const [prefs, setPrefs] = useState<AudioPrefs>(() => ({ voice: true, musicLevel: DEFAULT_MUSIC }));
   const [narration, setNarration] = useState<NarrationState>('idle');
   // prefs are read from localStorage after mount (SSR-safe), then applied;
@@ -131,8 +131,8 @@ export function useTourAudio(script: string | null, active: boolean) {
     };
   }, [active, musicOn]);
   useEffect(() => {
-    tourMusic.setLevel(prefs.musicLevel);
-  }, [prefs.musicLevel]);
+    tourMusic.setLevel(prefs.musicLevel * Math.max(0, Math.min(1, musicIntensity)));
+  }, [prefs.musicLevel, musicIntensity]);
 
   // narration: (re)speaks whenever the script changes or voice turns on
   useEffect(() => {

@@ -21,6 +21,8 @@
 export type NarrationState = 'idle' | 'loading' | 'speaking' | 'blocked' | 'error';
 
 const CACHE_MAX = 48;
+/** A cinematic tour starts moving now; a late render is cached for later. */
+const VOICE_READY_DEADLINE_MS = 2800;
 
 class Narrator {
   private audio: HTMLAudioElement | null = null;
@@ -28,7 +30,7 @@ class Narrator {
   private inflight = new Map<string, Promise<string>>();
   private token = 0;
   private currentText: string | null = null; // text being loaded/spoken
-  private listeners = new Set<(s: NarrationState) => void>();
+  private listeners = new Set<(s: NarrationState, cause?: 'ended' | 'stopped') => void>();
   // the analyser graph (the hero voice card's waveform):
   // element → analyser → destination, wired once, after the first
   // successful play (a user gesture is on the stack)
@@ -39,18 +41,18 @@ class Narrator {
   private analyserDead = false; // wiring failed once → native playback forever
   state: NarrationState = 'idle';
 
-  subscribe(fn: (s: NarrationState) => void): () => void {
+  subscribe(fn: (s: NarrationState, cause?: 'ended' | 'stopped') => void): () => void {
     this.listeners.add(fn);
     return () => {
       this.listeners.delete(fn);
     };
   }
 
-  private setState(s: NarrationState) {
+  private setState(s: NarrationState, cause?: 'ended' | 'stopped') {
     this.state = s;
     for (const fn of this.listeners) {
       try {
-        fn(s);
+        fn(s, cause);
       } catch {
         /* a dead listener must not break the rest */
       }
@@ -215,7 +217,7 @@ class Narrator {
    * a component that mounts twice (desktop + mobile panels) still produces
    * exactly one voice-over; `force` restarts (the replay button).
    */
-  async speak(text: string, opts?: { force?: boolean }): Promise<void> {
+  async speak(text: string, opts?: { force?: boolean; deadlineMs?: number }): Promise<void> {
     if (!text) return;
     if (!opts?.force && this.currentText === text && (this.state === 'loading' || this.state === 'speaking')) {
       return;
@@ -225,14 +227,21 @@ class Narrator {
     this.stopPlayback();
     this.setState('loading');
     let url: string;
+    let deadline: number | null = null;
     try {
-      url = await this.load(text);
+      const deadlineMs = opts?.deadlineMs ?? VOICE_READY_DEADLINE_MS;
+      const timeout = new Promise<string>((_, reject) => {
+        deadline = window.setTimeout(() => reject(new Error('voice readiness deadline exceeded')), deadlineMs);
+      });
+      url = await Promise.race([this.load(text), timeout]);
     } catch {
       if (my === this.token) {
         this.currentText = null;
         this.setState('error');
       }
       return;
+    } finally {
+      if (deadline != null) window.clearTimeout(deadline);
     }
     if (my !== this.token) return; // user moved on while loading
     const el = this.el();
@@ -240,7 +249,7 @@ class Narrator {
     el.onended = () => {
       if (my === this.token) {
         this.currentText = null;
-        this.setState('idle');
+        this.setState('idle', 'ended');
       }
     };
     try {
@@ -274,7 +283,7 @@ class Narrator {
     this.token++;
     this.currentText = null;
     this.stopPlayback();
-    this.setState('idle');
+    this.setState('idle', 'stopped');
   }
 }
 

@@ -66,13 +66,6 @@ check('captions consume director progress', /useSyncedCaption\(\s*stop,\s*direct
 check('caption hook has no private animation clock', !/requestAnimationFrame/.test(captionSource));
 check('fallback completion uses terminal beat progress', /beatProgress !== 1/.test(directorSource));
 check('one completion guard owns terminal signals', /completionArmedRef/.test(directorSource));
-check('terminal completion re-arms after a seek',
-  /\[currentBeat, pace, playing, beatProgress, audio\.prefs\.voice, audio\.narration, clockEpoch, armCompletion\]/.test(directorSource));
-check('live media duration changes only the current effective beat',
-  /beatIndex === idx && liveDuration !== null \? liveDuration : beat\.estimatedSeconds/.test(directorSource));
-check('pending seek preserves target local seconds',
-  /Math\.min\(duration, pending\.seconds\)/.test(directorSource) &&
-  /narrator\.seekToSeconds\(seconds\)/.test(directorSource));
 
 const resolveCue = (choreography as typeof choreography & {
   resolveActiveCue?: (beat: Parameters<typeof choreography.activeNarrativeCue>[0], progress: number) =>

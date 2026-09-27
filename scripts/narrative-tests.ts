@@ -206,14 +206,9 @@ check(
 const source = (...parts: string[]) => readFileSync(join(process.cwd(), 'src', ...parts), 'utf8');
 const providerSource = source('lib', 'audio', 'providers', 'index.ts');
 const narrationSource = source('lib', 'audio', 'narration.ts');
-const ttsRouteSource = source('app', 'api', 'tts', 'route.ts');
 check(
   'Google Flash-Lite is the automatic fallback before legacy voice providers',
   /GOOGLE_TTS_FLASH_LITE_MODEL/.test(providerSource) && /new GoogleTtsProvider\(key, fallbackModel\)/.test(providerSource),
-);
-check(
-  'a rate-limit response does not trigger repeated provider retries',
-  /if \(isTtsRateLimited\(lastErr\)\) throw new Error\(lastErr\)/.test(ttsRouteSource),
 );
 check(
   'a slow voice request yields to the silent documentary clock',

@@ -41,6 +41,7 @@ import { C } from '@/lib/design/tokens';
 import type { TourDirector } from '@/lib/ui/tourDirector';
 import { useSyncedCaption } from '@/lib/ui/useSyncedCaption';
 import { OrionPlate } from '@/components/learn/OrionMark';
+import { isNarrativeBeat } from '@/lib/narrative/types';
 
 /** idle time before the transport row vanishes — YouTube's beat */
 const CHROME_HIDE_MS = 2800;
@@ -202,6 +203,7 @@ export function CinemaBar({ director }: { director: TourDirector }) {
   }, [touring]);
 
   const guided = pace === 'guided' && playing;
+  const beat = isNarrativeBeat(tour?.steps[idx]) ? tour.steps[idx] : null;
   const last = tour ? idx === tour.steps.length - 1 : false;
   const speaking = audio.narration === 'speaking';
   const status =
@@ -218,7 +220,10 @@ export function CinemaBar({ director }: { director: TourDirector }) {
 
   // ---- the sync law: words arrive as the voice says them -----------------
   // (hooks run unconditionally — the bar may appear mid-life at any stop)
-  const { shown, streaming } = useSyncedCaption(stop, director.beatProgress);
+  const caption = useSyncedCaption(stop, director.beatProgress);
+  const staticCaption = stop?.source !== 'stop' || !beat;
+  const shown = staticCaption ? stop?.text ?? '' : caption.shown;
+  const streaming = !staticCaption && caption.streaming;
   const textRef = useRef<HTMLParagraphElement>(null);
   useEffect(() => {
     const el = textRef.current; // long captions: keep the newest words in view

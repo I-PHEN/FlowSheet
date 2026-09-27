@@ -1,0 +1,98 @@
+import type { PlantResult } from '@/lib/engine/types';
+import type { PlantLayout } from '@/lib/flowsheet/layout';
+import type { NarrativeScript } from './types';
+
+export type NarrativeIssueCode =
+  | 'unknown-reference'
+  | 'duplicate-purpose'
+  | 'duplicate-text'
+  | 'duration'
+  | 'metric-mismatch'
+  | 'empty-beat'
+  | 'story-shape';
+
+export interface NarrativeIssue {
+  code: NarrativeIssueCode;
+  beatId?: string;
+  message: string;
+}
+
+export function validateNarrative(
+  script: NarrativeScript,
+  result: PlantResult,
+  layout: PlantLayout,
+): { ok: boolean; issues: NarrativeIssue[] } {
+  const issues: NarrativeIssue[] = [];
+  const units = new Set(layout.units.map((unit) => unit.id));
+  const streams = new Set(layout.streams.map((stream) => stream.id));
+  const purposes = new Set<string>();
+  const texts = new Set<string>();
+
+  if (script.id === 'reference-documentary' && script.steps.length !== 8) {
+    issues.push({ code: 'story-shape', message: `the reference documentary must contain 8 beats, found ${script.steps.length}` });
+  }
+
+  for (const beat of script.steps) {
+    if (!beat.title.trim() || beat.text.trim().length < 40 || beat.spotlights.length === 0) {
+      issues.push({ code: 'empty-beat', beatId: beat.id, message: `${beat.id} is missing story or choreography content` });
+    }
+    if (purposes.has(beat.purpose)) {
+      issues.push({ code: 'duplicate-purpose', beatId: beat.id, message: `${beat.purpose} is used more than once` });
+    }
+    purposes.add(beat.purpose);
+    const normalized = beat.text.toLowerCase().replace(/\s+/g, ' ').trim();
+    if (texts.has(normalized)) {
+      issues.push({ code: 'duplicate-text', beatId: beat.id, message: `${beat.id} repeats an earlier narration` });
+    }
+    texts.add(normalized);
+
+    if (beat.cues.length < 3 || beat.cues.map((cue) => cue.text).join(' ') !== beat.text) {
+      issues.push({ code: 'story-shape', beatId: beat.id, message: `${beat.id} has an incomplete semantic cue track` });
+    }
+    for (const ref of [beat.ref, ...beat.spotlights, ...beat.cues.flatMap((cue) => cue.focus)]) {
+      const known = ref.type === 'unit' ? units.has(ref.id) : streams.has(ref.id);
+      if (!known) {
+        issues.push({ code: 'unknown-reference', beatId: beat.id, message: `${ref.type} ${ref.id} is not on the reference sheet` });
+      }
+    }
+    for (const metric of beat.metrics ?? []) {
+      const actual = result.kpis[metric.key];
+      if (typeof actual !== 'number' || Math.abs(actual - metric.raw) > Math.max(1e-9, Math.abs(actual) * 1e-8)) {
+        issues.push({ code: 'metric-mismatch', beatId: beat.id, message: `${metric.key} does not match the solved result` });
+      }
+      const visible = Number(metric.display.match(/-?\d+(?:\.\d+)?/)?.[0]);
+      const expected = ['productPurityWt', 'perPassConv', 'overallConv'].includes(metric.key)
+        ? metric.raw * 100
+        : metric.raw;
+      if (!Number.isFinite(visible) || Math.abs(visible - expected) > Math.max(0.11, Math.abs(expected) * 0.002)) {
+        issues.push({ code: 'metric-mismatch', beatId: beat.id, message: `${metric.key} display does not match its solved value` });
+      }
+    }
+  }
+
+  if (script.estimatedSeconds < 360 || script.estimatedSeconds > 480) {
+    issues.push({ code: 'duration', message: `estimated runtime ${script.estimatedSeconds}s is outside 6-8 minutes` });
+  }
+  if (
+    script.steps[0]?.purpose !== 'promise' ||
+    script.steps.at(-1)?.purpose !== 'payoff' ||
+    script.steps[0]?.framing !== 'fit' ||
+    script.steps.at(-1)?.framing !== 'fit'
+  ) {
+    issues.push({ code: 'story-shape', message: 'the documentary must open with the promise and land wide on the payoff' });
+  }
+
+  return { ok: issues.length === 0, issues };
+}
+
+export function assertValidNarrative(
+  script: NarrativeScript,
+  result: PlantResult,
+  layout: PlantLayout,
+): NarrativeScript {
+  const validation = validateNarrative(script, result, layout);
+  if (!validation.ok) {
+    throw new Error(`Narrative validation failed: ${validation.issues.map((issue) => issue.message).join('; ')}`);
+  }
+  return script;
+}

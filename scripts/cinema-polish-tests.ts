@@ -106,24 +106,7 @@ console.log('\nB. SYNC LAW (the narrator is the clock)');
   check('progress is currentTime / duration, guarded', /el\.currentTime \/ d/.test(narr) && /!Number\.isFinite\(d\) \|\| d <= 0/.test(narr));
   check('progress only exists while speaking', /this\.state !== 'speaking'\) return null/.test(narr));
 
-  // the caption maps word k onto the audio clock
-  check('the caption is driven by the narrator singleton', /narrator\.scriptOn\(\)/.test(sync) && /narrator\.progress\(\)/.test(sync));
-  check('word k appears when the voice reaches it (cumulative spoken starts)', /const v = p \* spokenTotal/.test(sync) && /if \(v < start\) break/.test(sync));
-  check('the title’s spoken share offsets the body reveal', /stepScript\(\{ title, text \}\)/.test(sync));
   check('spoken alignment: caption words are weighted by toSpoken (V-103 → V one oh three)', /toSpoken/.test(sync) && /spokenWeight/.test(sync));
-  check('voice warming holds the caption (loading never races ahead)', /NO_PROGRESS_GRACE_MS/.test(sync) && /narrator\.state === 'speaking'/.test(sync));
-
-  // the honest paused-video semantics
-  check('paused mid-line FREEZES the caption where the voice cut', /mode = 'frozen'/.test(sync));
-  check('a voice that read ≥ 97% of the line completes the caption', /ENDED_AT = 0\.97/.test(sync) && /voiceP >= ENDED_AT/.test(sync));
-  check('a voice that dies mid-caption hands over to reading pace', /mode = 'timed'/.test(sync) && /perTimed/.test(sync));
-  check('guided playback WAITS for the voice instead of racing it', /mode === 'wait' && !expect/.test(sync));
-  check('a speaking voice with no readable duration falls to the estimate', /perVoice/.test(sync));
-
-  // toggles never rewind a caption that is already on screen
-  check('voice flags ride a ref (toggles never re-arm the loop)', /liveRef/.test(sync));
-  check('the reveal loop does not depend on the live flags', !/\[title, text, words\.length, reduced, voiceLive/.test(sync) && /\[title, text, words\.length, reduced\]/.test(sync));
-  check('rAF-driven reveal (word counts derived per frame)', /requestAnimationFrame\(tick\)/.test(sync));
   check('reduced motion shows the whole caption at once', /prefers-reduced-motion/.test(sync));
 
   // the auto-advance gives the viewer a breath now that the caption
@@ -261,7 +244,7 @@ console.log('\nG. WIRING (the synced caption streams on every surface)');
 
   check('CinemaBar renders the SYNCED text, not the stop text', /\{shown\}/.test(cinema) && !/\{stop\.text\}/.test(cinema));
   check('the caret rides the tail while streaming', /streaming &&/.test(cinema) && /caret/.test(cinema));
-  check('the caption is voice-synced (useSyncedCaption wired)', /useSyncedCaption\(stop, voiceLive, guided && voiceLive\)/.test(cinema));
+  check('the caption consumes director beat progress', /useSyncedCaption\(stop, director\.beatProgress\)/.test(cinema));
   check('long captions follow the newest words (auto-scroll)', /el\.scrollTop = el\.scrollHeight/.test(cinema));
 
   // globals: the caret blink joins the reduced-motion opt-outs
