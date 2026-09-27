@@ -1,0 +1,73 @@
+import { C } from '@/lib/design/tokens';
+import { openSide, resolveAnchorBox, type AnchorBox } from '@/lib/flowsheet/explanationGeometry';
+import type { PlantLayout } from '@/lib/flowsheet/layout';
+import type { VisualPrimitive } from '@/lib/narrative/visuals/types';
+
+type CutawayPrimitive = Extract<VisualPrimitive, { anchor: unknown }>;
+
+interface Props {
+  layout: PlantLayout;
+  box: AnchorBox;
+  primitives: CutawayPrimitive[];
+  view: { x: number; y: number; w: number; h: number };
+  scale: number;
+  progress: number;
+  reducedMotion: boolean;
+}
+
+function SymbolRow({ primitive, y, progress }: { primitive: CutawayPrimitive; y: number; progress: number }) {
+  const species = 'species' in primitive ? primitive.species.slice(0, 2).join(' + ') : '';
+  const fade = 0.35 + progress * 0.65;
+  switch (primitive.kind) {
+    case 'reaction':
+      return <g transform={`translate(0 ${y})`} opacity={fade}>
+        <text x={0} y={0} fontSize={11} fontWeight={600} style={{ fill: C.ink }}>REACTION</text>
+        <text x={0} y={17} fontSize={10} style={{ fill: C.inkSoft }}>{species || 'reactants'} → products</text>
+      </g>;
+    case 'heat':
+      return <g transform={`translate(0 ${y})`} opacity={fade}>
+        <text x={0} y={0} fontSize={11} fontWeight={600} style={{ fill: C.ink }}>HEAT {primitive.direction === 'in' ? 'IN' : 'OUT'}</text>
+        {[0, 1, 2].map((i) => <line key={i} x1={i * 10} y1={12} x2={i * 10 + 6} y2={21} strokeWidth={2 + primitive.intensity} style={{ stroke: C.warn }} />)}
+      </g>;
+    case 'pressure':
+      return <g transform={`translate(0 ${y})`} opacity={fade}>
+        <text x={0} y={0} fontSize={11} fontWeight={600} style={{ fill: C.ink }}>PRESSURE</text>
+        <path d="M 0 16 H 38 M 7 12 L 0 16 L 7 20 M 31 12 L 38 16 L 31 20" fill="none" strokeWidth={1.5 + primitive.intensity} style={{ stroke: C.gas }} />
+        <circle cx={19} cy={16} r={3} style={{ fill: C.gas }} />
+      </g>;
+    case 'capture':
+      return <g transform={`translate(0 ${y})`} opacity={fade}>
+        <text x={0} y={0} fontSize={11} fontWeight={600} style={{ fill: C.ink }}>CAPTURE</text>
+        <path d="M 0 15 H 24 L 19 10 M 24 15 L 19 20 M 24 15 L 43 24" fill="none" strokeWidth={1.5} style={{ stroke: C.utility }} />
+        <text x={50} y={25} fontSize={9} style={{ fill: C.inkSoft }}>{species}</text>
+      </g>;
+    case 'phase-change':
+      return <g transform={`translate(0 ${y})`} opacity={fade}>
+        <text x={0} y={0} fontSize={11} fontWeight={600} style={{ fill: C.ink }}>PHASE SPLIT</text>
+        <circle cx={6} cy={15} r={2} style={{ fill: C.gas }} />
+        <circle cx={14} cy={12} r={2} style={{ fill: C.gas }} />
+        <circle cx={22} cy={17} r={2} style={{ fill: C.gas }} />
+        <path d="M 32 13 H 50 M 44 9 L 50 13 L 44 17 M 44 18 L 50 22 L 44 26" fill="none" strokeWidth={1.4} style={{ stroke: C.inkSoft }} />
+        <text x={59} y={17} fontSize={9} style={{ fill: C.inkSoft }}>{primitive.species[0] ?? 'VAPOR'}</text>
+        <text x={59} y={29} fontSize={9} style={{ fill: C.inkSoft }}>{primitive.species[1] ?? 'LIQUID'}</text>
+      </g>;
+  }
+}
+
+export function UnitCutaway({ layout, box, primitives, view, scale, progress, reducedMotion }: Props) {
+  const active = primitives.filter((primitive) => resolveAnchorBox(layout, primitive.anchor));
+  if (active.length === 0) return null;
+  const side = openSide(layout, box);
+  const width = 150 / scale;
+  const height = (active.length * 46 + 8) / scale;
+  const gap = 18 / scale;
+  const requestedX = side === 'left' ? box.x - width - gap : side === 'right' ? box.x + box.w + gap : box.x + box.w / 2 - width / 2;
+  const requestedY = side === 'above' ? box.y - height - gap : box.y + box.h / 2 - height / 2;
+  const x = Math.max(view.x + gap, Math.min(requestedX, view.x + view.w - width - gap));
+  const y = Math.max(view.y + gap, Math.min(requestedY, view.y + view.h - height - gap));
+  const visible = reducedMotion ? 1 : Math.max(0, Math.min(1, progress));
+  return <g transform={`translate(${x} ${y}) scale(${1 / scale})`} opacity={visible} aria-hidden="true">
+    <line x1={0} y1={0} x2={128} y2={0} strokeWidth={1} style={{ stroke: C.inkFaint }} />
+    {active.map((primitive, index) => <SymbolRow key={index} primitive={primitive} y={18 + index * 46} progress={visible} />)}
+  </g>;
+}

@@ -3,12 +3,19 @@
 import { isDeepStrictEqual } from 'node:util';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { createElement } from 'react';
+import { renderToStaticMarkup } from 'react-dom/server';
 import { narrator } from '../src/lib/audio/narration';
 import { documentarySeconds, seekTimeline } from '../src/lib/narrative/timeline';
 import * as choreography from '../src/lib/narrative/choreography';
 import * as captions from '../src/lib/ui/useSyncedCaption';
 import { baseCase, run } from '../src/lib/engine';
 import { REFERENCE_LAYOUT } from '../src/lib/flowsheet/layout';
+import { FLASH_LAYOUT } from '../src/lib/flowsheet/flashLayout';
+import { openSide, resolveAnchorBox, resolveStreamPath } from '../src/lib/flowsheet/explanationGeometry';
+import { ExplanationLayer } from '../src/components/learn/explanations/ExplanationLayer';
+import { ExplanationBoundary } from '../src/components/learn/explanations/ExplanationBoundary';
+import { formatMetricAtProgress } from '../src/components/learn/explanations/MetricCallout';
 import { makeReferenceNarrative } from '../src/lib/narrative/reference';
 import { validateNarrative } from '../src/lib/narrative/validate';
 import { expandExplanation, SUPPORTED_PRESETS } from '../src/lib/narrative/visuals/presets';
@@ -216,6 +223,101 @@ check('visual metrics must be declared on the same beat',
   invalidIssues.some((issue) => issue.code === 'unknown-visual-metric'));
 check('visual intensity must be finite and in range',
   invalidIssues.some((issue) => issue.code === 'invalid-visual-intensity'));
+
+check('unit anchor resolves from any layout',
+  isDeepStrictEqual(resolveAnchorBox(FLASH_LAYOUT, { type: 'unit', id: 'DRUM' }),
+    { x: 664, y: 200, w: 84, h: 132 }));
+check('stream path resolves from any layout',
+  resolveStreamPath(FLASH_LAYOUT, { type: 'stream', id: 'S04' })?.length === 3);
+check('stream anchor uses the distance midpoint',
+  isDeepStrictEqual(resolveAnchorBox(FLASH_LAYOUT, { type: 'stream', id: 'S04' }),
+    { x: 794, y: 432, w: 32, h: 32 }));
+check('unknown anchors and non-stream paths resolve to null',
+  resolveAnchorBox(FLASH_LAYOUT, { type: 'unit', id: 'MISSING' }) === null &&
+  resolveStreamPath(FLASH_LAYOUT, { type: 'stream', id: 'MISSING' }) === null &&
+  resolveStreamPath(FLASH_LAYOUT, { type: 'unit', id: 'DRUM' }) === null);
+check('open side uses available canvas space',
+  openSide(FLASH_LAYOUT, { x: 664, y: 200, w: 84, h: 132 }) === 'left' &&
+  openSide(FLASH_LAYOUT, { x: 20, y: 200, w: 40, h: 40 }) === 'right' &&
+  openSide({ ...FLASH_LAYOUT, canvas: { w: 300, h: 620 } }, { x: 130, y: 200, w: 40, h: 40 }) === 'above');
+
+check('metric formatting preserves displayed scale, units, sign, and precision',
+  formatMetricAtProgress('17%', 1) === '17%' &&
+  formatMetricAtProgress('17%', 0.5) === '15%' &&
+  formatMetricAtProgress('~150 bar', 0.5) === '~131 bar' &&
+  formatMetricAtProgress('-2.50 MW', 0.5) === '-2.19 MW' &&
+  formatMetricAtProgress('1,200.0 t/day', 1) === '1,200.0 t/day');
+check('non-numeric metric waits for reveal and progress clamps',
+  formatMetricAtProgress('pending', 0.5) === '' &&
+  formatMetricAtProgress('pending', 1) === 'pending' &&
+  formatMetricAtProgress('17%', -1) === '0%' &&
+  formatMetricAtProgress('17%', 2) === '17%');
+
+const renderExplanation = (progress: number, reducedMotion = false, scene = flashScene) =>
+  renderToStaticMarkup(createElement(ExplanationLayer, {
+    view: { x: 0, y: 0, w: 1200, h: 620 },
+    viewportPx: { width: 1200, height: 620 },
+    layout: FLASH_LAYOUT,
+    scene,
+    metrics: [],
+    progress,
+    reducedMotion,
+  }));
+const flowAtQuarter = renderExplanation(0.25);
+check('layer is a single noninteractive viewBox-locked SVG',
+  (flowAtQuarter.match(/<svg\b/g) ?? []).length === 1 &&
+  flowAtQuarter.includes('viewBox="0 0 1200 620"') &&
+  flowAtQuarter.includes('pointer-events-none'));
+check('same geometry and progress produce byte-identical SVG',
+  flowAtQuarter === renderExplanation(0.25));
+check('changing cue progress changes particle positions',
+  flowAtQuarter !== renderExplanation(0.75));
+check('reduced motion uses static direction markers',
+  renderExplanation(0.25, true) === renderExplanation(0.75, true));
+check('missing scene or anchor leaves no overlay',
+  renderExplanation(0.5, false, { ...flashScene, anchor: { type: 'unit', id: 'MISSING' } }) === '' &&
+  renderToStaticMarkup(createElement(ExplanationLayer, {
+    view: { x: 0, y: 0, w: 1200, h: 620 }, viewportPx: { width: 1200, height: 620 },
+    layout: FLASH_LAYOUT, scene: null, metrics: [], progress: 0.5, reducedMotion: false,
+  })) === '');
+const metricScene = expandExplanation({ preset: 'metric-payoff', anchor: { type: 'unit', id: 'DRUM' }, metricIds: ['productionTpd'] });
+const metricSvg = renderToStaticMarkup(createElement(ExplanationLayer, {
+  view: { x: 0, y: 0, w: 1200, h: 620 }, viewportPx: { width: 1200, height: 620 },
+  layout: FLASH_LAYOUT, scene: metricScene,
+  metrics: [{ key: 'productionTpd', label: 'Output', raw: 0.17, display: '17%' }],
+  progress: 1, reducedMotion: false,
+}));
+check('metric lookup uses displayed value from the active beat',
+  metricSvg.includes('17%') && metricSvg.includes('Output'));
+const layeredSvg = renderToStaticMarkup(createElement(ExplanationLayer, {
+  view: { x: 0, y: 0, w: 1200, h: 620 }, viewportPx: { width: 1200, height: 620 },
+  layout: FLASH_LAYOUT,
+  scene: { ...flashScene, primitives: [...flashScene.primitives, { kind: 'metric', anchor: flashScene.anchor, metricId: 'productionTpd' }] },
+  metrics: [{ key: 'productionTpd', label: 'Output', raw: 0.17, display: '17%' }],
+  progress: 1, reducedMotion: false,
+}));
+check('layer paints paths before cutaway before metrics',
+  layeredSvg.indexOf('<circle') < layeredSvg.indexOf('PHASE SPLIT') &&
+  layeredSvg.indexOf('PHASE SPLIT') < layeredSvg.indexOf('Output'));
+const explanationSources = [
+  'src/lib/flowsheet/explanationGeometry.ts',
+  'src/components/learn/explanations/ExplanationLayer.tsx',
+  'src/components/learn/explanations/ExplanationBoundary.tsx',
+  'src/components/learn/explanations/ProcessParticles.tsx',
+  'src/components/learn/explanations/UnitCutaway.tsx',
+  'src/components/learn/explanations/MetricCallout.tsx',
+].map(source);
+check('generic renderers have no private animation clock',
+  !explanationSources.some((item) => /\b(setInterval|setTimeout|requestAnimationFrame|Date\.now|performance\.now)\b/.test(item)));
+check('generic renderers contain no reference-plant IDs',
+  !explanationSources.some((item) => /\b(M1|R6|S23|S24|ammonia|NH3|REFERENCE_LAYOUT)\b/i.test(item)));
+const boundary = new ExplanationBoundary({ sceneKey: 'one', children: 'overlay' });
+boundary.state = { sceneKey: 'one', ...ExplanationBoundary.getDerivedStateFromError() } as typeof boundary.state;
+check('boundary suppresses an explanation render error', boundary.render() === null);
+check('boundary resets only when the scene key changes',
+  ExplanationBoundary.getDerivedStateFromProps({ sceneKey: 'one', children: 'overlay' }, boundary.state) === null &&
+  isDeepStrictEqual(ExplanationBoundary.getDerivedStateFromProps({ sceneKey: 'two', children: 'overlay' }, boundary.state),
+    { sceneKey: 'two', hasError: false }));
 
 console.log(`\nChoreography gate: ${passed} passed, ${failed} failed`);
 if (failed > 0) process.exit(1);
