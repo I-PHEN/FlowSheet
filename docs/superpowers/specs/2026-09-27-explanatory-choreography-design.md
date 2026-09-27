@@ -179,6 +179,30 @@ Issues transport commands and displays chapter progress. It does not manipulate 
 
 Checks visual references, supported kinds, solved metrics, cue coverage, and reduced-motion fallbacks before the documentary can begin.
 
+### Blueprint Registry
+
+Owns primitive renderer registration and domain-preset expansion. It is shared by all plant types, contains no reference-layout IDs, and provides exhaustive TypeScript handling for every supported visual kind.
+
+## Generalization Blueprint
+
+The ammonia documentary is the reference implementation of a plant-agnostic blueprint. No renderer may contain checks for ammonia beat IDs, ammonia equipment IDs, or ammonia chemistry. Plant-specific meaning belongs in declarative cue data and small data adapters.
+
+The blueprint has four stable extension points:
+
+1. **Narrative authoring:** any solved plant can attach generic visual instructions to semantic cues using graph references and metric bindings.
+2. **Primitive registry:** each supported visual kind maps to one reusable renderer that understands generic parameters such as direction, species labels, intensity, progress, and display values.
+3. **Geometry adapter:** each flowsheet surface exposes anchor boxes and paths for its units and streams without the explanation renderer knowing the plant layout.
+4. **Domain presets:** reusable parameter bundles describe common chemical-engineering ideas such as compression, catalytic reaction, heat exchange, knockout, absorption, condensation, recycle, and purge. Presets expand into generic primitives and do not render directly.
+
+Adding a future flash or distillation documentary should therefore require:
+
+- authored semantic cues
+- references to that plant's real units and streams
+- solved metric bindings
+- selection of existing domain presets
+
+A new renderer is justified only when the required explanatory behavior cannot be expressed by the existing visual vocabulary. The first delivery must include a small blueprint example that maps one non-ammonia conceptual cue to the shared schema in a test fixture, proving that the architecture is not coupled to the reference plant without adding another production walkthrough.
+
 ## Testing And Acceptance
 
 The slice is complete when:
@@ -189,6 +213,8 @@ The slice is complete when:
 - Voice-disabled and failed-TTS modes support the same seeking behavior.
 - Captions, camera, spotlights, music, count-ups, and explanatory visuals resolve to the same cue after every seek.
 - Every ammonia beat includes at least one meaningful explanatory visual.
+- Generic renderer modules contain no ammonia beat IDs, unit IDs, or stream IDs.
+- A non-ammonia test fixture resolves through the same cue schema, preset registry, and renderer selection path.
 - Every visual references real units, streams, or solved metrics.
 - Reformer, purification, compression, converter, condensation, recycle, and purge behavior can be understood without narration alone.
 - No cutaway overlaps captions, the story rail, or persistent viewport controls at supported desktop and mobile sizes.
