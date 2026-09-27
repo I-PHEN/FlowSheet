@@ -16,13 +16,9 @@ export const REFERENCE_EXPLANATIONS: Record<string, ExplanationInstruction> = {
   },
   'feed-contract-2': {
     preset: 'mixing-ratio', anchor: { type: 'unit', id: 'M1' },
-    refs: [{ type: 'stream', id: 'S01' }, { type: 'stream', id: 'S02' }, { type: 'stream', id: 'S03' }],
-    species: ['CH4', 'H2O'],
-  },
-  'feed-contract-3': {
-    preset: 'process-overview', anchor: { type: 'unit', id: 'M1' },
-    refs: [{ type: 'stream', id: 'S03' }, { type: 'stream', id: 'S05' }],
-    species: ['N2'],
+    refs: [{ type: 'stream', id: 'S01' }, { type: 'stream', id: 'S02' },
+      { type: 'stream', id: 'S03' }, { type: 'stream', id: 'S05' }],
+    species: ['CH4', 'H2O', 'N2'],
   },
   'make-hydrogen-2': {
     preset: 'heated-reaction', anchor: { type: 'unit', id: 'R1' },
@@ -54,14 +50,10 @@ export const REFERENCE_EXPLANATIONS: Record<string, ExplanationInstruction> = {
     species: ['H2O'],
   },
   'protect-the-catalyst-4': {
-    preset: 'selective-removal', anchor: { type: 'unit', id: 'A1' },
-    refs: [{ type: 'stream', id: 'S11' }, { type: 'stream', id: 'S14' }],
-    species: ['CO2'],
-  },
-  'protect-the-catalyst-5': {
     preset: 'selective-removal', anchor: { type: 'unit', id: 'R5' },
-    refs: [{ type: 'stream', id: 'S13' }, { type: 'stream', id: 'S15' }],
-    species: ['CO', 'CO2'],
+    refs: [{ type: 'unit', id: 'A1' }, { type: 'stream', id: 'S11' },
+      { type: 'stream', id: 'S14' }, { type: 'stream', id: 'S13' }, { type: 'stream', id: 'S15' }],
+    species: ['CO2', 'CO'],
   },
   'buy-pressure-2': {
     preset: 'compression', anchor: { type: 'unit', id: 'C1' },
@@ -81,7 +73,7 @@ export const REFERENCE_EXPLANATIONS: Record<string, ExplanationInstruction> = {
   'patience-made-visible-2': {
     preset: 'phase-separation', anchor: { type: 'unit', id: 'V3' },
     refs: [{ type: 'stream', id: 'S22' }, { type: 'stream', id: 'S24' }, { type: 'stream', id: 'S25' }],
-    species: ['NH3', 'H2', 'N2'],
+    species: ['H2 + N2', 'NH3'],
   },
   'patience-made-visible-3': {
     preset: 'recycle-purge', anchor: { type: 'unit', id: 'SP1' },

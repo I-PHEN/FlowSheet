@@ -200,9 +200,9 @@ const plantResult = run(baseCase());
 const flashNarrative = makeReferenceNarrative(plantResult);
 const expectedBeatScenes: Record<string, Array<[number, DomainPreset]>> = {
   promise: [[1, 'process-overview'], [3, 'process-overview']],
-  'feed-contract': [[2, 'mixing-ratio'], [3, 'process-overview']],
+  'feed-contract': [[2, 'mixing-ratio']],
   'make-hydrogen': [[2, 'heated-reaction'], [3, 'metric-payoff'], [4, 'heated-reaction']],
-  'protect-the-catalyst': [[1, 'selective-removal'], [2, 'selective-removal'], [3, 'selective-removal'], [4, 'selective-removal'], [5, 'selective-removal']],
+  'protect-the-catalyst': [[1, 'selective-removal'], [2, 'selective-removal'], [3, 'selective-removal'], [4, 'selective-removal']],
   'buy-pressure': [[2, 'compression']],
   'equilibrium-bargain': [[1, 'catalyst-beds'], [3, 'catalyst-beds']],
   'patience-made-visible': [[2, 'phase-separation'], [3, 'recycle-purge'], [5, 'recycle-purge']],
@@ -220,6 +220,31 @@ check('reference explanation metrics are bound to the beat that speaks them',
   )));
 check('every reference explanation validates against the actual layout and solved metrics',
   validateNarrative(flashNarrative, plantResult, REFERENCE_LAYOUT).ok);
+const airStream = Object.values(plantResult.streams).find((stream) => stream.name === 'Process air');
+const feedBeat = flashNarrative.steps.find((beat) => beat.purpose === 'feed');
+const airCues = feedBeat?.cues.filter((cue) => cue.explanation?.refs?.some(
+  (ref) => ref.type === 'stream' && ref.id === airStream?.id,
+)) ?? [];
+check('process air path appears in the cue that narrates process air',
+  Boolean(airStream && feedBeat && airCues.length === 1 &&
+    airCues[0] === feedBeat.cues[1] && /process air/i.test(airCues[0].text)));
+const methanator = Object.values(plantResult.units).find((unit) => unit.name === 'Methanator');
+const purificationBeat = flashNarrative.steps.find((beat) => beat.purpose === 'purification');
+const methanatorCues = purificationBeat?.cues.filter((cue) =>
+  cue.explanation?.anchor.type === 'unit' && cue.explanation.anchor.id === methanator?.id) ?? [];
+check('methanator cutaway appears in the cue that narrates methanation',
+  Boolean(methanator && purificationBeat && methanatorCues.length === 1 &&
+    methanatorCues[0] === purificationBeat.cues[3] && /methanator/i.test(methanatorCues[0].text)));
+const phaseCue = flashNarrative.steps.find((beat) => beat.purpose === 'recycle')?.cues.find(
+  (cue) => cue.explanation?.preset === 'phase-separation');
+const phaseSvg = renderToStaticMarkup(createElement(ExplanationLayer, {
+  view: { x: 0, y: 0, w: 1800, h: 880 }, viewportPx: { width: 1800, height: 880 },
+  layout: REFERENCE_LAYOUT, scene: phaseCue?.explanation ? expandExplanation(phaseCue.explanation) : null,
+  metrics: [], progress: 1, reducedMotion: true,
+}));
+const phaseLabels = phaseSvg.match(/PHASE SPLIT[\s\S]*?<text x="59" y="17"[^>]*>([^<]*)<\/text>[\s\S]*?<text x="59" y="29"[^>]*>([^<]*)<\/text>/);
+check('separator cutaway shows hydrogen and nitrogen vapor above liquid ammonia',
+  phaseLabels?.[1] === 'H2 + N2' && phaseLabels?.[2] === 'NH3');
 flashNarrative.steps[0].cues[0].explanation = flashInstruction;
 const flashLayout = {
   ...REFERENCE_LAYOUT,
