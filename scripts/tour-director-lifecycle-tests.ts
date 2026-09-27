@@ -26,6 +26,15 @@ const beat = (id: string) => ({
 const documentary = {
   id: 'lifecycle-documentary', mode: 'documentary', steps: [beat('A'), beat('B')],
 } as unknown as Tour;
+const explanationTour = {
+  id: 'explanation-lifecycle', mode: 'documentary', steps: [{
+    ...beat('A'),
+    cues: [
+      { ...beat('A').cues[0], id: 'first', explanation: { preset: 'heated-reaction', anchor: { type: 'unit', id: 'A' } } },
+      { ...beat('A').cues[0], id: 'second', explanation: { preset: 'heated-reaction', anchor: { type: 'unit', id: 'B' } } },
+    ],
+  }],
+} as unknown as Tour;
 const legacy = {
   id: 'lifecycle-legacy', steps: [{
     title: 'Old tour', text: 'Legacy caption should remain visible.',
@@ -189,6 +198,24 @@ await check('roaming captions do not inherit documentary beat progress', () => w
   await act(async () => { current().roamTo({ type: 'unit', id: 'outside' }); });
   assert.ok(view().includes('Roaming caption is independent'), 'roaming caption inherited beat progress');
 }, true));
+
+await check('explanation scene identity survives progress updates and changes with the cue', () => withDirector(async ({ current, speaking, media, clock }) => {
+  await act(async () => { current().start(explanationTour); });
+  await speaking(12, 120);
+  const first = current().activeExplanation;
+  assert.ok(first, 'first cue has no scene');
+  const firstProgress = current().beatProgress;
+  media.currentTime = 18;
+  await clock.advance(16);
+  assert.ok(current().beatProgress > firstProgress, 'beat progress did not advance');
+  assert.equal(current().activeCue?.id, 'first');
+  assert.strictEqual(current().activeExplanation, first, 'progress rebuilt the active scene');
+  media.currentTime = 90;
+  await clock.advance(16);
+  assert.equal(current().activeCue?.id, 'second');
+  assert.ok(current().activeExplanation);
+  assert.notStrictEqual(current().activeExplanation, first, 'next cue reused the previous scene');
+}));
 
 await check('authored documentary caption remains visible when roaming to another beat', () => withDirector(async ({ current, clock, view }) => {
   await act(async () => { current().start(documentary); });

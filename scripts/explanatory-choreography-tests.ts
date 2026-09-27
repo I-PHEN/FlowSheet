@@ -80,7 +80,8 @@ check('director seeks live audio in seconds', /narrator\.seekToSeconds/.test(dir
 check('director retains pending seeks while audio loads', /pendingAudioSeekRef/.test(directorSource));
 check('cue progress comes from the beat clock', /cueProgress/.test(directorSource));
 check('director exposes active explanation from the active cue',
-  /activeExplanation:\s*activeCue\?\.explanation\s*\?\s*expandExplanation\(activeCue\.explanation\)/.test(directorSource));
+  /const activeExplanation = useMemo\([\s\S]*?expandExplanation\(activeCue\.explanation\)[\s\S]*?\[currentBeat, activeCue\?\.id, activeCue\?\.explanation\]/.test(directorSource) &&
+  /\bactiveExplanation,\s*\n\s*explanationProgress: cueProgress/.test(directorSource));
 check('director exposes synchronized cue progress and beat metrics',
   /explanationProgress:\s*cueProgress/.test(directorSource) &&
   /activeMetrics:\s*currentBeat\?\.metrics\s*\?\?\s*\[\]/.test(directorSource));

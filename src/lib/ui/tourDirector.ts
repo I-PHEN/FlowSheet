@@ -426,6 +426,10 @@ export function useTourDirector(synthesize?: (ref: Ref) => RoamCaption | null) {
   );
   const activeCue = cueState?.cue ?? null;
   const cueProgress = cueState?.cueProgress ?? 0;
+  const activeExplanation = useMemo(
+    () => activeCue?.explanation ? expandExplanation(activeCue.explanation) : null,
+    [currentBeat, activeCue?.id, activeCue?.explanation],
+  );
   const script = tour && playing && pace === 'guided' && tour.steps[idx]
     ? stepScript(tour.steps[idx])
     : null;
@@ -674,7 +678,7 @@ export function useTourDirector(synthesize?: (ref: Ref) => RoamCaption | null) {
     beatProgress,
     activeCue,
     cueProgress,
-    activeExplanation: activeCue?.explanation ? expandExplanation(activeCue.explanation) : null,
+    activeExplanation,
     explanationProgress: cueProgress,
     activeMetrics: currentBeat?.metrics ?? [],
     // thread control
