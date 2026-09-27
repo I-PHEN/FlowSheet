@@ -381,6 +381,23 @@ check('missing scene or anchor leaves no overlay',
     view: { x: 0, y: 0, w: 1200, h: 620 }, viewportPx: { width: 1200, height: 620 },
     layout: FLASH_LAYOUT, scene: null, metrics: [], progress: 0.5, reducedMotion: false,
   })) === '');
+const missingPrimitiveScenes = [
+  { ...flashScene, primitives: [
+    ...flashScene.primitives,
+    { kind: 'metric' as const, anchor: { type: 'unit' as const, id: 'MISSING' }, metricId: 'productionTpd' },
+  ] },
+  { ...flashScene, primitives: [
+    ...flashScene.primitives,
+    { kind: 'particle-flow' as const, refs: [{ type: 'stream' as const, id: 'MISSING' }],
+      direction: 'forward' as const, species: [] },
+  ] },
+  { ...flashScene, primitives: [
+    ...flashScene.primitives,
+    { kind: 'loop' as const, refs: flashInstruction.refs!, purgeRef: { type: 'stream' as const, id: 'MISSING' } },
+  ] },
+];
+check('missing primitive anchors or refs suppress the entire explanation scene',
+  missingPrimitiveScenes.every((scene) => renderExplanation(0.5, false, scene) === ''));
 const metricScene = expandExplanation({ preset: 'metric-payoff', anchor: { type: 'unit', id: 'DRUM' }, metricIds: ['productionTpd'] });
 const metricSvg = renderToStaticMarkup(createElement(ExplanationLayer, {
   view: { x: 0, y: 0, w: 1200, h: 620 }, viewportPx: { width: 1200, height: 620 },

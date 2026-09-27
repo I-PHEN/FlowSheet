@@ -22,17 +22,18 @@ export interface ExplanationLayerProps {
 
 type ActiveExplanationProps = Omit<ExplanationLayerProps, 'scene'> & { scene: ExplanationScene };
 
-function safeScene(value: unknown): ExplanationScene | null {
+function safeScene(value: unknown, layout: PlantLayout): ExplanationScene | null {
   try {
     if (!value || typeof value !== 'object') return null;
     const scene = value as ExplanationScene;
     const focus = (ref: unknown): ref is Focus => !!ref && typeof ref === 'object' &&
       ((ref as Focus).type === 'unit' || (ref as Focus).type === 'stream') &&
       typeof (ref as Focus).id === 'string';
-    const refs = (items: unknown): items is Focus[] => Array.isArray(items) && items.every(focus);
+    const existingFocus = (ref: unknown): ref is Focus => focus(ref) && !!resolveAnchorBox(layout, ref);
+    const refs = (items: unknown): items is Focus[] => Array.isArray(items) && items.every(existingFocus);
     const species = (items: unknown): items is string[] =>
       Array.isArray(items) && items.every((item) => typeof item === 'string');
-    if (!focus(scene.anchor) || !Array.isArray(scene.primitives)) return null;
+    if (!existingFocus(scene.anchor) || !Array.isArray(scene.primitives)) return null;
     const valid = scene.primitives.every((item) => {
       if (!item || typeof item !== 'object') return false;
       const primitive = item as VisualPrimitive;
@@ -42,19 +43,19 @@ function safeScene(value: unknown): ExplanationScene | null {
             (primitive.direction === 'forward' || primitive.direction === 'reverse');
         case 'loop':
           return refs(primitive.refs) &&
-            (primitive.purgeRef === undefined || focus(primitive.purgeRef));
+            (primitive.purgeRef === undefined || existingFocus(primitive.purgeRef));
         case 'reaction':
-          return focus(primitive.anchor) && species(primitive.species) && Number.isFinite(primitive.intensity);
+          return existingFocus(primitive.anchor) && species(primitive.species) && Number.isFinite(primitive.intensity);
         case 'heat':
-          return focus(primitive.anchor) && (primitive.direction === 'in' || primitive.direction === 'out') &&
+          return existingFocus(primitive.anchor) && (primitive.direction === 'in' || primitive.direction === 'out') &&
             Number.isFinite(primitive.intensity);
         case 'pressure':
-          return focus(primitive.anchor) && Number.isFinite(primitive.intensity);
+          return existingFocus(primitive.anchor) && Number.isFinite(primitive.intensity);
         case 'capture':
         case 'phase-change':
-          return focus(primitive.anchor) && refs(primitive.refs) && species(primitive.species);
+          return existingFocus(primitive.anchor) && refs(primitive.refs) && species(primitive.species);
         case 'metric':
-          return focus(primitive.anchor) && typeof primitive.metricId === 'string';
+          return existingFocus(primitive.anchor) && typeof primitive.metricId === 'string';
         default:
           return false;
       }
@@ -106,6 +107,6 @@ export function ExplanationLayer(props: ExplanationLayerProps) {
 }
 
 function SafeExplanationContent(props: ActiveExplanationProps) {
-  const scene = safeScene(props.scene);
+  const scene = safeScene(props.scene, props.layout);
   return scene ? <ExplanationContent {...props} scene={scene} /> : null;
 }
