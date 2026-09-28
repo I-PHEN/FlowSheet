@@ -328,5 +328,73 @@ await check('fallback playback updates pending local seconds before restored TTS
   assert.equal(media.currentTime, 15);
 }));
 
+await check('cross-beat rewind uses remembered 120-second media instead of 80-second estimate', () => withDirector(async ({ current, speaking, media }) => {
+  await act(async () => { current().start(documentary); });
+  await speaking(119, 120);
+  await act(async () => { current().seekBy(10); });
+  assert.equal(current().idx, 1);
+  await speaking(0, 100);
+  assert.equal(media.currentTime, 9);
+  await act(async () => { current().seekBy(-10); });
+  assert.equal(current().idx, 0);
+  await speaking(0, 120);
+  assert.equal(media.currentTime, 119);
+}));
+
+await check('paused seek into a hold cue restores the preceding focus camera', () => withDirector(async ({ current }) => {
+  const cameraTour = { ...documentary, steps: [{ ...beat('A'), cues: [
+    { id: 'focus', text: 'One two three.', focus: [{ type: 'unit', id: 'B' }], camera: 'focus' },
+    { id: 'hold', text: 'Four five six.', focus: [], camera: 'hold' },
+  ] }] } as unknown as Tour;
+  await act(async () => { current().start(cameraTour); current().pause(); });
+  await act(async () => { current().seekBy(70); });
+  const cam = current().cam;
+  assert.deepEqual(cam && { kind: cam.kind, ref: cam.kind === 'fly' ? cam.ref : null },
+    { kind: 'fly', ref: { type: 'unit', id: 'B' } });
+  assert.equal(cam?.immediate, true);
+  assert.equal(current().playing, false);
+}));
+
+await check('clicking the active chapter restarts media and cue at zero', () => withDirector(async ({ current, speaking, spoken, media }) => {
+  await act(async () => { current().start(documentary); });
+  await speaking(40, 120);
+  const count = spoken.length;
+  await act(async () => { current().jump(0); });
+  assert.equal(current().beatProgress, 0);
+  assert.ok(spoken.length > count, 'same chapter did not restart narration');
+  await speaking(0, 120);
+  assert.equal(media.currentTime, 0);
+}));
+
+await check('enabling voice after ordinary silent playback keeps the current second', () => withDirector(async ({ current, speaking, clock, media }) => {
+  await act(async () => { current().start(documentary); current().audio.toggleVoice(); });
+  await clock.advance(16);
+  await clock.advance(5000);
+  await act(async () => { current().audio.toggleVoice(); });
+  await speaking(0, 120);
+  assert.equal(media.currentTime, 5);
+}));
+
+await check('roaming to another authored beat never resumes the old beat second', () => withDirector(async ({ current, speaking, media }) => {
+  await act(async () => { current().start(documentary); });
+  await speaking(60, 120);
+  await act(async () => { current().roamTo({ type: 'unit', id: 'B' }); });
+  await act(async () => { current().resume(); });
+  await speaking(0, 120);
+  assert.equal(current().idx, 1);
+  assert.equal(media.currentTime, 0);
+}));
+
+await check('short destination media carries unresolved seek overflow into the following beat', () => withDirector(async ({ current, speaking }) => {
+  const three = { ...documentary, steps: [beat('A'), beat('B'), beat('C')] } as unknown as Tour;
+  await act(async () => { current().start(three); });
+  await speaking(119, 120);
+  await act(async () => { current().seekBy(50); });
+  assert.equal(current().idx, 1);
+  await speaking(0, 20);
+  assert.equal(current().idx, 2);
+  assert.equal(current().documentarySeconds, 169);
+}));
+
 console.log(`\nTour director lifecycle gate: ${passed} passed, ${failed} failed`);
 if (failed) process.exit(1);

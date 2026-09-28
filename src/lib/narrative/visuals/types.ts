@@ -16,7 +16,9 @@ export interface ExplanationInstruction {
   anchor: Focus;
   refs?: Focus[];
   species?: string[];
+  products?: string[];
   metricIds?: string[];
+  purgeRef?: Focus;
   direction?: 'forward' | 'reverse';
   intensity?: number;
   label?: string;
@@ -24,9 +26,11 @@ export interface ExplanationInstruction {
 
 export type VisualPrimitive =
   | { kind: 'particle-flow'; refs: Focus[]; direction: 'forward' | 'reverse'; species: string[] }
-  | { kind: 'reaction'; anchor: Focus; species: string[]; intensity: number }
+  | { kind: 'reaction'; anchor: Focus; species: string[]; products?: string[]; intensity: number }
+  | { kind: 'catalyst-beds'; anchor: Focus; species: string[]; products?: string[]; intensity: number }
   | { kind: 'heat'; anchor: Focus; direction: 'in' | 'out'; intensity: number }
-  | { kind: 'pressure'; anchor: Focus; intensity: number }
+  | { kind: 'pressure'; anchor: Focus; intensity: number; label?: string }
+  | { kind: 'indicator'; anchor: Focus; label: string }
   | { kind: 'capture'; anchor: Focus; refs: Focus[]; species: string[] }
   | { kind: 'phase-change'; anchor: Focus; refs: Focus[]; species: string[] }
   | { kind: 'loop'; refs: Focus[]; purgeRef?: Focus }

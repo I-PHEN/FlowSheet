@@ -45,7 +45,11 @@ function safeScene(value: unknown, layout: PlantLayout): ExplanationScene | null
           return refs(primitive.refs) &&
             (primitive.purgeRef === undefined || existingFocus(primitive.purgeRef));
         case 'reaction':
-          return existingFocus(primitive.anchor) && species(primitive.species) && Number.isFinite(primitive.intensity);
+        case 'catalyst-beds':
+          return existingFocus(primitive.anchor) && species(primitive.species) &&
+            (primitive.products === undefined || species(primitive.products)) && Number.isFinite(primitive.intensity);
+        case 'indicator':
+          return existingFocus(primitive.anchor) && typeof primitive.label === 'string';
         case 'heat':
           return existingFocus(primitive.anchor) && (primitive.direction === 'in' || primitive.direction === 'out') &&
             Number.isFinite(primitive.intensity);
@@ -81,10 +85,14 @@ function ExplanationContent({ view, viewportPx, layout, scene, metrics, progress
       aria-hidden="true"
     >
       {paths.map((primitive, index) => <ProcessParticles
-        key={index} layout={layout} refs={primitive.refs}
+        key={index} layout={layout} refs={primitive.refs.filter((ref) => primitive.kind !== 'loop' || ref.id !== primitive.purgeRef?.id)}
         direction={primitive.kind === 'particle-flow' ? primitive.direction : 'forward'}
         progress={progress} reducedMotion={reducedMotion}
       />)}
+      {paths.filter((primitive): primitive is Extract<VisualPrimitive, { kind: 'loop' }> =>
+        primitive.kind === 'loop' && !!primitive.purgeRef).map((primitive, index) =>
+        <ProcessParticles key={`purge-${index}`} layout={layout} refs={[primitive.purgeRef!]}
+          direction="forward" progress={progress} reducedMotion={reducedMotion} color="var(--fs-warn)" />)}
       {cutaways.length > 0 && <UnitCutaway
         layout={layout} primitives={cutaways} view={view} viewportPx={viewportPx} scale={scale}
         progress={progress} reducedMotion={reducedMotion}

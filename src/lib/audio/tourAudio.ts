@@ -119,8 +119,8 @@ export function useTourAudio(script: string | null, active: boolean, musicIntens
   const musicOn = prefs.musicLevel > 0;
   const levelRef = useRef(prefs.musicLevel);
   useEffect(() => {
-    levelRef.current = prefs.musicLevel;
-  }, [prefs.musicLevel]);
+    levelRef.current = prefs.musicLevel * Math.max(0, Math.min(1, musicIntensity));
+  }, [prefs.musicLevel, musicIntensity]);
   useEffect(() => {
     if (active && musicOn) {
       tourMusic.setLevel(levelRef.current); // the fade-in's target, set before start

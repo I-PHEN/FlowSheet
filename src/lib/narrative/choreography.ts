@@ -45,3 +45,16 @@ export function activeNarrativeCue(beat: NarrativeBeat, progress: number): Narra
 export function activeSpotlights(beat: NarrativeBeat, progress: number): Focus[] {
   return activeNarrativeCue(beat, progress)?.focus ?? beat.spotlights;
 }
+
+/** A hold keeps the most recent camera edit, even when seeking directly into it. */
+export function cameraAtProgress(beat: NarrativeBeat, progress: number):
+  { kind: 'fit' } | { kind: 'fly'; ref: Focus } {
+  const active = resolveActiveCue(beat, progress)?.cue;
+  const cues = buildCueTimeline(beat);
+  for (let i = cues.findIndex((cue) => cue.id === active?.id); i >= 0; i--) {
+    const cue = cues[i];
+    if (cue.camera === 'fit') return { kind: 'fit' };
+    if (cue.camera === 'focus' && cue.focus[0]) return { kind: 'fly', ref: cue.focus[0] };
+  }
+  return beat.framing === 'fit' ? { kind: 'fit' } : { kind: 'fly', ref: beat.ref };
+}

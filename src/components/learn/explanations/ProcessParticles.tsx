@@ -10,9 +10,10 @@ interface Props {
   direction: 'forward' | 'reverse';
   progress: number;
   reducedMotion: boolean;
+  color?: string;
 }
 
-export function ProcessParticles({ layout, refs, direction, progress, reducedMotion }: Props) {
+export function ProcessParticles({ layout, refs, direction, progress, reducedMotion, color = C.gas }: Props) {
   const phase = Math.max(0, Math.min(1, progress));
   return <g aria-hidden="true">
     {refs.map((ref, refIndex) => {
@@ -28,9 +29,9 @@ export function ProcessParticles({ layout, refs, direction, progress, reducedMot
           const backX = at.x - Math.cos(angle) * wing;
           const backY = at.y - Math.sin(angle) * wing;
           return reducedMotion
-            ? <path key={index} d={`M ${backX - Math.sin(angle) * 3} ${backY + Math.cos(angle) * 3} L ${at.x} ${at.y} L ${backX + Math.sin(angle) * 3} ${backY - Math.cos(angle) * 3}`} fill="none" strokeWidth={1.5} style={{ stroke: C.gas }} />
+            ? <path key={index} d={`M ${backX - Math.sin(angle) * 3} ${backY + Math.cos(angle) * 3} L ${at.x} ${at.y} L ${backX + Math.sin(angle) * 3} ${backY - Math.cos(angle) * 3}`} fill="none" strokeWidth={1.5} style={{ stroke: color }} />
             : <g key={index}>
-                <circle cx={at.x} cy={at.y} r={2.7} style={{ fill: C.gas }} />
+                <circle cx={at.x} cy={at.y} r={2.7} style={{ fill: color }} />
                 <path d={`M ${backX - Math.sin(angle) * 2} ${backY + Math.cos(angle) * 2} L ${at.x} ${at.y} L ${backX + Math.sin(angle) * 2} ${backY - Math.cos(angle) * 2}`} fill="none" strokeWidth={1} style={{ stroke: C.paper }} />
               </g>;
         })}

@@ -20,9 +20,22 @@ function SymbolRow({ primitive, y, progress }: { primitive: CutawayPrimitive; y:
   const fade = 0.35 + progress * 0.65;
   switch (primitive.kind) {
     case 'reaction':
-      return <g transform={`translate(0 ${y})`} opacity={fade}>
+      return <g transform={`translate(0 ${y})`}>
         <text x={0} y={0} fontSize={11} fontWeight={600} style={{ fill: C.ink }}>REACTION</text>
-        <text x={0} y={17} fontSize={10} style={{ fill: C.inkSoft }}>{species || 'reactants'} → products</text>
+        <text x={-8 * progress} y={17} fontSize={9} opacity={1 - 0.65 * progress} style={{ fill: C.inkSoft }}>{species || 'FEED'}</text>
+        <text x={67} y={17} fontSize={10} style={{ fill: C.ink }}>→</text>
+        <text x={83 + 8 * (1 - progress)} y={17} fontSize={9} opacity={0.25 + 0.75 * progress} style={{ fill: C.gas }}>{primitive.products?.join(' + ') || 'OUT'}</text>
+      </g>;
+    case 'catalyst-beds':
+      return <g transform={`translate(0 ${y})`}>
+        <text x={0} y={0} fontSize={10} fontWeight={600} style={{ fill: C.ink }}>CATALYST</text>
+        {[0, 1, 2].map((bed) => <g key={bed} transform={`translate(${bed * 43} 7)`}>
+          <rect width={30} height={13} fill="none" strokeWidth={1.5} style={{ stroke: bed / 3 <= progress ? C.warn : C.inkFaint }} />
+          <text x={2} y={10} fontSize={7} style={{ fill: C.ink }}>BED {bed + 1}</text>
+          {bed < 2 && <text x={31} y={10} fontSize={9} style={{ fill: C.gas }}>↓</text>}
+        </g>)}
+        <text x={0} y={32} fontSize={8} style={{ fill: C.inkSoft }}>{species} → {primitive.products?.join(' + ') || 'OUT'}</text>
+        <text x={95} y={32} fontSize={8} style={{ fill: C.gas }}>COOL</text>
       </g>;
     case 'heat':
       return <g transform={`translate(0 ${y})`} opacity={fade}>
@@ -30,10 +43,16 @@ function SymbolRow({ primitive, y, progress }: { primitive: CutawayPrimitive; y:
         {[0, 1, 2].map((i) => <line key={i} x1={i * 10} y1={12} x2={i * 10 + 6} y2={21} strokeWidth={2 + primitive.intensity} style={{ stroke: C.warn }} />)}
       </g>;
     case 'pressure':
-      return <g transform={`translate(0 ${y})`} opacity={fade}>
+      return <g transform={`translate(0 ${y})`}>
         <text x={0} y={0} fontSize={11} fontWeight={600} style={{ fill: C.ink }}>PRESSURE</text>
-        <path d="M 0 16 H 38 M 7 12 L 0 16 L 7 20 M 31 12 L 38 16 L 31 20" fill="none" strokeWidth={1.5 + primitive.intensity} style={{ stroke: C.gas }} />
-        <circle cx={19} cy={16} r={3} style={{ fill: C.gas }} />
+        <text x={75} y={0} fontSize={9} style={{ fill: C.gas }}>{primitive.label ?? ''}</text>
+        <rect x={0} y={10} width={126} height={16} fill="none" strokeWidth={1} style={{ stroke: C.inkFaint }} />
+        {[0, 1, 2, 3, 4].map((i) => <circle key={i} cx={8 + i * (27 - progress * 4)} cy={18} r={2.4} style={{ fill: C.gas }} />)}
+        <path d={`M 0 32 H ${126 * progress}`} strokeWidth={2 + primitive.intensity} style={{ stroke: C.gas }} />
+      </g>;
+    case 'indicator':
+      return <g transform={`translate(0 ${y})`} opacity={fade}>
+        <text x={0} y={8} fontSize={11} fontWeight={600} style={{ fill: C.ink }}>{primitive.label}</text>
       </g>;
     case 'capture':
       return <g transform={`translate(0 ${y})`} opacity={fade}>
@@ -90,7 +109,7 @@ export function UnitCutaway({ layout, primitives, view, viewportPx, scale, progr
         : { x: sideX, y: sideY };
       if (!placement) return null;
       return <g key={key} data-explanation-cutaway="" transform={`translate(${placement.x} ${placement.y}) scale(${1 / scale})`}>
-        <rect width={150} height={groupPrimitives.length * 46 + 8} fill="none" />
+        <rect width={150} height={groupPrimitives.length * 46 + 8} fill={C.canvas} opacity={0.94} />
         <line x1={0} y1={0} x2={128} y2={0} strokeWidth={1} style={{ stroke: C.inkFaint }} />
         {groupPrimitives.map((primitive, index) => <SymbolRow key={index} primitive={primitive} y={18 + index * 46} progress={visible} />)}
       </g>;

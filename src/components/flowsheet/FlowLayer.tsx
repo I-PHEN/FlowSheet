@@ -74,10 +74,13 @@ interface FlowLayerProps {
   speedMul?: number;
   /** when set, dots of every OTHER stream dim to 0.24 (selection parity
    *  with StreamPath's own dimming) */
-  dimExcept?: string | null;
+  dimExcept?: string | string[] | null;
+  documentarySeconds?: number | null;
+  reducedMotion?: boolean;
 }
 
-export function FlowLayer({ view, streams, active, speedMul = 1, dimExcept }: FlowLayerProps) {
+export function FlowLayer({ view, streams, active, speedMul = 1, dimExcept,
+  documentarySeconds = null, reducedMotion = false }: FlowLayerProps) {
   const measureRef = useRef<SVGGElement>(null);
   const dotsHostRef = useRef<SVGGElement>(null);
   /** circles created by the geometry effect, read by the animation effect */
@@ -85,12 +88,25 @@ export function FlowLayer({ view, streams, active, speedMul = 1, dimExcept }: Fl
 
   // live-tunable knobs — ref-only so the loop never restarts
   const speedRef = useRef(speedMul);
+  const documentarySecondsRef = useRef(documentarySeconds);
+  const reducedMotionRef = useRef(reducedMotion);
+  useEffect(() => {
+    documentarySecondsRef.current = documentarySeconds;
+    reducedMotionRef.current = reducedMotion;
+  }, [documentarySeconds, reducedMotion]);
   useEffect(() => {
     speedRef.current = speedMul;
   }, [speedMul]);
-  const dimRef = useRef<string | null | undefined>(dimExcept);
+  const dimRef = useRef<Set<string> | null>(
+    dimExcept == null || (Array.isArray(dimExcept) && dimExcept.length === 0)
+      ? null
+      : new Set(Array.isArray(dimExcept) ? dimExcept : [dimExcept]),
+  );
   useEffect(() => {
-    dimRef.current = dimExcept;
+    dimRef.current =
+      dimExcept == null || (Array.isArray(dimExcept) && dimExcept.length === 0)
+        ? null
+        : new Set(Array.isArray(dimExcept) ? dimExcept : [dimExcept]);
   }, [dimExcept]);
 
   // ---- geometry effect: measure paths → create dots (DOM-owned) ----------
@@ -160,6 +176,13 @@ export function FlowLayer({ view, streams, active, speedMul = 1, dimExcept }: Fl
         el.style.stroke = 'var(--fs-paper)';
         g.appendChild(halo);
         g.appendChild(el);
+        const arrow = document.createElementNS(SVG_NS, 'path');
+        arrow.setAttribute('class', 'flow-direction');
+        arrow.setAttribute('d', 'M -4 -3 L 1 0 L -4 3');
+        arrow.setAttribute('fill', 'none');
+        arrow.setAttribute('stroke-width', '1.6');
+        arrow.style.stroke = s.color;
+        g.appendChild(arrow);
         // hidden until the loop drives it (same as the old per-circle init)
         g.style.opacity = '0';
         host.appendChild(g);
@@ -196,17 +219,24 @@ export function FlowLayer({ view, streams, active, speedMul = 1, dimExcept }: Fl
       const dt = Math.min(0.05, (now - last) / 1000);
       last = now;
       t += dt * speedRef.current;
+      const phaseSeconds = reducedMotionRef.current ? 0 : documentarySecondsRef.current ?? t;
 
-      const dimId = dimRef.current;
+      const litIds = dimRef.current;
       const placed = placedRef.current;
       for (let i = 0; i < placed.length; i++) {
         const { el, d } = placed[i];
-        const f = (d.offset + (t * d.speed) / d.lut.len) % 1;
+        const f = (d.offset + (phaseSeconds * d.speed) / d.lut.len) % 1;
         const p = sampleLUT(d.lut, f);
+        const near = sampleLUT(d.lut, Math.min(1, f + 0.005));
+        const angle = Math.atan2(near.y - p.y, near.x - p.x) * 180 / Math.PI;
         const o =
           dotOpacity(f, d.lut.len, d.pillAt) *
-          (dimId != null && d.streamId !== dimId ? 0.24 : 1);
-        el.setAttribute('transform', `translate(${p.x.toFixed(2)} ${p.y.toFixed(2)})`);
+          (litIds != null && !litIds.has(d.streamId) ? 0.24 : 1);
+        el.setAttribute('transform', `translate(${p.x.toFixed(2)} ${p.y.toFixed(2)}) rotate(${angle.toFixed(1)})`);
+        const staticDirection = reducedMotionRef.current;
+        (el.children[0] as SVGElement).style.display = staticDirection ? 'none' : '';
+        (el.children[1] as SVGElement).style.display = staticDirection ? 'none' : '';
+        (el.children[2] as SVGElement).style.display = staticDirection ? '' : 'none';
         el.style.opacity = o.toFixed(3);
       }
       raf = requestAnimationFrame(tick);

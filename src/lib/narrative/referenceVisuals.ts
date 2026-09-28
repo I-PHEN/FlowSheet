@@ -28,12 +28,12 @@ export const REFERENCE_EXPLANATIONS: Record<string, ExplanationInstruction> = {
     preset: 'mixing-ratio', anchor: { type: 'unit', id: 'M1' },
     refs: [{ type: 'stream', id: 'S01' }, { type: 'stream', id: 'S02' },
       { type: 'stream', id: 'S03' }, { type: 'stream', id: 'S05' }],
-    species: ['CH4', 'H2O', 'N2'],
+    species: ['CH4', 'H2O', 'N2'], label: 'STEAM : CARBON ≈ 3 : 1',
   },
   'make-hydrogen-2': {
     preset: 'heated-reaction', anchor: { type: 'unit', id: 'R1' },
     refs: [{ type: 'stream', id: 'S03' }, { type: 'stream', id: 'S04' }],
-    species: ['CH4', 'H2O', 'H2'],
+    species: ['CH4', 'H2O'], products: ['CO', 'H2'],
   },
   'make-hydrogen-3': {
     preset: 'metric-payoff', anchor: { type: 'unit', id: 'R1' },
@@ -42,7 +42,7 @@ export const REFERENCE_EXPLANATIONS: Record<string, ExplanationInstruction> = {
   'make-hydrogen-4': {
     preset: 'heated-reaction', anchor: { type: 'unit', id: 'R2' },
     refs: [{ type: 'stream', id: 'S04' }, { type: 'stream', id: 'S05' }, { type: 'stream', id: 'S06' }],
-    species: ['H2', 'N2'],
+    species: ['CH4', 'O2'], products: ['H2', 'N2'],
   },
   'protect-the-catalyst-2': {
     preset: 'selective-removal', anchor: { type: 'unit', id: 'R3' },
@@ -77,12 +77,12 @@ export const REFERENCE_EXPLANATIONS: Record<string, ExplanationInstruction> = {
   'equilibrium-bargain-1': {
     preset: 'catalyst-beds', anchor: { type: 'unit', id: 'R6' },
     refs: [{ type: 'stream', id: 'S20' }, { type: 'stream', id: 'S21' }],
-    species: ['H2', 'N2', 'NH3'],
+    species: ['H2', 'N2'], products: ['NH3'],
   },
   'equilibrium-bargain-3': {
     preset: 'catalyst-beds', anchor: { type: 'unit', id: 'R6' },
     refs: [{ type: 'stream', id: 'S20' }, { type: 'stream', id: 'S21' }],
-    species: ['H2', 'N2', 'NH3'], metricIds: ['perPassConv'],
+    species: ['H2', 'N2'], products: ['NH3'], metricIds: ['perPassConv'],
   },
   'patience-made-visible-2': {
     preset: 'phase-separation', anchor: { type: 'unit', id: 'V3' },
@@ -93,6 +93,7 @@ export const REFERENCE_EXPLANATIONS: Record<string, ExplanationInstruction> = {
     preset: 'recycle-purge', anchor: { type: 'unit', id: 'SP1' },
     refs: [{ type: 'stream', id: 'S25' }, { type: 'stream', id: 'S26' }, { type: 'stream', id: 'S23' }],
     species: ['Ar', 'CH4', 'H2', 'N2'],
+    purgeRef: { type: 'stream', id: 'S26' }, label: 'RECYCLE / PURGE',
   },
   'patience-made-visible-5': {
     preset: 'recycle-purge', anchor: { type: 'unit', id: 'C2' },

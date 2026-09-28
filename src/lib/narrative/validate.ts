@@ -8,6 +8,8 @@ export type NarrativeIssueCode =
   | 'duplicate-purpose'
   | 'duplicate-text'
   | 'duration'
+  | 'invalid-beat-duration'
+  | 'invalid-metric-value'
   | 'metric-mismatch'
   | 'empty-beat'
   | 'story-shape'
@@ -39,6 +41,9 @@ export function validateNarrative(
   }
 
   for (const beat of script.steps) {
+    if (!Number.isFinite(beat.estimatedSeconds) || beat.estimatedSeconds <= 0) {
+      issues.push({ code: 'invalid-beat-duration', beatId: beat.id, message: `${beat.id} has invalid duration` });
+    }
     if (!beat.title.trim() || beat.text.trim().length < 40 || beat.spotlights.length === 0) {
       issues.push({ code: 'empty-beat', beatId: beat.id, message: `${beat.id} is missing story or choreography content` });
     }
@@ -73,7 +78,7 @@ export function validateNarrative(
       if (!knownPreset) {
         issues.push({ code: 'unknown-visual-preset', beatId: beat.id, message: `${instruction.preset} is not a supported visual preset` });
       }
-      for (const ref of [instruction.anchor, ...(instruction.refs ?? [])]) {
+      for (const ref of [instruction.anchor, ...(instruction.refs ?? []), ...(instruction.purgeRef ? [instruction.purgeRef] : [])]) {
         const known = ref.type === 'unit' ? units.has(ref.id) : ref.type === 'stream' && streams.has(ref.id);
         if (!known) {
           issues.push({ code: 'unknown-visual-reference', beatId: beat.id, message: `${ref.type} ${ref.id} is not on the supplied layout` });
@@ -90,21 +95,25 @@ export function validateNarrative(
       if (knownPreset) expandExplanation(instruction);
     }
     for (const metric of beat.metrics ?? []) {
-      const actual = result.kpis[metric.key];
-      if (typeof actual !== 'number' || Math.abs(actual - metric.raw) > Math.max(1e-9, Math.abs(actual) * 1e-8)) {
+      const actual: unknown = Reflect.get(result.kpis, metric.key);
+      if (!Number.isFinite(metric.raw)) {
+        issues.push({ code: 'invalid-metric-value', beatId: beat.id, message: `${metric.key} has a nonfinite value` });
+      }
+      if (typeof actual !== 'number' || !Number.isFinite(actual) || !Number.isFinite(metric.raw) ||
+        Math.abs(actual - metric.raw) > Math.max(1e-9, Math.abs(actual) * 1e-8)) {
         issues.push({ code: 'metric-mismatch', beatId: beat.id, message: `${metric.key} does not match the solved result` });
       }
       const visible = Number(metric.display.match(/-?\d+(?:\.\d+)?/)?.[0]);
-      const expected = ['productPurityWt', 'perPassConv', 'overallConv'].includes(metric.key)
-        ? metric.raw * 100
-        : metric.raw;
-      if (!Number.isFinite(visible) || Math.abs(visible - expected) > Math.max(0.11, Math.abs(expected) * 0.002)) {
+      const scale = metric.displayScale ?? (['productPurityWt', 'perPassConv', 'overallConv'].includes(metric.key) ? 100 : 1);
+      const expected = metric.raw * scale;
+      if (!Number.isFinite(scale) || scale <= 0 || !Number.isFinite(expected) || !Number.isFinite(visible) ||
+        Math.abs(visible - expected) > Math.max(0.11, Math.abs(expected) * 0.002)) {
         issues.push({ code: 'metric-mismatch', beatId: beat.id, message: `${metric.key} display does not match its solved value` });
       }
     }
   }
 
-  if (script.estimatedSeconds < 360 || script.estimatedSeconds > 480) {
+  if (!Number.isFinite(script.estimatedSeconds) || script.estimatedSeconds < 360 || script.estimatedSeconds > 480) {
     issues.push({ code: 'duration', message: `estimated runtime ${script.estimatedSeconds}s is outside 6-8 minutes` });
   }
   if (

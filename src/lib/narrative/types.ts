@@ -1,5 +1,4 @@
 import type { Focus } from '@/components/flowsheet/Diagram';
-import type { Kpis } from '@/lib/engine/types';
 import type { Tour, TourStep } from '@/lib/content/units';
 import type { ExplanationInstruction } from './visuals/types';
 
@@ -13,23 +12,15 @@ export type StoryPurpose =
   | 'recycle'
   | 'payoff';
 
-export type NarrativeMetricKey = Extract<
-  keyof Kpis,
-  | 'productionTpd'
-  | 'productPurityWt'
-  | 'perPassConv'
-  | 'overallConv'
-  | 'recycleMultiple'
-  | 'reformerDutyMW'
-  | 'syngasComprPowerMW'
-  | 'specificEnergyGJt'
->;
+export type NarrativeMetricKey = string;
 
 export interface NarrativeMetric {
   key: NarrativeMetricKey;
   label: string;
   raw: number;
   display: string;
+  /** Domain adapter conversion for the displayed number (for example, ratio to percent). */
+  displayScale?: number;
 }
 
 /**

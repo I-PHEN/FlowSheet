@@ -37,21 +37,23 @@ export function cameraEase(frame: number, start: number, duration: number): numb
 
 export interface CanvasHandle {
   panTo: (box: Box, opts?: { immediate?: boolean }) => void;
-  fit: () => void;
+  fit: (opts?: { immediate?: boolean }) => void;
   zoomBy: (f: number) => void;
 }
 
 interface CanvasProps {
-  /** Reserve the bottom story rail while a narrated tour is on stage. */
-  cinematic?: boolean;
   /** the plant to draw (defaults to the SMR reference sheet) */
   layout?: PlantLayout;
   result: PlantResult;
   selected: Focus | null;
   spotlight?: Focus | null;
+  spotlights?: Focus[];
+  /** Reserve the bottom story rail while a narrated tour is on stage. */
+  cinematic?: boolean;
   explanation?: ExplanationScene | null;
   explanationProgress?: number;
   explanationMetrics?: NarrativeMetric[];
+  documentarySeconds?: number | null;
   onSelect: (f: Focus | null) => void;
 }
 
@@ -109,7 +111,8 @@ function clampView(v: View, L: PlantLayout): View {
 }
 
 export const FlowsheetCanvas = forwardRef<CanvasHandle, CanvasProps>(function FlowsheetCanvas(
-  { layout, result, selected, spotlight, cinematic = false, explanation = null, explanationProgress = 0, explanationMetrics = [], onSelect },
+  { layout, result, selected, spotlight, spotlights = [], cinematic = false,
+    explanation = null, explanationProgress = 0, explanationMetrics = [], documentarySeconds = null, onSelect },
   ref,
 ) {
   const L = layout ?? REFERENCE_LAYOUT;
@@ -228,7 +231,7 @@ export const FlowsheetCanvas = forwardRef<CanvasHandle, CanvasProps>(function Fl
     [stopAnim, L],
   );
 
-  const fit = useCallback(() => {
+  const fit = useCallback((opts?: { immediate?: boolean }) => {
     stopAnim();
     // a flight, not a cut — the tour's breathing camera pulls back to the
     // whole sheet between stops, so fit eases like panTo does (reduced
@@ -237,7 +240,7 @@ export const FlowsheetCanvas = forwardRef<CanvasHandle, CanvasProps>(function Fl
     const reduced =
       typeof window !== 'undefined' &&
       window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
-    if (reduced) {
+    if (reduced || opts?.immediate) {
       setView(target);
       return;
     }
@@ -266,7 +269,7 @@ export const FlowsheetCanvas = forwardRef<CanvasHandle, CanvasProps>(function Fl
         ),
         L,
       );
-      if (opts?.immediate) {
+      if (opts?.immediate || reducedMotion) {
         setView(target);
         return;
       }
@@ -284,7 +287,7 @@ export const FlowsheetCanvas = forwardRef<CanvasHandle, CanvasProps>(function Fl
       };
       animRef.current = requestAnimationFrame(step);
     },
-    [stopAnim, L, ASPECT],
+    [stopAnim, L, ASPECT, reducedMotion],
   );
 
   useImperativeHandle(ref, () => ({
@@ -399,9 +402,11 @@ export const FlowsheetCanvas = forwardRef<CanvasHandle, CanvasProps>(function Fl
   const focus: Focus | null = selected ?? spotlight ?? null;
   // stream-dimming parity with Diagram: when one stream is focused or
   // hovered, every other stream's dots dim with its line
-  const activeStreamId =
-    (focus?.type === 'stream' ? focus.id : null) ??
-    (hover?.type === 'stream' ? hover.id : null);
+  const activeStreamIds = hover?.type === 'stream'
+    ? [hover.id]
+    : focus?.type === 'stream'
+      ? [focus.id]
+      : spotlights.filter((item) => item.type === 'stream').map((item) => item.id);
 
   return (
     <div
@@ -424,6 +429,7 @@ export const FlowsheetCanvas = forwardRef<CanvasHandle, CanvasProps>(function Fl
         layout={L}
         view={view}
         focus={focus}
+        spotlights={selected ? [] : spotlights}
         hover={hover}
         onUnitEnter={(id) => setHover(id ? { type: 'unit', id } : null)}
         onStreamEnter={(id) => setHover(id ? { type: 'stream', id } : null)}
@@ -438,7 +444,14 @@ export const FlowsheetCanvas = forwardRef<CanvasHandle, CanvasProps>(function Fl
 
       {/* material movement — an overlay svg sharing the diagram's exact
           viewBox: pixel-locked to the lines, rides pan/zoom for free */}
-      <FlowLayer view={view} streams={flowSpecs} active={flowOn} dimExcept={activeStreamId} />
+      <FlowLayer
+        view={view}
+        streams={flowSpecs}
+        active={documentarySeconds !== null ? true : flowOn}
+        documentarySeconds={documentarySeconds}
+        reducedMotion={reducedMotion}
+        dimExcept={activeStreamIds.length > 0 ? activeStreamIds : null}
+      />
       <ExplanationLayer
         view={view}
         viewportPx={viewportPx}
@@ -543,7 +556,7 @@ export const FlowsheetCanvas = forwardRef<CanvasHandle, CanvasProps>(function Fl
           aria-label="Fit to screen"
           className="hover-band h-8 w-10 border-l text-[11px] font-bold tracking-wider"
           style={{ color: C.ink, borderColor: C.bandLine }}
-          onClick={fit}
+          onClick={() => fit()}
         >
           FIT
         </button>

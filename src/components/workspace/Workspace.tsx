@@ -78,10 +78,10 @@ export function Workspace() {
   useEffect(() => {
     const cam = director.cam;
     if (!cam) return;
-    if (cam.kind === 'fit') canvasRef.current?.fit();
+    if (cam.kind === 'fit') canvasRef.current?.fit({ immediate: cam.immediate });
     else {
       const b = refBox(cam.ref);
-      if (b) canvasRef.current?.panTo(b);
+      if (b) canvasRef.current?.panTo(b, { immediate: cam.immediate });
     }
   }, [director.cam]);
 
@@ -221,11 +221,12 @@ export function Workspace() {
             layout={REFERENCE_LAYOUT}
             result={result}
             selected={selected}
-            spotlight={director.stop?.ref ?? null}
+            spotlights={director.spotlights}
+            cinematic={director.tour !== null}
             explanation={director.activeExplanation}
             explanationProgress={director.explanationProgress}
             explanationMetrics={director.activeMetrics}
-            cinematic={director.tour !== null}
+            documentarySeconds={director.documentarySeconds}
             onSelect={select}
           />
           {/* the tour lives on the stage — captions at the bottom, narration

@@ -63,6 +63,20 @@ check('zero-duration beats retain a seekable minimum',
   isDeepStrictEqual(seekTimeline([{ estimatedSeconds: 0 }, { estimatedSeconds: 1 }],
     { beatIndex: 0, secondsIntoBeat: 0 }, 0.001),
     { beatIndex: 1, secondsIntoBeat: 0, beatProgress: 0 }));
+const resolvedBeats = [{ estimatedSeconds: 60 }, { estimatedSeconds: 40 }, { estimatedSeconds: 80 }];
+check('cross-beat rewind uses a previously resolved media duration',
+  isDeepStrictEqual(seekTimeline(resolvedBeats, { beatIndex: 1, secondsIntoBeat: 4 }, -10),
+    { beatIndex: 0, secondsIntoBeat: 54, beatProgress: 0.9 }));
+const cameraBeat = { title: 'Camera', cues: [
+  { id: 'wide', text: 'one two', focus: [], camera: 'fit' },
+  { id: 'near', text: 'three four', focus: [{ type: 'unit', id: 'DRUM' }], camera: 'focus' },
+  { id: 'hold', text: 'five six', focus: [], camera: 'hold' },
+] } as unknown as Parameters<typeof choreography.activeNarrativeCue>[0];
+check('paused seek into hold resolves the preceding camera edit',
+  isDeepStrictEqual(choreography.cameraAtProgress(cameraBeat, 0.95),
+    { kind: 'fly', ref: { type: 'unit', id: 'DRUM' } }));
+check('chapter opening resolves its first camera edit',
+  isDeepStrictEqual(choreography.cameraAtProgress(cameraBeat, 0), { kind: 'fit' }));
 
 check('narrator reports no timing without audio',
   narrator.currentSeconds() === null && narrator.durationSeconds() === null);
@@ -71,6 +85,8 @@ check('narrator refuses a seek without audio', narrator.seekToSeconds(2) === fal
 const source = (path: string) => readFileSync(join(process.cwd(), path), 'utf8');
 const directorSource = source('src/lib/ui/tourDirector.ts');
 const canvasSource = source('src/components/flowsheet/Canvas.tsx');
+const flowSource = source('src/components/flowsheet/FlowLayer.tsx');
+const tourAudioSource = source('src/lib/audio/tourAudio.ts');
 const workspaceSource = source('src/components/workspace/Workspace.tsx');
 const flashWorkspaceSource = source('src/components/flash/FlashWorkspace.tsx');
 const distillationWorkspaceSource = source('src/components/distillation/DistillationWorkspace.tsx');
@@ -80,6 +96,11 @@ check('director exposes a single seek command', /seekBy/.test(directorSource));
 check('seeking is limited to documentary tours', /tour\.mode !== 'documentary'/.test(directorSource));
 check('director seeks live audio in seconds', /narrator\.seekToSeconds/.test(directorSource));
 check('director retains pending seeks while audio loads', /pendingAudioSeekRef/.test(directorSource));
+check('director remembers media lengths by beat identity', /resolvedDurationRef/.test(directorSource));
+check('same chapter jump explicitly restarts its position', /c === idx[\s\S]*?setPosition\(0,/.test(directorSource));
+check('silent-to-voice transition seeks to the current second', /audio\.prefs\.voice[\s\S]*?pendingAudioSeekRef/.test(directorSource));
+check('roam resume position carries beat identity', /resumePositionRef = useRef<\{ beatId: string/.test(directorSource));
+check('paused seek emits its resolved camera cue', /aimDocumentary\(beats\[target\.beatIndex\], target\.beatProgress, !playing\)/.test(directorSource));
 check('cue progress comes from the beat clock', /cueProgress/.test(directorSource));
 check('director exposes active explanation from the active cue',
   /const activeExplanation = useMemo\([\s\S]*?expandExplanation\(activeCue\.explanation\)[\s\S]*?\[currentBeat, activeCue\?\.id, activeCue\?\.explanation\]/.test(directorSource) &&
@@ -103,6 +124,18 @@ check('reference passes synchronized explanation state',
   /explanation=\{director\.activeExplanation\}/.test(workspaceSource) &&
   /explanationProgress=\{director\.explanationProgress\}/.test(workspaceSource) &&
   /explanationMetrics=\{director\.activeMetrics\}/.test(workspaceSource));
+check('reference canvas consumes cue spotlights for focus and flow',
+  /spotlights=\{director\.spotlights\}/.test(workspaceSource) &&
+  /documentarySeconds=\{director\.documentarySeconds\}/.test(workspaceSource));
+check('reduced motion makes focus camera immediate',
+  /opts\?\.immediate \|\| reducedMotion/.test(canvasSource));
+check('background flow reads documentary seconds rather than advancing its own time',
+  /documentarySeconds/.test(flowSource) && /documentarySecondsRef\.current \?\?/.test(flowSource));
+check('reduced-motion background flow paints fixed directional markers',
+  /reducedMotion/.test(flowSource) && /flow-direction/.test(flowSource));
+check('music start uses cue-scaled listener level',
+  /tourMusic\.setLevel\(levelRef\.current\)/.test(tourAudioSource) &&
+  /levelRef\.current = prefs\.musicLevel \* Math\.max\(0, Math\.min\(1, musicIntensity\)\)/.test(tourAudioSource));
 check('reference walkthrough launches the authored documentary',
   /makeReferenceNarrative\(result\)/.test(workspaceSource) &&
   /director\.start\(t\.id === 'walkthrough' \? documentary : t\)/.test(workspaceSource));
@@ -187,6 +220,9 @@ const flashInstruction: ExplanationInstruction = {
 const flashScene = expandExplanation(flashInstruction);
 check('flash fixture uses the shared registry',
   flashScene.primitives.some((primitive) => primitive.kind === 'phase-change'));
+const flashBound = expandExplanation({ ...flashInstruction, metricIds: ['flashRecovery'] });
+check('flash fixture binds a plant-specific metric through generic primitives',
+  flashBound.primitives.some((primitive) => primitive.kind === 'metric' && primitive.metricId === 'flashRecovery'));
 check('flash fixture retains caller-supplied refs and species',
   isDeepStrictEqual(flashScene, {
     anchor: { type: 'unit', id: 'DRUM' },
@@ -195,6 +231,41 @@ check('flash fixture retains caller-supplied refs and species',
       { kind: 'particle-flow', refs: flashInstruction.refs, direction: 'forward', species: ['LIGHT', 'HEAVY'] },
     ],
   }));
+const visualReaction = renderToStaticMarkup(createElement(ExplanationLayer, {
+  view: { x: 0, y: 0, w: 1200, h: 620 }, viewportPx: { width: 1200, height: 620 },
+  layout: FLASH_LAYOUT, scene: expandExplanation({ preset: 'heated-reaction', anchor: { type: 'unit', id: 'DRUM' },
+    species: ['A', 'B', 'C'], products: ['D'] }), metrics: [], progress: 0.8, reducedMotion: false,
+}));
+check('reaction shows authored products and moving transformation', visualReaction.includes('D') && !visualReaction.includes('products'));
+check('cutaway masks crossing diagram lines while keeping its borderless form',
+  /data-explanation-cutaway=""[^>]*><rect[^>]*fill="var\(--fs-canvas\)"/.test(visualReaction));
+const earlyReaction = renderToStaticMarkup(createElement(ExplanationLayer, {
+  view: { x: 0, y: 0, w: 1200, h: 620 }, viewportPx: { width: 1200, height: 620 },
+  layout: FLASH_LAYOUT, scene: expandExplanation({ preset: 'heated-reaction', anchor: { type: 'unit', id: 'DRUM' },
+    species: ['A', 'B'], products: ['D'] }), metrics: [], progress: 0.2, reducedMotion: false,
+}));
+check('reaction visual changes its reactant and product state over cue time', earlyReaction !== visualReaction);
+const pressureScene = expandExplanation({ preset: 'compression', anchor: { type: 'unit', id: 'DRUM' }, label: '150 bar' });
+const pressureMarkup = (progress: number) => renderToStaticMarkup(createElement(ExplanationLayer, {
+  view: { x: 0, y: 0, w: 1200, h: 620 }, viewportPx: { width: 1200, height: 620 },
+  layout: FLASH_LAYOUT, scene: pressureScene, metrics: [], progress, reducedMotion: false,
+}));
+check('pressure cutaway shows an authored gauge and changing density',
+  pressureMarkup(0.1).includes('150 bar') && pressureMarkup(0.1) !== pressureMarkup(0.9));
+const bedsMarkup = renderToStaticMarkup(createElement(ExplanationLayer, {
+  view: { x: 0, y: 0, w: 1200, h: 620 }, viewportPx: { width: 1200, height: 620 },
+  layout: FLASH_LAYOUT, scene: expandExplanation({ preset: 'catalyst-beds', anchor: { type: 'unit', id: 'DRUM' },
+    species: ['A', 'B'], products: ['D'] }), metrics: [], progress: 0.7, reducedMotion: false,
+}));
+check('catalyst cutaway depicts three beds and inter-bed cooling',
+  bedsMarkup.includes('BED 1') && bedsMarkup.includes('BED 2') && bedsMarkup.includes('BED 3') && bedsMarkup.includes('COOL'));
+const purgeScene = expandExplanation({ preset: 'recycle-purge', anchor: { type: 'unit', id: 'DRUM' },
+  refs: [{ type: 'stream', id: 'S03' }], purgeRef: { type: 'stream', id: 'S04' }, label: 'RECYCLE / PURGE' });
+const purgeMarkup = renderToStaticMarkup(createElement(ExplanationLayer, {
+  view: { x: 0, y: 0, w: 1200, h: 620 }, viewportPx: { width: 1200, height: 620 },
+  layout: FLASH_LAYOUT, scene: purgeScene, metrics: [], progress: 0.5, reducedMotion: false,
+}));
+check('purge path is labeled and separated from recycle', purgeMarkup.includes('PURGE') && purgeMarkup.includes('RECYCLE'));
 
 const expectedPrimitives: Record<DomainPreset, string[]> = {
   'process-overview': ['particle-flow', 'metric', 'metric'],
@@ -202,8 +273,8 @@ const expectedPrimitives: Record<DomainPreset, string[]> = {
   'heated-reaction': ['heat', 'reaction', 'particle-flow'],
   'selective-removal': ['particle-flow', 'capture'],
   compression: ['pressure', 'metric', 'metric'],
-  'catalyst-beds': ['reaction', 'heat', 'metric', 'metric'],
-  'phase-separation': ['phase-change', 'particle-flow'],
+  'catalyst-beds': ['catalyst-beds', 'heat', 'metric', 'metric'],
+  'phase-separation': ['phase-change', 'particle-flow', 'metric', 'metric'],
   'recycle-purge': ['loop', 'particle-flow', 'metric', 'metric'],
   'metric-payoff': ['metric', 'metric'],
 };
@@ -222,6 +293,10 @@ check('expansion defaults optional values',
     { kind: 'reaction', anchor: flashInstruction.anchor, species: [], intensity: 1 },
     { kind: 'particle-flow', refs: [], direction: 'forward', species: [] },
   ]));
+check('nonfinite preset intensity normalizes before clamping',
+  [NaN, Infinity, -Infinity].every((intensity) => expandExplanation({
+    ...flashInstruction, preset: 'compression', intensity,
+  }).primitives.every((primitive) => !('intensity' in primitive) || Number.isFinite(primitive.intensity))));
 check('metric payoff emits no placeholder without metric IDs',
   expandExplanation({ preset: 'metric-payoff', anchor: flashInstruction.anchor }).primitives.length === 0);
 

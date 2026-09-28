@@ -97,6 +97,24 @@ check(
   'visible metric claims must match solved values',
   validateNarrative(falseDisplay, result, REFERENCE_LAYOUT).issues.some((issue) => issue.code === 'metric-mismatch'),
 );
+for (const seconds of [NaN, Infinity, -Infinity, 0, -3]) {
+  const invalid = structuredClone(narrative);
+  invalid.steps[0].estimatedSeconds = seconds;
+  check(`reject invalid beat duration ${String(seconds)}`,
+    validateNarrative(invalid, result, REFERENCE_LAYOUT).issues.some((issue) => issue.code === 'invalid-beat-duration'));
+}
+for (const raw of [NaN, Infinity, -Infinity]) {
+  const invalid = structuredClone(narrative);
+  invalid.steps[0].metrics![0].raw = raw;
+  check(`reject nonfinite metric ${String(raw)}`,
+    validateNarrative(invalid, result, REFERENCE_LAYOUT).issues.some((issue) => issue.code === 'invalid-metric-value'));
+}
+const flashMetricScript = structuredClone(narrative);
+flashMetricScript.steps[0].metrics!.push({ key: 'flashRecovery', label: 'FLASH RECOVERY',
+  raw: 0.82, display: '82%', displayScale: 100 });
+const flashMetricResult = { ...result, kpis: { ...result.kpis, flashRecovery: 0.82 } };
+check('a plant-specific metric adapter validates without an ammonia key',
+  validateNarrative(flashMetricScript, flashMetricResult, REFERENCE_LAYOUT).ok);
 
 console.log('\nC. BEAT CHOREOGRAPHY');
 const transformation = narrative.steps[2];
