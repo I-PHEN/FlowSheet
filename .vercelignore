@@ -1,0 +1,31 @@
+# Local secrets & Vercel link metadata
+.env
+.env.*
+!.env.example
+.vercel
+
+# Dependencies & local build artifacts
+node_modules
+.next
+out
+build
+coverage
+*.tsbuildinfo
+
+# Git, caches, dev notes, and non-runtime directories
+.git
+.agent-cache
+.superpowers
+.zscripts
+.claude
+.z-ai-config
+download
+upload
+docs
+examples
+research
+tests
+mini-services
+worklog.md
+Caddyfile
+*.log
