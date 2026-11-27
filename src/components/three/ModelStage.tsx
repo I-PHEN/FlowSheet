@@ -12,6 +12,8 @@
 
 import {
   type ComponentRef,
+  Suspense,
+  lazy,
   useCallback,
   useEffect,
   useMemo,
@@ -20,7 +22,7 @@ import {
 } from 'react';
 import * as THREE from 'three';
 import { Canvas, useFrame, useThree } from '@react-three/fiber';
-import { Bounds, ContactShadows, OrbitControls, useGLTF } from '@react-three/drei';
+import { ContactShadows, OrbitControls } from '@react-three/drei';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
 import { createStudioFloorMaps } from '@/lib/three/pbr';
 import {
@@ -34,6 +36,8 @@ import {
 } from '@/lib/three/types';
 import { DistillationColumnModel } from './models/DistillationColumn';
 import { StageLoader } from './StageLoader';
+
+const LazyGltfStageModel = lazy(() => import('./GltfStageModel'));
 
 type OrbitHandle = ComponentRef<typeof OrbitControls>;
 
@@ -59,28 +63,6 @@ function useStageTheme() {
     return () => obs.disconnect();
   }, []);
   return theme;
-}
-
-function GltfModel({ src }: { src: string }) {
-  const { scene } = useGLTF(src, true, true);
-  const clone = useMemo(() => scene.clone(true), [scene]);
-  const group = useRef<THREE.Group>(null);
-
-  useEffect(() => {
-    const g = group.current;
-    if (!g) return;
-    g.updateMatrixWorld(true);
-    const box = new THREE.Box3().setFromObject(g);
-    if (box.isEmpty()) return;
-    const c = box.getCenter(new THREE.Vector3());
-    g.position.set(-c.x, -box.min.y, -c.z);
-  }, [clone]);
-
-  return (
-    <group ref={group}>
-      <primitive object={clone} />
-    </group>
-  );
 }
 
 /** RoomEnvironment PMREM + explicit studio background & fog. */
@@ -123,11 +105,11 @@ function StudioEnvironment({ dark }: { dark: boolean }) {
 function PilotBayEnvironment({
   dark,
   ink,
-  lowPower = false,
+  showContactShadows = false,
 }: {
   dark: boolean;
   ink: string;
-  lowPower?: boolean;
+  showContactShadows?: boolean;
 }) {
   const floorTex = useMemo(() => createStudioFloorMaps(dark), [dark]);
   const padColor = dark ? '#202834' : '#CFD7E2';
@@ -190,7 +172,7 @@ function PilotBayEnvironment({
         ))}
       </group>
 
-      {!lowPower && (
+      {showContactShadows && (
         <ContactShadows
           key={dark ? 'cs-dark' : 'cs-light'}
           position={[0.35, 0.003, 0]}
@@ -210,14 +192,17 @@ function PilotBayEnvironment({
 /** Key + Rim studio lights with dynamic shadow frustum fitted to OrbitControls target. */
 function StudioLights({
   controlsRef,
+  preview = false,
 }: {
   controlsRef: React.RefObject<OrbitHandle | null>;
+  preview?: boolean;
 }) {
   const sunRef = useRef<THREE.DirectionalLight>(null);
   const { camera } = useThree();
   const dirVec = useMemo(() => new THREE.Vector3(0.48, 0.85, 0.56).normalize(), []);
 
   useFrame(() => {
+    if (preview) return;
     const light = sunRef.current;
     const ctrl = controlsRef.current;
     if (!light || !ctrl) return;
@@ -249,7 +234,13 @@ function StudioLights({
         position={[5.5, 9.5, 6.2]}
         intensity={1.58}
         castShadow
-        shadow-mapSize={[1024, 1024]}
+        shadow-mapSize={preview ? [512, 512] : [1024, 1024]}
+        shadow-camera-left={-5.5}
+        shadow-camera-right={5.5}
+        shadow-camera-top={6.5}
+        shadow-camera-bottom={-3.5}
+        shadow-camera-near={1}
+        shadow-camera-far={28}
         shadow-bias={-0.0004}
         shadow-normalBias={0.025}
         shadow-radius={3}
@@ -378,7 +369,7 @@ function SceneReadyNotifier({ onReady }: { onReady: () => void }) {
   useFrame(() => {
     if (firedRef.current) return;
     framesRef.current += 1;
-    if (framesRef.current >= 2) {
+    if (framesRef.current >= 1) {
       firedRef.current = true;
       onReady();
     }
@@ -397,6 +388,9 @@ export interface ModelStageProps {
   overlays?: StageOverlays3D;
   trayExtractEnabled?: boolean;
   lowPower?: boolean;
+  preview?: boolean;
+  hideDefaultLoader?: boolean;
+  onReady?: () => void;
   cameraPresets?: CameraPreset[];
   activePresetId?: string;
   focusNonce?: number;
@@ -416,6 +410,9 @@ export default function ModelStage({
   overlays = DEFAULT_OVERLAYS_3D,
   trayExtractEnabled = true,
   lowPower = false,
+  preview = false,
+  hideDefaultLoader = false,
+  onReady,
   cameraPresets,
   activePresetId,
   focusNonce = 0,
@@ -429,10 +426,21 @@ export default function ModelStage({
   const [spinning, setSpinning] = useState(spin);
   const [hoveredPart, setHoveredPart] = useState<{ id: string; label: string } | null>(null);
   const [readyModelId, setReadyModelId] = useState<string | null>(null);
+  const [shadowsReady, setShadowsReady] = useState(false);
   const isReady = readyModelId === model.id;
   const controlsRef = useRef<OrbitHandle | null>(null);
   const stageContainerRef = useRef<HTMLDivElement>(null);
   const tooltipRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (!isReady || lowPower || preview) return;
+    const timer = window.setTimeout(() => setShadowsReady(true), 120);
+    return () => {
+      window.clearTimeout(timer);
+    };
+  }, [isReady, lowPower, preview]);
+
+  const showContactShadows = !lowPower && !preview && isReady && shadowsReady;
 
   const handlePointerMove = useCallback((e: React.PointerEvent<HTMLDivElement>) => {
     const container = stageContainerRef.current;
@@ -473,7 +481,13 @@ export default function ModelStage({
         />
       );
     }
-    if (model.src) return <GltfModel src={model.src} />;
+    if (model.src) {
+      return (
+        <Suspense fallback={null}>
+          <LazyGltfStageModel src={model.src} fit={!hasPresets} />
+        </Suspense>
+      );
+    }
     return null;
   };
 
@@ -489,7 +503,7 @@ export default function ModelStage({
       >
         <Canvas
           shadows={lowPower ? false : 'soft'}
-          dpr={lowPower ? 1 : [1, 1.4]}
+          dpr={lowPower ? 1 : preview ? [1, 1.25] : [1, 1.4]}
           camera={{ fov: initialFov, position: initialCamPos, near: 0.05, far: 80 }}
           gl={{
             antialias: !lowPower,
@@ -504,20 +518,14 @@ export default function ModelStage({
           onPointerMissed={() => handlePartSelect(null)}
         >
           <StudioEnvironment dark={theme.dark} />
-          <StudioLights controlsRef={controlsRef} />
+          <StudioLights controlsRef={controlsRef} preview={preview} />
 
-          {hasPresets ? (
-            renderEquipment()
-          ) : (
-            <Bounds fit clip observe margin={1.2}>
-              {renderEquipment()}
-            </Bounds>
-          )}
+          {renderEquipment()}
 
           <PilotBayEnvironment
             dark={theme.dark}
             ink={theme.ink}
-            lowPower={lowPower}
+            showContactShadows={showContactShadows}
           />
 
           <OrbitControls
@@ -540,11 +548,17 @@ export default function ModelStage({
             onUserInteract={() => setSpinning(false)}
           />
 
-          <SceneReadyNotifier key={model.id} onReady={() => setReadyModelId(model.id)} />
+          <SceneReadyNotifier
+            key={model.id}
+            onReady={() => {
+              setReadyModelId(model.id);
+              onReady?.();
+            }}
+          />
         </Canvas>
       </div>
 
-      <StageLoader visible={!isReady} label="Loading 3D model..." />
+      {!hideDefaultLoader && <StageLoader visible={!isReady} label="Loading 3D model..." />}
 
       {/* Cursor-following hover identification tooltip (z-50 clears all UI cards) */}
       <div
@@ -563,8 +577,4 @@ export default function ModelStage({
       </div>
     </div>
   );
-}
-
-export function preloadModel(src: string) {
-  if (typeof window !== 'undefined') useGLTF.preload(src, true, true);
 }

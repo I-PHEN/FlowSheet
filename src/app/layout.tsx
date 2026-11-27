@@ -20,34 +20,49 @@ const newsreader = Newsreader({
 });
 
 export const metadata: Metadata = {
-  title: "ProcessX — Interactive Distillation Lab",
+  title: "ProcessX — Interactive 3D Process Engineering Lab",
   description:
-    "Inspect a 3D sieve-tray distillation column, run a deterministic Peng-Robinson & McCabe-Thiele solver, investigate Column Autopsy disturbances, and ask Gibbs for evidence-grounded explanations.",
+    "Inspect cutaway 3D process equipment, run first-principles thermodynamic solvers, diagnose plant upsets in Equipment Autopsy, and interrogate live engineering telemetry with Gibbs.",
   keywords: [
     "ProcessX",
+    "process engineering",
     "distillation",
+    "heat exchanger",
     "McCabe-Thiele",
     "chemical engineering",
     "process simulation",
     "3D laboratory",
-    "education",
+    "WebXR",
   ],
   authors: [{ name: "ProcessX" }],
   icons: {
-    icon: "/logo.svg",
+    icon: [
+      { url: "/logo.svg", type: "image/svg+xml" },
+      { url: "/favicon-32x32.png", sizes: "32x32", type: "image/png" },
+    ],
+    apple: [{ url: "/apple-touch-icon.png", sizes: "180x180", type: "image/png" }],
   },
   openGraph: {
-    title: "ProcessX — Interactive Distillation Lab",
+    title: "ProcessX — Interactive 3D Process Engineering Lab",
     description:
-      "Inspect a 3D sieve-tray distillation column, run a deterministic Peng-Robinson & McCabe-Thiele solver, investigate Column Autopsy disturbances, and ask Gibbs for evidence-grounded explanations.",
+      "Inspect cutaway 3D process equipment, run first-principles thermodynamic solvers, diagnose plant upsets in Equipment Autopsy, and interrogate live engineering telemetry with Gibbs.",
     type: "website",
     siteName: "ProcessX",
+    images: [
+      {
+        url: "/og-processx.png",
+        width: 1200,
+        height: 630,
+        alt: "ProcessX — Interactive 3D Process Engineering Lab",
+      },
+    ],
   },
   twitter: {
     card: "summary_large_image",
-    title: "ProcessX — Interactive Distillation Lab",
+    title: "ProcessX — Interactive 3D Process Engineering Lab",
     description:
-      "Inspect a 3D sieve-tray distillation column, run a deterministic Peng-Robinson & McCabe-Thiele solver, investigate Column Autopsy disturbances, and ask Gibbs for evidence-grounded explanations.",
+      "Inspect cutaway 3D process equipment, run first-principles thermodynamic solvers, diagnose plant upsets in Equipment Autopsy, and interrogate live engineering telemetry with Gibbs.",
+    images: ["/og-processx.png"],
   },
 };
 

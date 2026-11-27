@@ -1,0 +1,41 @@
+import { Suspense } from 'react';
+import type { Metadata } from 'next';
+import { notFound } from 'next/navigation';
+import { EquipmentPreviewPage } from '@/components/arena/EquipmentPreviewPage';
+import { DistillationLabArena } from '@/components/lab/DistillationLabArena';
+import { StageLoader } from '@/components/three/StageLoader';
+import { getEquipmentBySlug } from '@/lib/arena/equipmentRegistry';
+
+export async function generateMetadata({
+  params,
+}: {
+  params: Promise<{ equipment: string }>;
+}): Promise<Metadata> {
+  const { equipment } = await params;
+  const entry = getEquipmentBySlug(equipment);
+  if (!entry) return { title: 'Equipment Not Found — ProcessX' };
+  return {
+    title: `${entry.tag} ${entry.shortTitle} — ProcessX`,
+    description: `${entry.physicsSummary}. ${entry.autopsySummary}.`,
+  };
+}
+
+export default async function EquipmentLabPage({
+  params,
+}: {
+  params: Promise<{ equipment: string }>;
+}) {
+  const { equipment } = await params;
+  const entry = getEquipmentBySlug(equipment);
+  if (!entry) notFound();
+
+  if (entry.slug === 'distillation') {
+    return (
+      <Suspense fallback={<StageLoader visible label="Loading T-101 Distillation Lab..." />}>
+        <DistillationLabArena />
+      </Suspense>
+    );
+  }
+
+  return <EquipmentPreviewPage equipment={entry} />;
+}
