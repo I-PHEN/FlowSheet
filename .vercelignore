@@ -4,8 +4,9 @@
 !.env.example
 .vercel
 
-# Dependencies & local build artifacts
+# Dependencies, Windows lockfile, & local build artifacts
 node_modules
+package-lock.json
 .next
 out
 build
