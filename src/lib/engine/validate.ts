@@ -173,26 +173,49 @@ export function validateGraph(graph: FlowGraph): GraphIssue[] {
   const sinks = graph.streams.filter((s) => s.to === null);
   if (sinks.length === 0) push('no-sinks', 'no stream leaves the plant — nothing is produced or wasted');
 
-  // --- recycle structure (mirror of executor v1 limits) ---
+  // --- recycle structure (multi-SCC condensation DAG, one tear per SCC) ---
   const sccs = sccList(graph);
-  if (sccs.length > 1) {
-    push(
-      'multi-loop-unsupported',
-      `the flowsheet has ${sccs.length} independent recycle loops; only one is supported in this version`,
-    );
-  } else if (sccs.length === 1) {
-    const scc = sccs[0];
+  for (const scc of sccs) {
     const internal = graph.streams.filter(
       (s) => s.to && scc.has(s.from.unit) && scc.has(s.to.unit) && s.from.unit !== s.to.unit,
     );
-    const tearable = internal.some((s) => {
-      const def = typeOf(s.from.unit);
-      return def?.fixedOutlet !== undefined;
-    });
-    if (!tearable) {
+    const fixed = internal.filter((s) => typeOf(s.from.unit)?.fixedOutlet !== undefined);
+    if (fixed.length === 0) {
       push(
         'no-tearable-edge',
-        `the recycle loop (${[...scc].join(' → ')} …) has no unit with a fixed spec outlet — add or keep a spec-outlet unit (e.g. the loop feed preheater) inside the loop so it can be torn`,
+        `the recycle loop (${[...scc].join(' → ')} …) has no unit with a fixed spec outlet — add or keep a spec-outlet unit (e.g. a loop preheater) inside the loop so it can be torn`,
+      );
+      continue;
+    }
+
+    // Verify cutting the selected tear edge breaks all cycles inside this SCC
+    const cutId = fixed[0].id;
+    const indeg = new Map<string, number>();
+    const subAdj = new Map<string, string[]>();
+    for (const u of scc) {
+      indeg.set(u, 0);
+      subAdj.set(u, []);
+    }
+    for (const s of internal) {
+      if (s.id === cutId || !s.to) continue;
+      subAdj.get(s.from.unit)!.push(s.to.unit);
+      indeg.set(s.to.unit, (indeg.get(s.to.unit) ?? 0) + 1);
+    }
+    const q = [...scc].filter((u) => (indeg.get(u) ?? 0) === 0);
+    let visited = 0;
+    while (q.length > 0) {
+      const u = q.shift()!;
+      visited++;
+      for (const v of subAdj.get(u) ?? []) {
+        const nextDeg = (indeg.get(v) ?? 0) - 1;
+        indeg.set(v, nextDeg);
+        if (nextDeg === 0) q.push(v);
+      }
+    }
+    if (visited !== scc.size) {
+      push(
+        'nested-loop-unsupported',
+        `the recycle cluster (${[...scc].join(', ')}) has overlapping nested loops that cannot be broken by a single tear (${cutId}) — separate nested recycles into sequential loops`,
       );
     }
   }

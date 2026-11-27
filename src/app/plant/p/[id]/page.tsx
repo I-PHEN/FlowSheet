@@ -36,16 +36,19 @@ import { C } from '@/lib/design/tokens';
 import { executeGraph } from '@/lib/engine';
 import type { FlowGraph } from '@/lib/engine/graph';
 import type { PlantResult } from '@/lib/engine/types';
+import { compileGraphToPlantLayout } from '@/lib/flowsheet/graphLayout';
+import { compilePlantDocumentary } from '@/lib/narrative/generalize';
 import { BuildCanvas, UnitInspector, type BuildCanvasHandle } from '@/components/builder/BuildCanvas';
 import { PlantOperate } from '@/components/builder/PlantOperate';
 import { SessionPanel } from '@/components/builder/SessionPanel';
 import { ThemeToggle } from '@/components/ThemeToggle';
+import { AmbientBackground } from '@/components/ui/ambient-background';
 import { CinemaBar } from '@/components/learn/CinemaBar';
 import { TourIndex } from '@/components/learn/TourIndex';
 import { useTourDirector } from '@/lib/ui/tourDirector';
 import { useCinemaPanel } from '@/lib/ui/useCinemaPanel';
 import { getPlant, ensureMigrated, exportRecord, putPlant } from '@/lib/projects/store';
-import { effectiveFamily, type PlantRecord } from '@/lib/projects/record';
+import { effectiveFamily, getOwnerId, newPlantId, type PlantRecord } from '@/lib/projects/record';
 import { patchSpec } from '@/lib/projects/operate';
 import { getFamily } from '@/lib/families';
 import { generateTour, roamStep } from '@/lib/projects/tour';
@@ -166,8 +169,16 @@ export default function ProjectPage() {
       canvasRef.current?.fit();
       const cur = recRef.current;
       if (!cur || cur === 'missing' || !finalGraph) return;
+      const now = new Date().toISOString();
+      const viewerOwner = getOwnerId();
+      const isOwner = cur.ownerId === viewerOwner;
+      const nextId = isOwner ? cur.id : newPlantId();
       const updated: PlantRecord = {
         ...cur,
+        id: nextId,
+        ownerId: viewerOwner,
+        name: isOwner || cur.name.endsWith(' (Remix)') ? cur.name : `${cur.name.slice(0, 140)} (Remix)`,
+        createdAt: isOwner ? cur.createdAt : now,
         graph: finalGraph,
         kpis: editRunRef.current?.solve?.kpis ?? cur.kpis,
         verdict: editRunRef.current?.verdict ?? cur.verdict,
@@ -175,12 +186,17 @@ export default function ProjectPage() {
         // THE ONE CONVERSATION LAW: the transcript keeps traveling with the
         // plant — the next visit opens the chat where this one left it
         session: { entries: editRunRef.current?.entries ?? cur.session?.entries ?? [] },
-        updatedAt: new Date().toISOString(),
+        updatedAt: now,
       };
       void putPlant(updated)
         .then(() => {
           setRec(updated);
-          toast.success('Plant updated — the tour reflects it');
+          if (!isOwner && typeof window !== 'undefined') {
+            window.history.replaceState(null, '', `/plant/p/${updated.id}`);
+            toast.success('Saved your edited copy — the tour reflects it');
+          } else {
+            toast.success('Plant updated — the tour reflects it');
+          }
         })
         .catch(() => {
           toast.error('Could not save the update in this browser');
@@ -242,14 +258,21 @@ export default function ProjectPage() {
     },
     [graph],
   );
-  const director = useTourDirector(synthesize);
+  const questionTarget = useMemo(
+    () =>
+      rec && rec !== 'missing'
+        ? { plantId: rec.id, graph: liveGraph ?? rec.graph }
+        : undefined,
+    [rec, liveGraph],
+  );
+  const director = useTourDirector(synthesize, questionTarget);
 
   // camera choreography: the director emits intents, this canvas executes
   useEffect(() => {
     const cam = director.cam;
     if (!cam) return;
-    if (cam.kind === 'fit') canvasRef.current?.fit();
-    else canvasRef.current?.flyToRef(cam.ref);
+    if (cam.kind === 'fit') canvasRef.current?.fit({ immediate: cam.immediate });
+    else canvasRef.current?.flyToRef(cam.ref, { immediate: cam.immediate });
   }, [director.cam]);
 
   // the tour owns the spotlight while it runs; the user owns it otherwise
@@ -262,13 +285,6 @@ export default function ProjectPage() {
   // works mid-tour and an untouched panel returns when the tour ends
   const { showPanel, togglePanel } = useCinemaPanel(touring);
 
-  const startTour = useCallback(() => {
-    if (!tour) return;
-    // unlockAudio() fires inside director.start() — this click is the gesture
-    setUserSelected(null);
-    director.start(tour);
-  }, [tour, director]);
-
   // --- operate: the live control room over the saved graph -----------------
   // (`graph` is the record's design-point graph, declared above for the
   // tour's roam synthesis — the same object feeds the solve baseline)
@@ -278,6 +294,30 @@ export default function ProjectPage() {
   // canvas and its solve cache keep their identity), then immutable patches
   const opGraph = liveGraph ?? graph;
   const liveResult = useMemo(() => (opGraph ? trySolve(opGraph) : null), [opGraph]);
+
+  const activeStageGraph = editRun.graph ?? opGraph ?? graph;
+  const stageLayout = useMemo(
+    () =>
+      activeStageGraph && rec && rec !== 'missing'
+        ? compileGraphToPlantLayout(activeStageGraph, { title: rec.name })
+        : undefined,
+    [activeStageGraph, rec],
+  );
+  const documentary = useMemo(
+    () =>
+      rec && rec !== 'missing' && stageLayout
+        ? compilePlantDocumentary(rec, liveResult ?? baseResult, stageLayout)
+        : null,
+    [rec, liveResult, baseResult, stageLayout],
+  );
+
+  const startTour = useCallback(() => {
+    const chosen = documentary ?? tour;
+    if (!chosen) return;
+    // unlockAudio() fires inside director.start() — this click is the gesture
+    setUserSelected(null);
+    director.start(chosen);
+  }, [documentary, tour, director]);
 
   const enterOperate = useCallback(() => {
     director.end();
@@ -349,16 +389,17 @@ export default function ProjectPage() {
   const editingLive = editRun.status !== 'idle';
 
   return (
-    <div className="flex h-dvh flex-col" style={{ background: C.canvas }}>
-      {/* header */}
+    <div className="relative flex h-dvh flex-col overflow-hidden" style={{ backgroundColor: C.bgBase }}>
+      <AmbientBackground />
+
+      {/* floating Apple glass header */}
       <header
-        className="flex h-[54px] shrink-0 items-center gap-3 border-b px-3 sm:px-4"
-        style={{ borderColor: C.bandLine, background: C.paper }}
+        className="glass relative z-20 mx-3 mt-2.5 flex h-[52px] shrink-0 items-center gap-3 rounded-[16px] px-3.5 sm:px-4"
       >
         <Link
           href="/"
-          className="hover-band flex h-8 w-8 items-center justify-center rounded-lg border text-[14px] font-bold"
-          style={{ borderColor: C.bandLine, color: C.ink }}
+          className="focus-ring hover-band flex h-8 w-8 items-center justify-center rounded-[10px] border text-[14px] font-bold"
+          style={{ borderColor: C.glassBorder, color: C.textPrimary, backgroundColor: C.bgElevated }}
           title="Back to Flowsheet"
           aria-label="Back to Flowsheet"
         >
@@ -366,20 +407,20 @@ export default function ProjectPage() {
         </Link>
         <div className="min-w-0">
           <div className="flex items-center gap-2">
-            <span className="truncate text-[14.5px] font-bold leading-tight" style={{ color: C.ink }}>
+            <span className="truncate text-[14.5px] font-bold leading-tight" style={{ color: C.textPrimary }}>
               {rec.name}
             </span>
             {fam && (
               <span
                 className="hidden shrink-0 rounded-full border px-2 py-0.5 font-mono text-[9px] font-extrabold tracking-[0.12em] sm:inline"
-                style={{ borderColor: C.nh3, color: C.nh3 }}
+                style={{ borderColor: C.accentPrimary, color: C.accentPrimary }}
                 title={fam.route}
               >
                 {fam.name.toUpperCase()} · {fam.id === 'general' ? (rec.graph.product?.species ?? 'CUSTOM') : fam.productSpecies}
               </span>
             )}
           </div>
-          <div className="hidden truncate text-[11px] leading-tight sm:block" style={{ color: C.inkSoft }}>
+          <div className="hidden truncate text-[11px] leading-tight sm:block" style={{ color: C.textSecondary }}>
             {unitCount} units · {streamCount} streams · saved{' '}
             {new Date(rec.updatedAt).toLocaleDateString(undefined, { month: 'short', day: 'numeric' })}
           </div>
@@ -389,8 +430,7 @@ export default function ProjectPage() {
             life on one stage, the owner's law: always a way back to the
             building, because the building happens here */}
           <div
-            className="flex items-center rounded-full border p-0.5"
-            style={{ borderColor: C.bandLine, background: C.canvas }}
+            className="glass-pill flex items-center rounded-full p-0.5"
             role="tablist"
             aria-label="Project mode"
           >
@@ -398,8 +438,8 @@ export default function ProjectPage() {
               role="tab"
               aria-selected={mode === 'learn'}
               onClick={enterLearn}
-              className="rounded-full px-3 py-1 text-[12px] font-bold"
-              style={mode === 'learn' ? { background: C.accent, color: C.onAccent, borderColor: C.accentLine } : { color: C.inkSoft }}
+              className="focus-ring rounded-full px-3 py-1 text-[12px] font-bold"
+              style={mode === 'learn' ? { background: C.bgElevated, color: C.textPrimary } : { color: C.textSecondary }}
             >
               Learn
             </button>
@@ -407,8 +447,8 @@ export default function ProjectPage() {
               role="tab"
               aria-selected={mode === 'operate'}
               onClick={enterOperate}
-              className="rounded-full px-3 py-1 text-[12px] font-bold"
-              style={mode === 'operate' ? { background: C.accent, color: C.onAccent, borderColor: C.accentLine } : { color: C.inkSoft }}
+              className="focus-ring rounded-full px-3 py-1 text-[12px] font-bold"
+              style={mode === 'operate' ? { background: C.bgElevated, color: C.textPrimary } : { color: C.textSecondary }}
             >
               Operate
             </button>
@@ -416,12 +456,12 @@ export default function ProjectPage() {
               role="tab"
               aria-selected={mode === 'edit'}
               onClick={enterEdit}
-              className="flex items-center gap-1.5 rounded-full px-3 py-1 text-[12px] font-bold"
-              style={mode === 'edit' ? { background: C.accent, color: C.onAccent, borderColor: C.accentLine } : { color: C.inkSoft }}
+              className="focus-ring flex items-center gap-1.5 rounded-full px-3 py-1 text-[12px] font-bold"
+              style={mode === 'edit' ? { background: C.bgElevated, color: C.textPrimary } : { color: C.textSecondary }}
               title="Edit this plant with AI — describe changes, the agents apply them here"
             >
               {(mode === 'edit' || editingLive) && editRun.running ? (
-                <span className="bd-pulse inline-block h-1.5 w-1.5 rounded-full" style={{ background: C.gas }} aria-hidden="true" />
+                <span className="bd-pulse inline-block h-1.5 w-1.5 rounded-full" style={{ background: C.accentSecondary }} aria-hidden="true" />
               ) : (
                 <Wand2 className="h-3 w-3" aria-hidden="true" />
               )}
@@ -432,11 +472,11 @@ export default function ProjectPage() {
             onClick={togglePanel}
             aria-label={showPanel ? 'Hide the side panel' : 'Show the side panel'}
             title={showPanel ? 'Hide the side panel' : 'Show the side panel'}
-            className="hover-band flex h-8 w-8 items-center justify-center rounded-lg border"
+            className="focus-ring hover-band flex h-8 w-8 items-center justify-center rounded-[10px] border"
             style={{
-              borderColor: C.bandLine,
-              color: showPanel ? C.ink : C.inkSoft,
-              background: showPanel ? C.band : C.paper,
+              borderColor: showPanel ? C.accentPrimary : C.glassBorder,
+              color: showPanel ? C.textPrimary : C.textSecondary,
+              backgroundColor: showPanel ? C.bgElevated : 'transparent',
             }}
           >
             <PanelRight size={15} />
@@ -444,8 +484,8 @@ export default function ProjectPage() {
           <button
             type="button"
             onClick={() => exportRecord(rec)}
-            className="flex h-8 items-center gap-1.5 rounded-lg border px-2.5 text-[11.5px] font-bold"
-            style={{ borderColor: C.bandLine, color: C.ink, background: C.paper }}
+            className="focus-ring hover-band flex h-8 items-center gap-1.5 rounded-[10px] border px-2.5 text-[11.5px] font-bold"
+            style={{ borderColor: C.glassBorder, color: C.textPrimary, backgroundColor: C.bgElevated }}
             title="Export as .flowsheet.json"
           >
             <Download className="h-3.5 w-3.5" aria-hidden="true" />
@@ -456,22 +496,37 @@ export default function ProjectPage() {
       </header>
 
       {/* the studio: stage + project panel */}
-      <main className="relative flex min-h-0 flex-1 flex-col lg:flex-row">
+      <main className="relative z-10 flex min-h-0 flex-1 flex-col lg:flex-row">
         {/* stage */}
         <section className="relative flex min-h-0 flex-1 flex-col" aria-label="Project flowsheet">
           <div className="relative min-h-0 flex-1">
             <BuildCanvas
               ref={canvasRef}
+              layout={stageLayout}
+              plantTitle={rec.name}
               graph={stageGraph}
-              selected={spotlightUnit}
+              selected={touring && director.pace === 'guided' ? null : spotlightUnit}
+              spotlights={director.spotlights}
+              cinematic={touring}
+              explanation={director.activeExplanation}
+              explanationProgress={director.explanationProgress}
+              explanationMetrics={director.activeMetrics}
+              documentarySeconds={director.documentarySeconds}
+              operateMode={mode === 'operate'}
               warm={mode !== 'edit' || editRun.status === 'finished'}
               onUnitClick={(uid) => {
                 if (touring) {
-                  // a click during a tour = free roam: fly there, caption, pause
-                  director.roamTo({ type: 'unit', id: uid });
+                  // a click during a documentary = bookmark pause on this unit
+                  director.pauseAt({ type: 'unit', id: uid });
+                  setUserSelected(uid);
                   return;
                 }
                 setUserSelected((cur) => (cur === uid ? null : uid));
+              }}
+              onStreamClick={(sid) => {
+                if (touring) {
+                  director.pauseAt({ type: 'stream', id: sid });
+                }
               }}
               onBackgroundClick={() => setUserSelected(null)}
             />
@@ -480,13 +535,18 @@ export default function ProjectPage() {
             <CinemaBar director={director} />
           </div>
           <div
-            className="pointer-events-none absolute left-3 top-3 z-10 rounded-full border px-3 py-1 font-mono text-[10px] font-extrabold tracking-[0.14em]"
-            style={{ background: C.paperA95, borderColor: C.bandLine, color: C.inkSoft }}
+            className="glass-pill pointer-events-none absolute left-3 top-3 z-10 rounded-full px-3 py-1 font-mono text-[10px] font-extrabold tracking-[0.14em]"
+            style={{ color: C.textSecondary }}
           >
             YOUR PLANT · {unitCount} UNITS · {streamCount} STREAMS
           </div>
           {rec.graph && userSelected && !touring && (
-            <UnitInspector graph={stageGraph} unitId={userSelected} onClose={() => setUserSelected(null)} />
+            <UnitInspector
+              graph={stageGraph}
+              unitId={userSelected}
+              plantId={rec.id}
+              onClose={() => setUserSelected(null)}
+            />
           )}
         </section>
 
@@ -498,13 +558,13 @@ export default function ProjectPage() {
         <aside
           className={
             mode === 'edit'
-              ? 'relative flex h-[40dvh] w-full shrink-0 flex-col border-t lg:h-auto lg:border-l lg:border-t-0'
-              : 'flex h-[52dvh] w-full shrink-0 flex-col overflow-y-auto border-t lg:h-auto lg:w-[380px] lg:border-l lg:border-t-0'
+              ? 'glass relative z-20 m-3 mt-0 flex h-[40dvh] w-auto shrink-0 flex-col rounded-[20px] lg:ml-0 lg:mt-3 lg:h-auto'
+              : 'glass relative z-20 m-3 mt-0 flex h-[52dvh] w-auto shrink-0 flex-col overflow-y-auto rounded-[20px] lg:ml-0 lg:mt-3 lg:h-auto lg:w-[380px]'
           }
           style={
             mode === 'edit'
-              ? { borderColor: C.bandLine, ...(lg ? { width: panelW, maxWidth: '40vw' } : {}) }
-              : { borderColor: C.bandLine, background: C.paper }
+              ? { ...(lg ? { width: panelW, maxWidth: '40vw' } : {}) }
+              : undefined
           }
           aria-label="Project details"
         >

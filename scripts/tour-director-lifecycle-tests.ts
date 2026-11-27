@@ -385,6 +385,21 @@ await check('roaming to another authored beat never resumes the old beat second'
   assert.equal(media.currentTime, 0);
 }));
 
+await check('documentary unit selection pauses without changing the story beat', () => withDirector(async ({ current, speaking, media }) => {
+  await act(async () => { current().start(documentary); });
+  await speaking(42, 120);
+  await act(async () => { current().pauseAt({ type: 'unit', id: 'B' }); });
+  assert.equal(current().idx, 0);
+  assert.equal(current().playing, false);
+  assert.equal(current().pace, 'roam');
+  const cam = current().cam;
+  assert.deepEqual(cam && { kind: cam.kind, ref: cam.kind === 'fly' ? cam.ref : null },
+    { kind: 'fly', ref: { type: 'unit', id: 'B' } });
+  await act(async () => { current().resume(); });
+  await speaking(0, 120);
+  assert.equal(media.currentTime, 42);
+}));
+
 await check('short destination media carries unresolved seek overflow into the following beat', () => withDirector(async ({ current, speaking }) => {
   const three = { ...documentary, steps: [beat('A'), beat('B'), beat('C')] } as unknown as Tour;
   await act(async () => { current().start(three); });

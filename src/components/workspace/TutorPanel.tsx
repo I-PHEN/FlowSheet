@@ -16,10 +16,12 @@ export function TutorHome({
   onTour,
   onColors,
   remixHref,
+  tours = TOURS,
 }: {
   onTour: (t: Tour) => void;
   onColors: () => void;
   remixHref?: string;
+  tours?: Tour[];
 }) {
   return (
     <div>
@@ -31,7 +33,7 @@ export function TutorHome({
         through every unit.
       </p>
       <div className="mt-4 space-y-2">
-        {TOURS.map((t) => (
+        {tours.map((t) => (
           <button
             key={t.id}
             onClick={() => onTour(t)}
@@ -76,7 +78,7 @@ export function TutorHome({
       )}
       <p className="mt-5 text-[11px] leading-relaxed" style={{ color: C.inkFaint }}>
         Every walkthrough is narrated by Orion — your guide, thirty years on the catwalks — over a
-        soft music bed. Ask-anything tutoring arrives in a later phase.
+        soft music bed. During the documentary, pause and ask Orion about the plant in front of you.
       </p>
     </div>
   );

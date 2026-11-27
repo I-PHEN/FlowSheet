@@ -52,7 +52,7 @@ export const DISTILL_BASE: DistillSpec = {
   xD: 0.97,
   reflux: 2.5,
   stages: 14,
-  feedStage: 8,
+  feedStage: 7,
 };
 
 /** column pressure drop, bar (top → bottom) */
@@ -196,19 +196,52 @@ export function solveDistillation(spec: DistillSpec): PlantResult {
     ],
   );
 
+  const k = distillKpis(r, col);
+  r.kpis = {
+    ...r.kpis,
+    family: 'distillation',
+    productSpecies: 'C6H6',
+    productionTpd: k.distillateTpd,
+    productPurityMol: k.xD,
+    productPurityWt: k.xD,
+    distillateTpd: k.distillateTpd,
+    benzeneRecovery: k.benzeneRecovery,
+    reboilerMW: k.reboilerMW,
+    condenserMW: k.condenserMW,
+    q: k.q,
+    alpha: k.alpha,
+    rmin: k.rmin,
+    xD: k.xD,
+    xB: k.xB,
+  };
+  r.columnProfile = {
+    stages: N,
+    feedStage: nf,
+    xD: col.xD,
+    xB: col.xB,
+    reflux: spec.reflux,
+    rmin: col.Rmin,
+    pinched: col.pinched,
+    boilupRatio: col.boilupRatio,
+    stageX: col.stageX,
+    stageY: col.stageY,
+    stageT: col.stageT,
+    lightLabel: 'Benzene',
+    heavyLabel: 'Toluene',
+  };
+
   return r;
 }
 
 /** The column internals (Rmin, q, duties) for the operate scorecard. */
 export function distillModel(spec: DistillSpec): DistillColumnResult {
-  const r = executeGraph(distillGraph(spec));
-  const feed = r.streams.S02;
   const N = Math.round(spec.stages);
   const nf = Math.max(2, Math.min(N - 1, Math.round(spec.feedStage)));
-  const Ptop = feed?.P ?? 1.2e5;
+  const Ptop = (spec.feedP - 0.1) * 1e5;
+  const TFeed = spec.heaterT + 273.15;
   return distillationColumn(
-    feed?.n ?? binary(spec.feedFlow, spec.zBenzene),
-    feed?.T ?? 376,
+    binary(spec.feedFlow, spec.zBenzene),
+    TFeed,
     Ptop,
     Ptop + COLUMN_DP * 1e5,
     I.C6H6,

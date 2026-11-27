@@ -9,7 +9,13 @@ import { readFileSync } from 'fs';
 import { join } from 'path';
 import { baseCase, run } from '../src/lib/engine';
 import { REFERENCE_LAYOUT } from '../src/lib/flowsheet/layout';
+import { DISTILLATION_LAYOUT } from '../src/lib/flowsheet/distillationLayout';
+import { FLASH_LAYOUT } from '../src/lib/flowsheet/flashLayout';
 import { makeReferenceNarrative } from '../src/lib/narrative/reference';
+import { makeDistillationNarrative } from '../src/lib/narrative/distillation';
+import { makeFlashNarrative } from '../src/lib/narrative/flash';
+import { DISTILL_BASE, solveDistillation } from '../src/lib/plants/distillation';
+import { FLASH_BASE, solveFlash } from '../src/lib/plants/flash';
 import { assertValidNarrative, validateNarrative } from '../src/lib/narrative/validate';
 import { buildQuestionContext, fallbackQuestionAnswer } from '../src/lib/narrative/questions';
 import {
@@ -49,11 +55,19 @@ console.log('\nA. STORY CONTRACT');
 check('reference documentary has eight story beats', narrative.steps.length === 8);
 check('the first beat opens wide', narrative.steps[0]?.framing === 'fit');
 check('the last beat lands wide', narrative.steps.at(-1)?.framing === 'fit');
-check('target duration is six to eight minutes', narrative.estimatedSeconds >= 360 && narrative.estimatedSeconds <= 480);
+check('target duration is a focused 90 to 150 seconds', narrative.estimatedSeconds >= 90 && narrative.estimatedSeconds <= 150);
 check('all beats have a distinct purpose', new Set(narrative.steps.map((b) => b.purpose)).size === 8);
 check('all beats carry choreography', narrative.steps.every((b) => b.spotlights.length > 0 && b.music));
-check('story is substantial enough for a documentary', narrative.wordCount >= 650, `got ${narrative.wordCount}`);
+check('story stays concise enough for a first overview', narrative.wordCount >= 250 && narrative.wordCount <= 320, `got ${narrative.wordCount}`);
 check('story remains compatible with Tour', narrative.steps.every((b) => b.ref && b.title && b.text));
+const componentNames = [
+  'feed mixer', 'primary reformer', 'secondary reformer', 'purification train',
+  'syngas compressor', 'ammonia converter', 'separator', 'plant',
+];
+check('every beat names its active plant moment', narrative.steps.every((beat, index) =>
+  beat.text.toLowerCase().includes(componentNames[index] ?? '')));
+check('every beat uses a three-cut component story', narrative.steps.every((beat) => beat.cues.length === 3));
+check('the ending invites optional unit depth', narrative.steps.at(-1)?.text.includes('select any unit') ?? false);
 
 console.log('\nB. GROUNDING AND QUALITY');
 const validation = validateNarrative(narrative, result, REFERENCE_LAYOUT);
@@ -75,6 +89,20 @@ check(
   'production beat uses the solved production number',
   narrative.steps.some((b) => b.metrics?.some((m) => m.key === 'productionTpd' && m.raw === result.kpis.productionTpd)),
 );
+
+const distillResult = solveDistillation(DISTILL_BASE);
+const distillNarrative = makeDistillationNarrative(distillResult);
+const distillValidation = validateNarrative(distillNarrative, distillResult, DISTILLATION_LAYOUT);
+check('distillation documentary validates', distillValidation.ok, distillValidation.issues.map((i) => i.message).join('; '));
+check('distillation documentary duration is within 90 to 150 seconds', distillNarrative.estimatedSeconds >= 90 && distillNarrative.estimatedSeconds <= 150);
+check('every distillation beat has a meaningful explanation', distillNarrative.steps.every((beat) => beat.cues.some((cue) => cue.explanation)));
+
+const flashResult = solveFlash(FLASH_BASE);
+const flashNarrative = makeFlashNarrative(flashResult);
+const flashValidation = validateNarrative(flashNarrative, flashResult, FLASH_LAYOUT);
+check('flash documentary validates', flashValidation.ok, flashValidation.issues.map((i) => i.message).join('; '));
+check('flash documentary duration is within 90 to 150 seconds', flashNarrative.estimatedSeconds >= 90 && flashNarrative.estimatedSeconds <= 150);
+check('every flash beat has a meaningful explanation', flashNarrative.steps.every((beat) => beat.cues.some((cue) => cue.explanation)));
 
 const broken = structuredClone(narrative);
 broken.steps[2].spotlights.push({ type: 'unit', id: 'NOT_A_UNIT' });

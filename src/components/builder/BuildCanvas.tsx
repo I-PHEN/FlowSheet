@@ -1,20 +1,12 @@
 'use client';
 
 /**
- * BuildCanvas — the stage of the builder studio.
+ * BuildCanvas — unified textbook PFD canvas for AI-built & saved plants.
  *
- * The graph arrives piecewise from the agent's tool events, so the layout is
- * computed: BFS depth from the feed sources, depth-columns wrapped into
- * bands. New units fade in as the engineer places them; streams are
- * class-colored beziers with id pills, arrowheads, self-loops for internal
- * recycles, and off-canvas arrows for product/waste sinks.
- *
- * Inspection parity with the reference plant: drag to pan, wheel / pinch /
- * button zoom, FIT, hover tooltips on streams AND units. Stream tooltips
- * show live values — the engine is pure TypeScript, so the built graph is
- * re-solved lazily in the browser (cached per snapshot, never blocking the
- * build) and falls back to structural info when a mid-build graph does not
- * solve yet. Clicking a unit selects it for the spec inspector.
+ * Uses the exact same common ground truth (`compileGraphToPlantLayout` ->
+ * `<Diagram>` -> `<FlowLayer>` -> `<ExplanationLayer>` -> `<LiveBadgeLayer>`)
+ * as the prebuilt curriculum plants, while preserving piece-by-piece entrance
+ * choreography during live multi-agent building and full interactive pan/zoom/fly.
  */
 
 import {
@@ -26,306 +18,60 @@ import {
   useRef,
   useState,
 } from 'react';
+import Link from 'next/link';
+import { Box as BoxIcon } from 'lucide-react';
 import type { FlowGraph, StreamEdge } from '@/lib/engine/graph';
 import { executeGraph } from '@/lib/engine';
 import type { PlantResult } from '@/lib/engine/types';
 import { SPECIES } from '@/lib/engine/species';
 import { getUnitType, resolveSpecs } from '@/lib/engine/registry';
-import { C, STREAM_STYLE, STREAM_W, STREAM_W_HI } from '@/lib/design/tokens';
-import { buildGrid, routeStream, roundedPath, type RRect } from '@/lib/flowsheet/route';
-import { pointAt, bboxOf, boxToAspect, type Box } from '@/lib/flowsheet/geom';
+import { C, STREAM_STYLE } from '@/lib/design/tokens';
+import type { ColumnColorMode } from '@/lib/flowsheet/colormaps';
+import { compileGraphToPlantLayout } from '@/lib/flowsheet/graphLayout';
+import type { PlantLayout } from '@/lib/flowsheet/layout';
+import { bboxOf, boxToAspect, type Box } from '@/lib/flowsheet/geom';
 import { tweenView } from '@/lib/flowsheet/camera';
 import { dotColor, type FlowSpec } from '@/lib/flowsheet/flowAnim';
-import { glyphNode, inkInsetsFor } from '@/lib/flowsheet/glyphs';
-import { UnitSymbol } from '@/components/flowsheet/Symbols';
+import { glyphFor } from '@/lib/flowsheet/glyphs';
+import { buildUnit3dHref, hasModel } from '@/lib/three/registry';
+import type { NarrativeMetric } from '@/lib/narrative/types';
+import type { ExplanationScene } from '@/lib/narrative/visuals/types';
+import { Diagram, type Focus } from '@/components/flowsheet/Diagram';
 import { FlowLayer } from '@/components/flowsheet/FlowLayer';
+import { LiveBadgeLayer } from '@/components/flowsheet/LiveBadgeLayer';
+import { ExplanationLayer } from '@/components/learn/explanations/ExplanationLayer';
 
-const it_flowActiveColor = 'var(--fs-gas)';
-/** the routing obstacle — the glyph bounds plus a small pad. Lines stop at
- *  the equipment, not at a card edge: units are drawn as BARE P&ID symbols
- *  (the reference Diagram grammar), never boxed. */
-const OB_W = 116;
-const OB_H = 64;
-const GLYPH_W = 96;
-const GLYPH_H = 52;
-const COL_W = 200; // obstacle + routing corridor
-const ROW_H = 132; // obstacle + the label below + breathing room
-const PAD = 48;
-const BAND_GAP = 56;
-/** the sheet's aspect is allowed to meet the pane it hangs in — clamped so
- *  a phone pane never demands a skyscraper and an ultrawide never demands
- *  a ribbon (the stretch pass below closes on the true pane aspect). */
-const ASPECT_MIN = 0.9;
-const ASPECT_MAX = 2.8;
-const ASPECT_DEFAULT = 1.9; // pre-measurement (SSR/first frame) — the old wide frame
+const ASPECT_DEFAULT = 1.85;
 
-/** choose the band count whose sheet aspect sits closest to the STAGE's
- *  aspect — the sheet is drafted for the pane it will hang in. The stage
- *  changes shape when the chat panel opens, shrinks, or goes mobile, and
- *  the sheet should FILL it every time (the law: the sheet's height when
- *  the chat is open equals its height when the chat is shrunk).
- *  One band = a single left-to-right train (small plants stay one wide
- *  line); longer chains wrap into stacked bands that still fill the pane. */
-function pickBands(cols: number, maxColLen: number, target: number): number {
-  let best = 1;
-  let bestScore = Infinity;
-  for (let b = 1; b <= cols; b++) {
-    const w = PAD * 2 + Math.ceil(cols / b) * COL_W;
-    const h = PAD * 2 + b * (maxColLen * ROW_H) + (b - 1) * BAND_GAP + 48;
-    const score = Math.abs(Math.log(w / h / target));
-    if (score < bestScore) {
-      bestScore = score;
-      best = b;
-    }
-  }
-  return best;
-}
-
-interface Placed {
-  id: string;
-  x: number;
-  y: number;
-  depth: number;
-  col: number;
-  band: number;
-}
-
-interface Layout {
-  width: number;
-  height: number;
-  units: Map<string, Placed>;
-  bandCount: number;
-  /** rows per band — each band reserves only the height IT needs */
-  bandRows: number[];
-  /** top y of each band's content (index = band) */
-  bandTops: number[];
-  maxColLen: number;
-  /** the stretched column pitch (obstacle + corridor) for THIS sheet */
-  colW: number;
-  /** the band gap for THIS sheet (grows when the sheet deepens) */
-  bandGap: number;
-}
-
-function computeLayout(graph: FlowGraph, stageAspect: number): Layout {
-  const target = Math.min(ASPECT_MAX, Math.max(ASPECT_MIN, stageAspect));
-  const units = graph.units;
-  if (units.length === 0)
-    return {
-      width: 900,
-      height: 360,
-      units: new Map(),
-      bandCount: 1,
-      bandRows: [1],
-      bandTops: [PAD],
-      maxColLen: 1,
-      colW: COL_W,
-      bandGap: BAND_GAP,
-    };
-
-  // adjacency (unit digraph, self-loops ignored)
-  const preds = new Map<string, Set<string>>();
-  const succs = new Map<string, Set<string>>();
-  for (const u of units) {
-    preds.set(u.id, new Set());
-    succs.set(u.id, new Set());
-  }
-  for (const s of graph.streams) {
-    if (s.to && s.to.unit !== s.from.unit) {
-      preds.get(s.to.unit)?.add(s.from.unit);
-      succs.get(s.from.unit)?.add(s.to.unit);
-    }
-  }
-
-  // BFS depth from units with no predecessors (feeds)
-  const depth = new Map<string, number>();
-  const queue: string[] = [];
-  for (const u of units) {
-    if ((preds.get(u.id) ?? new Set()).size === 0) {
-      depth.set(u.id, 0);
-      queue.push(u.id);
-    }
-  }
-  while (queue.length > 0) {
-    const cur = queue.shift()!;
-    const d = depth.get(cur) ?? 0;
-    for (const next of succs.get(cur) ?? []) {
-      const nd = d + 1;
-      if ((depth.get(next) ?? Infinity) > nd) {
-        depth.set(next, nd);
-        queue.push(next);
-      }
-    }
-  }
-  // unreachable units (shouldn't happen post-validation) park at depth 0
-  for (const u of units) if (!depth.has(u.id)) depth.set(u.id, 0);
-
-  // group by depth, preserving insertion (build) order within a column
-  const byDepth = new Map<number, string[]>();
-  for (const u of units) {
-    const d = depth.get(u.id) ?? 0;
-    if (!byDepth.has(d)) byDepth.set(d, []);
-    byDepth.get(d)!.push(u.id);
-  }
-  const maxDepth = Math.max(...byDepth.keys());
-  const maxColLen = Math.max(...[...byDepth.values()].map((v) => v.length), 1);
-
-  // adaptive banding — the sheet aims for the STAGE's frame (see pickBands)
-  const cols = maxDepth + 1;
-  const bandCount = pickBands(cols, maxColLen, target);
-  const bandCols = Math.ceil(cols / bandCount);
-
-  // PER-BAND ROW HEIGHTS: a band reserves only the rows its own columns
-  // actually use — a 1-row band no longer inherits a 3-row gap, so the
-  // sheet never stretches with voids (the #1 complaint about AI sheets)
-  const bandRows: number[] = new Array(bandCount).fill(1);
-  for (const [d, ids] of byDepth) {
-    const b = Math.floor(d / bandCols);
-    if (b >= 0 && b < bandCount) bandRows[b] = Math.max(bandRows[b], ids.length);
-  }
-
-  // ── THE SHEET FILLS ITS PANE ──────────────────────────────────────────
-  // Draft the natural size at the standard grid pitch, then stretch the
-  // SPACING (never the glyphs) so the sheet's aspect meets the stage's:
-  // too tall → widen the column pitch (longer horizontal runs read like a
-  // wide-format PFD); too wide → grow the margins and band gaps (a
-  // draftsman centers his content block, he never blows air into the
-  // rows). Either way the sheet fills the pane — the chat-open state gets
-  // the SAME sheet height the shrunk-chat state always had.
-  // right slack only when the plant actually has sink streams — margin
-  // labels ("NH3 PRODUCT", "PURGE TO FUEL") need room to breathe
-  const hasSinks = graph.streams.some((s) => !s.to && !s.implicit);
-  const rowsTotal = bandRows.reduce((a, b) => a + b, 0);
-  const natW = PAD * 2 + bandCols * COL_W + (hasSinks ? 104 : 0);
-  const natH = PAD * 2 + rowsTotal * ROW_H + (bandCount - 1) * BAND_GAP + 48;
-  let W = natW;
-  let H = natH;
-  if (natW / natH < target) {
-    W = Math.min(target * natH, natW * 1.9); // widen, capped
-  } else if (natW / natH > target) {
-    H = Math.min(natW / target, natH * 1.8); // deepen, capped
-    // the cap bound (a long serpentine plant is naturally VERY wide) —
-    // compress the column pitch so the sheet still takes the pane's shape:
-    // full height, slightly narrower. The pitch floor keeps a routing
-    // corridor beside every obstacle, so the wiring stays CAD-crisp.
-    const floorW = PAD * 2 + bandCols * 156 + (hasSinks ? 104 : 0);
-    if (W / H > target) W = Math.max(H * target, floorW);
-  }
-  const colW = COL_W + (W - natW) / Math.max(1, bandCols);
-  const extraH = H - natH;
-  const gapExtra = bandCount > 1 ? (extraH * 0.5) / (bandCount - 1) : 0;
-  const bandGap = BAND_GAP + gapExtra;
-  // single stack: split the slack into top/bottom margins (content stays
-  // centered on the sheet); multi-band: a quarter up top, half into the
-  // gaps, the rest rides as the stamp zone at the bottom
-  const mgTop = PAD + extraH * (bandCount > 1 ? 0.25 : 0.5);
-
-  const bandTops: number[] = [];
-  let bandAcc = mgTop;
-  for (let b = 0; b < bandCount; b++) {
-    bandTops.push(bandAcc);
-    bandAcc += bandRows[b] * ROW_H + bandGap;
-  }
-  const placed = new Map<string, Placed>();
-  for (const u of units) {
-    const d = depth.get(u.id) ?? 0;
-    const col = byDepth.get(d)!.indexOf(u.id);
-    const band = Math.floor(d / bandCols);
-    // wrap the chain into bands: column position within the band, band rows
-    // stacked vertically — a long train stays readable and WIDE
-    const x = PAD + (d % bandCols) * colW;
-    const y = bandTops[band] + col * ROW_H + (band % 2 === 1 ? 24 : 0);
-    placed.set(u.id, { id: u.id, x, y, depth: d, col, band });
-  }
-
-  const width = W;
-  const height = H;
-  return {
-    width: Math.max(width, 420),
-    height: Math.max(height, 260),
-    units: placed,
-    bandCount,
-    bandRows,
-    bandTops,
-    maxColLen,
-    colW,
-    bandGap,
-  };
-}
-
-/** the free lane below a band's content — band flips and blocked sinks run
- *  their horizontals here (one uniform serpentine convention) */
-function bandBottomLane(band: number, layout: Layout): number {
-  return layout.bandTops[band] + layout.bandRows[band] * ROW_H + layout.bandGap / 2;
-}
-
-/** pull a route's terminal points from the OBSTACLE edge in to the symbol
- *  INK edge — lines and arrowheads visibly touch the equipment. The per-kind
- *  insets know each symbol's silhouette (a mixer's tip, a source's sphere). */
-const KISS_X = (OB_W - GLYPH_W) / 2;
-const KISS_Y = (OB_H - GLYPH_H) / 2;
-function kissTerminals(
-  pts: Array<[number, number]>,
-  ra: RRect,
-  inkA: [number, number],
-  rb: RRect | null,
-  inkB: [number, number] | null,
-): Array<[number, number]> {
-  if (pts.length < 2) return pts;
-  const out = pts.map((p) => [p[0], p[1]] as [number, number]);
-  const f = out[0];
-  if (Math.abs(f[0] - (ra.x + ra.w)) < 0.5) f[0] = ra.x + ra.w - KISS_X - inkA[1];
-  else if (Math.abs(f[0] - ra.x) < 0.5) f[0] = ra.x + KISS_X + inkA[0];
-  if (Math.abs(f[1] - (ra.y + ra.h)) < 0.5) f[1] = ra.y + ra.h - KISS_Y;
-  else if (Math.abs(f[1] - ra.y) < 0.5) f[1] = ra.y + KISS_Y;
-  if (rb && inkB) {
-    const l = out[out.length - 1];
-    if (Math.abs(l[0] - rb.x) < 0.5) l[0] = rb.x + KISS_X + inkB[0];
-    else if (Math.abs(l[0] - (rb.x + rb.w)) < 0.5) l[0] = rb.x + rb.w - KISS_X - inkB[1];
-    if (Math.abs(l[1] - rb.y) < 0.5) l[1] = rb.y + KISS_Y;
-    else if (Math.abs(l[1] - (rb.y + rb.h)) < 0.5) l[1] = rb.y + rb.h - KISS_Y;
-  }
-  return out;
-}
-
-/** a pill sits on the calmest stretch: the midpoint of the LONGEST segment */
-function pillAt(pts: Array<[number, number]>): { x: number; y: number } {
-  let best = 0;
-  let bestLen = -1;
-  for (let i = 0; i < pts.length - 1; i++) {
-    const len = Math.hypot(pts[i + 1][0] - pts[i][0], pts[i + 1][1] - pts[i][1]);
-    if (len > bestLen) {
-      bestLen = len;
-      best = i;
-    }
-  }
-  return { x: (pts[best][0] + pts[best + 1][0]) / 2, y: (pts[best][1] + pts[best + 1][1]) / 2 };
-}
-
-function Arrow({ x, y, angle, color }: { x: number; y: number; angle: number; color: string }) {
-  const L = 11;
-  const W = 5.5;
-  return (
-    <polygon
-      points={`${x},${y} ${x - L * Math.cos(angle) + W * Math.sin(angle)},${y - L * Math.sin(angle) - W * Math.cos(angle)} ${x - L * Math.cos(angle) - W * Math.sin(angle)},${y - L * Math.sin(angle) + W * Math.cos(angle)}`}
-      style={{ fill: color, pointerEvents: 'none' }}
-    />
-  );
-}
+const LEGEND_LABEL: Record<string, string> = {
+  feed: 'FEED',
+  syngas: 'PROCESS GAS',
+  loopgas: 'LOOP GAS',
+  product: 'PRODUCT',
+  water: 'CONDENSATE',
+  co2: 'CO2',
+  purge: 'PURGE',
+};
 
 const fmt = (x: number, d = 0) =>
   x.toLocaleString('en-US', { maximumFractionDigits: d, minimumFractionDigits: d });
 
-/** keep a view inside the layout bounds (some overhang allowed, like the reference canvas) */
-function clampView(v: View, L: Layout): View {
-  const w = Math.min(L.width * 1.6, Math.max(L.width / 5, v.w));
-  const h = w * (L.height / L.width);
-  const x = Math.min(L.width - w * 0.25, Math.max(-w * 0.75, v.x));
-  const y = Math.min(L.height - h * 0.25, Math.max(-h * 0.75, v.y));
+type View = { x: number; y: number; w: number; h: number };
+type Hover = Focus | null;
+
+function clampView(v: View, L: PlantLayout): View {
+  const aspect = L.canvas.w / L.canvas.h;
+  const maxW = L.canvas.w;
+  const w = Math.min(maxW, Math.max(360, v.w));
+  const h = w / aspect;
+  const maxX = Math.max(0, L.canvas.w - w);
+  const maxY = Math.max(0, L.canvas.h - h);
+  const x = Math.max(0, Math.min(maxX, v.x));
+  const y = Math.max(0, Math.min(maxY, v.y));
   return { x, y, w, h };
 }
 
-/** live-value solves, memoized per graph snapshot (mid-build snapshots may be
-    unsolvable — null is cached too, so nothing ever blocks or re-solves) */
+/** Live-value solves memoized per graph snapshot (null cached when unsolvable mid-build). */
 const solveCache = new WeakMap<FlowGraph, PlantResult | null>();
 
 function solveFor(g: FlowGraph): PlantResult | null {
@@ -334,14 +80,13 @@ function solveFor(g: FlowGraph): PlantResult | null {
     try {
       r = executeGraph(g);
     } catch {
-      r = null; // mid-build snapshots may be unsolvable — that is fine
+      r = null;
     }
     solveCache.set(g, r);
   }
   return solveCache.get(g) ?? null;
 }
 
-/** tooltip payload for a stream — live values when the graph solves, structure otherwise */
 function streamTip(s: StreamEdge, result: PlantResult | null) {
   const rows: Array<{ k: string; v: string }> = [];
   const live = result?.streams[s.id];
@@ -372,97 +117,173 @@ function streamTip(s: StreamEdge, result: PlantResult | null) {
 }
 
 export interface BuildCanvasHandle {
-  fit: () => void;
+  fit: (opts?: { immediate?: boolean }) => void;
   /** Learn-mode camera: fly (animated, user-cancellable) to a unit or stream */
-  flyToRef: (ref: { type: 'unit' | 'stream'; id: string }) => void;
+  flyToRef: (ref: { type: 'unit' | 'stream'; id: string }, opts?: { immediate?: boolean }) => void;
 }
 
 export interface BuildCanvasProps {
   graph: FlowGraph | null;
   selected: string | null;
+  plantTitle?: string;
+  /** optional pre-compiled layout shared with parent documentary compiler */
+  layout?: PlantLayout;
+  spotlights?: Focus[];
+  cinematic?: boolean;
+  explanation?: ExplanationScene | null;
+  explanationProgress?: number;
+  explanationMetrics?: NarrativeMetric[];
+  documentarySeconds?: number | null;
+  operateMode?: boolean;
   onUnitClick?: (id: string) => void;
+  onStreamClick?: (id: string) => void;
   onBackgroundClick?: () => void;
   /** when true (post-build) the live-value cache is warmed in the background */
   warm?: boolean;
+  /** canvas-first studio layout: clean dot-grid empty state and top-anchored HUD clear of bottom dock */
+  studioMode?: boolean;
 }
 
-type View = { x: number; y: number; w: number; h: number };
-type Hover = { type: 'unit' | 'stream'; id: string } | null;
-
 export const BuildCanvas = forwardRef<BuildCanvasHandle, BuildCanvasProps>(function BuildCanvas(
-  { graph, selected, onUnitClick, onBackgroundClick, warm },
+  {
+    graph,
+    selected,
+    plantTitle,
+    layout: suppliedLayout,
+    spotlights = [],
+    cinematic = false,
+    explanation = null,
+    explanationProgress = 0,
+    explanationMetrics = [],
+    documentarySeconds = null,
+    operateMode = false,
+    onUnitClick,
+    onStreamClick,
+    onBackgroundClick,
+    warm,
+    studioMode,
+  },
   ref,
 ) {
   const wrapRef = useRef<HTMLDivElement>(null);
-  // ── THE STAGE'S MEASURED ASPECT ──────────────────────────────────────
-  // The sheet is drafted FOR the pane it hangs in, so the pane is measured
-  // (ResizeObserver, quantized to 0.05 steps so a chat-panel drag only
-  // recomputes a handful of times, never per frame). Before the first
-  // measurement the old wide-frame default applies — one frame at most.
   const [stageAspect, setStageAspect] = useState(ASPECT_DEFAULT);
+  const [viewportPx, setViewportPx] = useState({ width: 1, height: 1 });
+  const [reducedMotion, setReducedMotion] = useState(() =>
+    typeof window !== 'undefined' && !!window.matchMedia?.('(prefers-reduced-motion: reduce)').matches,
+  );
+
   const hasContent = !!graph && graph.units.length > 0;
   useEffect(() => {
     const el = wrapRef.current;
     if (!el || typeof ResizeObserver === 'undefined') return;
     const apply = (w: number, h: number) => {
       if (w < 40 || h < 40) return;
+      setViewportPx({ width: w, height: h });
       const q = Math.round(w / h / 0.05) * 0.05;
       setStageAspect((prev) => (Math.abs(prev - q) < 0.01 ? prev : q));
     };
-    const r0 = el.getBoundingClientRect(); // measure immediately — no first-frame letterbox
+    const r0 = el.getBoundingClientRect();
     apply(r0.width, r0.height);
-    const ro = new ResizeObserver((entries) => {
+    const observer = new ResizeObserver((entries) => {
       const r = entries[entries.length - 1].contentRect;
       apply(r.width, r.height);
     });
-    ro.observe(el);
-    return () => ro.disconnect();
+    observer.observe(el);
+    return () => observer.disconnect();
   }, [hasContent]);
-  const layout = useMemo(
-    () => (graph ? computeLayout(graph, stageAspect) : null),
-    [graph, stageAspect],
-  );
-  // flow dots: material movement on the streams, speed from the SOLVER's
-  // real molar flows (fast streams animate fast). Off by default when the
-  // user prefers reduced motion.
-  const [flowOn, setFlowOn] = useState(() =>
-    typeof window === 'undefined' || !window.matchMedia?.('(prefers-reduced-motion: reduce)').matches,
-  );
 
-  // solved molar flow per stream (drives dot speed + count + product tint)
-  // — cached solve; null while a mid-build snapshot does not solve yet
-  const flowInfo = useMemo(() => {
-    if (!graph || !flowOn) return null;
-    const r = solveFor(graph);
-    if (!r) return null;
+  useEffect(() => {
+    const media = window.matchMedia?.('(prefers-reduced-motion: reduce)');
+    if (!media) return;
+    const onChange = (event: MediaQueryListEvent) => setReducedMotion(event.matches);
+    media.addEventListener('change', onChange);
+    return () => media.removeEventListener('change', onChange);
+  }, []);
+
+  const plantLayout = useMemo(() => {
+    if (suppliedLayout) return suppliedLayout;
+    if (!graph) return null;
+    return compileGraphToPlantLayout(graph, { stageAspect, title: plantTitle });
+  }, [suppliedLayout, graph, stageAspect, plantTitle]);
+
+  const solvedResult = useMemo(() => (graph ? solveFor(graph) : null), [graph]);
+
+  // Material movement dots off by default; toggled via ⌁
+  const [flowOn, setFlowOn] = useState(false);
+  const [hudOn, setHudOn] = useState(() => Boolean(operateMode));
+  useEffect(() => {
+    setHudOn(Boolean(operateMode));
+  }, [operateMode]);
+
+  const hasColumnProfile = Boolean(solvedResult?.columnProfile);
+  const [colorMode, setColorMode] = useState<ColumnColorMode>('composition');
+
+  const flowSpecs = useMemo<FlowSpec[]>(() => {
+    if (!plantLayout || !solvedResult) return [];
     let max = 0;
-    const flow = new Map<string, number>();
-    for (const [id, st] of Object.entries(r.streams)) {
+    const flows = new Map<string, number>();
+    for (const s of plantLayout.streams) {
+      const st = solvedResult.streams[s.id];
+      if (!st) continue;
       let t = 0;
       for (let i = 0; i < st.n.length; i++) t += st.n[i];
-      flow.set(id, t);
+      flows.set(s.id, t);
       if (t > max) max = t;
     }
-    return { flow, max, comp: r.streams, productSpecies: r.kpis.productSpecies };
-  }, [graph, flowOn]);
-  // the user's frame — null means "fit the whole layout". The effective view is
-  // DERIVED (clamped against the current layout), so a growing canvas keeps
-  // fitting while the user's zoomed frame stays clamped — no state syncing.
+    const productSpecies = solvedResult.kpis.productSpecies;
+    const out: FlowSpec[] = [];
+    for (const s of plantLayout.streams) {
+      const flow = flows.get(s.id) ?? 0;
+      if (flow <= 1e-6) continue;
+      const st = solvedResult.streams[s.id];
+      out.push({
+        id: s.id,
+        d: s.pts.map((p, i) => `${i === 0 ? 'M' : 'L'} ${p[0]} ${p[1]}`).join(' '),
+        flow,
+        color: dotColor(s.cls, st?.n, productSpecies),
+        liquid: s.cls === 'product' || s.cls === 'water',
+        pillAt: s.labelAt ?? 0.5,
+      });
+    }
+    return out;
+  }, [plantLayout, solvedResult]);
+
+  const legend = useMemo(() => {
+    if (!plantLayout) return [];
+    const seen: string[] = [];
+    for (const s of plantLayout.streams) {
+      const cls = STREAM_STYLE[s.cls] ? s.cls : 'syngas';
+      if (!seen.includes(cls)) seen.push(cls);
+    }
+    const items = seen.slice(0, 4).map((cls) => ({
+      label: LEGEND_LABEL[cls] ?? cls.toUpperCase(),
+      color: (STREAM_STYLE[cls] ?? STREAM_STYLE.syngas).color,
+      dash: Boolean(STREAM_STYLE[cls]?.dash),
+    }));
+    const hasCondenser = plantLayout.units.some((u) => u.kind === 'condenser');
+    const hasChiller = plantLayout.units.some((u) => u.kind === 'chiller');
+    const hasHeating = plantLayout.units.some((u) => u.kind === 'heater' || u.kind === 'reboiler');
+    if (hasCondenser) items.push({ label: 'COOLING WATER', color: C.cw, dash: false });
+    if (hasChiller) items.push({ label: 'REFRIGERANT', color: C.refrig, dash: false });
+    if (hasHeating) items.push({ label: 'STEAM / DUTY', color: C.energy, dash: false });
+    return items;
+  }, [plantLayout]);
+
   const [view, setView] = useState<View | null>(null);
-  const effView = useMemo(
+  const effView = useMemo<View>(
     () =>
-      layout
+      plantLayout
         ? view
-          ? clampView(view, layout)
-          : { x: 0, y: 0, w: layout.width, h: layout.height }
+          ? clampView(view, plantLayout)
+          : { x: 0, y: 0, w: plantLayout.canvas.w, h: plantLayout.canvas.h }
         : { x: 0, y: 0, w: 900, h: 360 },
-    [view, layout],
+    [view, plantLayout],
   );
   const viewRef = useRef(effView);
   useEffect(() => {
     viewRef.current = effView;
   }, [effView]);
-  // in-flight camera tween — cancelled by any user interaction
+
   const animRef = useRef<(() => void) | null>(null);
   const stopAnim = useCallback(() => {
     if (animRef.current) {
@@ -470,198 +291,140 @@ export const BuildCanvas = forwardRef<BuildCanvasHandle, BuildCanvasProps>(funct
       animRef.current = null;
     }
   }, []);
+
   const [hover, setHover] = useState<Hover>(null);
+  const lastClientRef = useRef({ x: 0, y: 0 });
   const [tipPos, setTipPos] = useState({ x: 0, y: 0 });
+  const hoverTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  const syncTipPosFromLast = useCallback(() => {
+    const r = wrapRef.current?.getBoundingClientRect();
+    if (!r) return;
+    setTipPos({
+      x: Math.min(lastClientRef.current.x - r.left + 16, r.width - 250),
+      y: lastClientRef.current.y - r.top + 14,
+    });
+  }, []);
+
+  const handleUnitEnter = useCallback(
+    (id: string | null) => {
+      if (hoverTimerRef.current) {
+        clearTimeout(hoverTimerRef.current);
+        hoverTimerRef.current = null;
+      }
+      if (id) {
+        syncTipPosFromLast();
+        setHover({ type: 'unit', id });
+      } else {
+        hoverTimerRef.current = setTimeout(() => {
+          setHover((cur) => (cur?.type === 'unit' ? null : cur));
+          hoverTimerRef.current = null;
+        }, 80);
+      }
+    },
+    [syncTipPosFromLast],
+  );
+
+  const handleStreamEnter = useCallback(
+    (id: string | null) => {
+      if (hoverTimerRef.current) {
+        clearTimeout(hoverTimerRef.current);
+        hoverTimerRef.current = null;
+      }
+      if (id) {
+        syncTipPosFromLast();
+        setHover({ type: 'stream', id });
+      } else {
+        hoverTimerRef.current = setTimeout(() => {
+          setHover((cur) => (cur?.type === 'stream' ? null : cur));
+          hoverTimerRef.current = null;
+        }, 80);
+      }
+    },
+    [syncTipPosFromLast],
+  );
+
+  useEffect(() => {
+    return () => {
+      if (hoverTimerRef.current) clearTimeout(hoverTimerRef.current);
+    };
+  }, []);
+
   const [hinted, setHinted] = useState(true);
   const [dragging, setDragging] = useState(false);
   const movedRef = useRef(false);
 
-  // entrance choreography: new ids animate once (≈700ms), then the class
-  // releases so re-renders never replay the animation
+  // Piece-by-piece entrance choreography for live AI building
   const doneRef = useRef<Set<string>>(new Set());
   const [fresh, setFresh] = useState<Set<string>>(new Set());
   useEffect(() => {
     if (!graph || graph.units.length === 0) {
       doneRef.current = new Set();
-      setFresh(new Set());
-      return;
+      const tClear = window.setTimeout(() => setFresh(new Set()), 0);
+      return () => window.clearTimeout(tClear);
     }
     const ids: string[] = [];
     for (const u of graph.units) if (!doneRef.current.has(u.id)) ids.push(u.id);
     for (const s of graph.streams) if (!doneRef.current.has(s.id)) ids.push(s.id);
     if (ids.length === 0) return;
     ids.forEach((id) => doneRef.current.add(id));
-    setFresh((prev) => {
-      const n = new Set(prev);
-      ids.forEach((id) => n.add(id));
-      return n;
-    });
-    const t = window.setTimeout(() => {
+    const tAdd = window.setTimeout(() => {
+      setFresh((prev) => {
+        const n = new Set(prev);
+        ids.forEach((id) => n.add(id));
+        return n;
+      });
+    }, 0);
+    const tRelease = window.setTimeout(() => {
       setFresh((prev) => {
         const n = new Set(prev);
         ids.forEach((id) => n.delete(id));
         return n;
       });
     }, 760);
-    return () => window.clearTimeout(t);
+    return () => {
+      window.clearTimeout(tAdd);
+      window.clearTimeout(tRelease);
+    };
   }, [graph]);
 
-  const fitView = useCallback(
-    () => (layout ? { x: 0, y: 0, w: layout.width, h: layout.height } : { x: 0, y: 0, w: 900, h: 360 }),
-    [layout],
-  );
-
-  // grid routing — corridors and lanes only, so a line can never cross a
-  // unit. MEMOIZED on (graph, layout): hover re-renders must not re-route,
-  // and the flow-dot specs below need a stable identity so the particle
-  // layer never rebuilds its path tables mid-animation.
-  const routed = useMemo(() => {
-    if (!graph || !layout || graph.units.length === 0) return null;
-    const pos = layout.units;
-    const rects: RRect[] = graph.units.map((u) => {
-      const p = pos.get(u.id)!;
-      return { x: p.x, y: p.y, w: OB_W, h: OB_H, bandBottom: bandBottomLane(p.band, layout) };
-    });
-    const grid = buildGrid(rects, layout.width, layout.height);
-    const pairSeen = new Map<string, number>();
-    let recycleLanes = 0;
-
-    const out = graph.streams.map((s) => {
-      const st = STREAM_STYLE[s.cls] ?? STREAM_STYLE.syngas;
-      const a = pos.get(s.from.unit);
-      if (!a) return null;
-      const rectOf = (id: string): RRect => {
-        const p = pos.get(id)!;
-        return { x: p.x, y: p.y, w: OB_W, h: OB_H, bandBottom: bandBottomLane(p.band, layout) };
-      };
-      let d = '';
-      let endX = 0;
-      let endY = 0;
-      let endAngle = 0;
-      let pill = { x: 0, y: 0 };
-      let selfLoop = false;
-      let pts: Array<[number, number]> | null = null;
-      // a sink (stream leaving the plant) earns a margin annotation, the
-      // drawing-office way: "NH3 PRODUCT", "PURGE TO FUEL" — never a bare
-      // arrow stabbing into empty paper
-      let sinkLabel: { x: number; y: number; text: string; anchor: 'start' | 'middle' | 'end' } | undefined;
-      if (s.to && s.to.unit === s.from.unit) {
-        // self-loop (internal recycle, e.g. separator letdown)
-        selfLoop = true;
-        const x0 = a.x + OB_W - 26;
-        const y0 = a.y + OB_H;
-        const x1 = a.x + 26;
-        d = `M ${x0} ${y0} C ${x0 + 26} ${y0 + 34}, ${x1 - 26} ${y0 + 34}, ${x1} ${y0}`;
-        endX = x1;
-        endY = y0;
-        endAngle = Math.PI; // pointing left into the unit
-        pill = { x: (x0 + x1) / 2, y: y0 + 26 };
-      } else {
-        const ra = rectOf(s.from.unit);
-        const rb = s.to ? rectOf(s.to.unit) : null;
-        const forward = s.to
-          ? (pos.get(s.to.unit)?.depth ?? 0) > a.depth
-          : true;
-        const key = `${s.from.unit}→${s.to?.unit ?? 'env'}`;
-        const pairIndex = pairSeen.get(key) ?? 0;
-        pairSeen.set(key, pairIndex + 1);
-        const laneIndex = forward ? 0 : recycleLanes++;
-        const r = routeStream(ra, rb, grid, forward, { pairIndex, laneIndex });
-        // terminals kiss the symbol INK, not the invisible obstacle pad
-        const inkA = inkInsetsFor(graph.units.find((u) => u.id === s.from.unit)?.type ?? '');
-        const inkB = s.to
-          ? inkInsetsFor(graph.units.find((u) => u.id === s.to!.unit)?.type ?? '')
-          : null;
-        pts = kissTerminals(r.pts, ra, inkA, rb, inkB);
-        d = roundedPath(pts, 3); // CAD-crisp elbows — straight is the point
-        const last = pts[pts.length - 1];
-        endX = last[0];
-        endY = last[1];
-        endAngle = r.endAngle;
-        pill = pillAt(pts);
-        if (!s.to && !s.implicit) {
-          const raw = (s.name || s.cls || 'OUT')
-            .toUpperCase()
-            .replace(/[^A-Z0-9 \u00b7\-]/g, '')
-            .slice(0, 22);
-          if (Math.abs(Math.abs(endAngle) - Math.PI / 2) < 0.1) {
-            sinkLabel = { x: endX, y: endY + 20, text: raw, anchor: 'middle' };
-          } else if (Math.abs(endAngle) < 0.1) {
-            sinkLabel = { x: endX + 10, y: endY + 3.5, text: raw, anchor: 'start' };
-          } else {
-            sinkLabel = { x: endX - 10, y: endY + 3.5, text: raw, anchor: 'end' };
-          }
-        }
-      }
-      const pillW = 12 + s.id.length * 8;
-      return { s, st, d, pts, endX, endY, endAngle, pill, pillW, selfLoop, sinkLabel };
-    });
-
-    // one collision pass: pills that landed on top of each other get a
-    // vertical nudge (labels never share a lane silently)
-    const placedPills: Array<{ x: number; y: number }> = [];
-    for (const it of out) {
-      if (!it || it.selfLoop) continue;
-      const p = it.pill;
-      if (placedPills.some((q) => Math.abs(q.x - p.x) < 30 && Math.abs(q.y - p.y) < 22)) {
-        p.y += p.y > layout.height / 2 ? -18 : 18;
-      }
-      placedPills.push({ x: p.x, y: p.y });
-    }
-    return out;
-  }, [graph, layout]);
-
-  // flow-dot specs — the SOLVED state mapped onto the routed lines. Speed,
-  // count, size from real molar flows; color from stream class unless the
-  // stream carries the plant's declared product (then the product hue —
-  // ammonia-rich gas green, sulphur-laden gas gold).
-  const flowSpecs = useMemo(() => {
-    if (!routed || !flowInfo) return [];
-    const specs: FlowSpec[] = [];
-    for (const it of routed) {
-      if (!it || it.s.implicit) continue;
-      const flow = flowInfo.flow.get(it.s.id) ?? 0;
-      if (flow <= 1e-6) continue;
-      const st = flowInfo.comp[it.s.id];
-      specs.push({
-        id: it.s.id,
-        d: it.d,
-        flow,
-        color: dotColor(it.s.cls, st?.n, flowInfo.productSpecies),
-        liquid: it.s.cls === 'product' || it.s.cls === 'water',
-        pillAt: it.selfLoop ? undefined : 0.5,
-      });
-    }
-    return specs;
-  }, [routed, flowInfo]);
-
-  // post-build: warm the cache so first hover is instant
+  // Post-build warm-up so first hover & Live HUD are instant
   useEffect(() => {
     if (!warm || !graph) return;
     const g = graph;
-    const t = window.setTimeout(() => solveFor(g), 400);
+    const t = window.setTimeout(() => solveFor(g), 350);
     return () => window.clearTimeout(t);
   }, [warm, graph]);
 
-  /** letterbox-aware client→world mapping (view keeps the layout aspect) */
-  const worldFromClient = useCallback((cx: number, cy: number) => {
-    const el = wrapRef.current!;
-    const r = el.getBoundingClientRect();
-    const L = layout!;
-    const aspect = L.width / L.height;
-    let dw = r.width;
-    let dh = r.height;
-    if (r.width / r.height > aspect) dw = r.height * aspect;
-    else dh = r.width / aspect;
-    const ox = (r.width - dw) / 2;
-    const oy = (r.height - dh) / 2;
-    const v = viewRef.current;
-    return {
-      x: v.x + ((cx - r.left - ox) / dw) * v.w,
-      y: v.y + ((cy - r.top - oy) / dh) * v.h,
-      pxPerWorld: dw / v.w,
-    };
-  }, [layout]);
+  const fitView = useCallback(
+    () =>
+      plantLayout
+        ? { x: 0, y: 0, w: plantLayout.canvas.w, h: plantLayout.canvas.h }
+        : { x: 0, y: 0, w: 900, h: 360 },
+    [plantLayout],
+  );
+
+  const worldFromClient = useCallback(
+    (cx: number, cy: number) => {
+      const el = wrapRef.current!;
+      const r = el.getBoundingClientRect();
+      const L = plantLayout!;
+      const aspect = L.canvas.w / L.canvas.h;
+      let dw = r.width;
+      let dh = r.height;
+      if (r.width / r.height > aspect) dw = r.height * aspect;
+      else dh = r.width / aspect;
+      const ox = (r.width - dw) / 2;
+      const oy = (r.height - dh) / 2;
+      const v = viewRef.current;
+      return {
+        x: v.x + ((cx - r.left - ox) / dw) * v.w,
+        y: v.y + ((cy - r.top - oy) / dh) * v.h,
+        pxPerWorld: dw / v.w,
+      };
+    },
+    [plantLayout],
+  );
 
   const zoomAtWorld = useCallback(
     (wx: number, wy: number, factor: number) => {
@@ -671,76 +434,81 @@ export const BuildCanvas = forwardRef<BuildCanvasHandle, BuildCanvasProps>(funct
         const base = v ?? fitView();
         const nw = base.w / factor;
         const k = nw / base.w;
-        return { x: wx - (wx - base.x) * k, y: wy - (wy - base.y) * k, w: nw, h: nw * (base.h / base.w) };
+        const next = {
+          x: wx - (wx - base.x) * k,
+          y: wy - (wy - base.y) * k,
+          w: nw,
+          h: nw * (base.h / base.w),
+        };
+        return plantLayout ? clampView(next, plantLayout) : next;
       });
     },
-    [stopAnim, fitView],
+    [stopAnim, fitView, plantLayout],
   );
 
-  const fit = useCallback(() => {
-    stopAnim();
-    setHinted(false);
-    // a flight, not a cut — the tour's breathing camera pulls back to the
-    // whole sheet between stops, so fit eases like every other move
-    // (reduced motion: the shared tween lands instantly). It ends by
-    // handing the frame back to the auto-fit contract (null view), so a
-    // growing canvas keeps auto-fitting exactly like the old hard cut.
-    const to = fitView();
-    const cancel = tweenView(viewRef.current, to, {
-      ms: 560,
-      onUpdate: (v) => setView(v),
-    });
-    const done = window.setTimeout(() => {
-      animRef.current = null;
-      setView(null);
-    }, 580);
-    animRef.current = () => {
-      cancel();
-      window.clearTimeout(done); // the user took the camera mid-flight
-    };
-  }, [stopAnim, fitView]);
+  const fit = useCallback(
+    (opts?: { immediate?: boolean }) => {
+      stopAnim();
+      setHinted(false);
+      const to = fitView();
+      if (opts?.immediate || reducedMotion) {
+        setView(null);
+        return;
+      }
+      const cancel = tweenView(viewRef.current, to, {
+        ms: 560,
+        onUpdate: (v) => setView(v),
+      });
+      const done = window.setTimeout(() => {
+        animRef.current = null;
+        setView(null);
+      }, 580);
+      animRef.current = () => {
+        cancel();
+        window.clearTimeout(done);
+      };
+    },
+    [stopAnim, fitView, reducedMotion],
+  );
 
-  /** Learn-mode camera: fly to a unit's node or a stream's routed line.
-   *  Same math as the reference canvas's panTo — pad, aspect, clamp, tween —
-   *  and any drag/wheel/pinch from the user cancels the flight instantly. */
   const flyToRef = useCallback(
-    (f: { type: 'unit' | 'stream'; id: string }) => {
-      if (!layout) return;
+    (f: { type: 'unit' | 'stream'; id: string }, opts?: { immediate?: boolean }) => {
+      if (!plantLayout) return;
       let box: Box | null = null;
       if (f.type === 'unit') {
-        const p = layout.units.get(f.id);
-        if (p) box = { x: p.x, y: p.y, w: OB_W, h: OB_H + 30 }; // glyph + its label
-      } else if (routed) {
-        const it = routed.find((r) => r && r.s.id === f.id);
-        if (it) {
-          if (it.pts) box = bboxOf(it.pts, 30);
-          else {
-            // self-loop bezier hugs its own unit's bottom edge
-            const p = layout.units.get(it.s.from.unit);
-            if (p) box = { x: p.x, y: p.y, w: OB_W, h: OB_H + 74 };
-          }
-        }
+        const u = plantLayout.units.find((item) => item.id === f.id);
+        if (u) box = { x: u.x, y: u.y, w: u.w, h: u.h + 34 };
+      } else {
+        const s = plantLayout.streams.find((item) => item.id === f.id);
+        if (s && s.pts.length > 0) box = bboxOf(s.pts, 30);
       }
       if (!box) return;
       stopAnim();
       const target = clampView(
-        boxToAspect(bboxOf([[box.x, box.y], [box.x + box.w, box.y + box.h]], 70), layout.width / layout.height),
-        layout,
+        boxToAspect(
+          bboxOf([[box.x, box.y], [box.x + box.w, box.y + box.h]], 70),
+          plantLayout.canvas.w / plantLayout.canvas.h,
+        ),
+        plantLayout,
       );
+      if (opts?.immediate || reducedMotion) {
+        setView(target);
+        return;
+      }
       animRef.current = tweenView(viewRef.current, target, {
         ms: 620,
         onUpdate: (v) => setView(v),
       });
     },
-    [layout, routed, stopAnim],
+    [plantLayout, stopAnim, reducedMotion],
   );
 
   useImperativeHandle(ref, () => ({ fit, flyToRef }), [fit, flyToRef]);
 
-  // wheel zoom
+  // Wheel zoom
   useEffect(() => {
     const el = wrapRef.current;
-    if (!el || !layout) return;
+    if (!el || !plantLayout) return;
     const onWheel = (e: WheelEvent) => {
       e.preventDefault();
       const w = worldFromClient(e.clientX, e.clientY);
@@ -748,12 +516,12 @@ export const BuildCanvas = forwardRef<BuildCanvasHandle, BuildCanvasProps>(funct
     };
     el.addEventListener('wheel', onWheel, { passive: false });
     return () => el.removeEventListener('wheel', onWheel);
-  }, [zoomAtWorld, worldFromClient, layout]);
+  }, [zoomAtWorld, worldFromClient, plantLayout]);
 
-  // drag pan + pinch zoom + drag-vs-click suppression
+  // Drag pan + pinch zoom
   useEffect(() => {
     const el = wrapRef.current;
-    if (!el || !layout) return;
+    if (!el || !plantLayout) return;
     const pts = new Map<number, { x: number; y: number }>();
     let moved = 0;
     let lastDist = 0;
@@ -778,7 +546,17 @@ export const BuildCanvas = forwardRef<BuildCanvasHandle, BuildCanvasProps>(funct
       if (pts.size === 1) {
         const v = viewRef.current;
         const px = worldFromClient(prev.x, prev.y).pxPerWorld;
-        setView({ x: v.x - (e.clientX - prev.x) / px, y: v.y - (e.clientY - prev.y) / px, w: v.w, h: v.h });
+        setView(
+          clampView(
+            {
+              x: v.x - (e.clientX - prev.x) / px,
+              y: v.y - (e.clientY - prev.y) / px,
+              w: v.w,
+              h: v.h,
+            },
+            plantLayout,
+          ),
+        );
       } else if (pts.size === 2) {
         const [a, b] = [...pts.values()];
         const dist = Math.hypot(a.x - b.x, a.y - b.y);
@@ -793,7 +571,6 @@ export const BuildCanvas = forwardRef<BuildCanvasHandle, BuildCanvasProps>(funct
       pts.delete(e.pointerId);
       lastDist = 0;
       if (pts.size === 0) setDragging(false);
-      // allow click right after a suppressed drag ends
       window.setTimeout(() => {
         movedRef.current = false;
       }, 60);
@@ -808,12 +585,13 @@ export const BuildCanvas = forwardRef<BuildCanvasHandle, BuildCanvasProps>(funct
       el.removeEventListener('pointerup', up);
       el.removeEventListener('pointercancel', up);
     };
-  }, [zoomAtWorld, worldFromClient, layout, stopAnim]);
+  }, [zoomAtWorld, worldFromClient, plantLayout, stopAnim]);
 
   const onKeyDown = (e: React.KeyboardEvent) => {
+    if (!plantLayout) return;
     const v = viewRef.current;
     const pan = (fx: number, fy: number) =>
-      setView({ x: v.x + v.w * fx, y: v.y + v.h * fy, w: v.w, h: v.h });
+      setView(clampView({ x: v.x + v.w * fx, y: v.y + v.h * fy, w: v.w, h: v.h }, plantLayout));
     if (e.key === '+' || e.key === '=') zoomAtWorld(v.x + v.w / 2, v.y + v.h / 2, 1.2);
     else if (e.key === '-') zoomAtWorld(v.x + v.w / 2, v.y + v.h / 2, 1 / 1.2);
     else if (e.key === 'f' || e.key === '0') fit();
@@ -825,10 +603,17 @@ export const BuildCanvas = forwardRef<BuildCanvasHandle, BuildCanvasProps>(funct
     e.preventDefault();
   };
 
-  if (!graph || !layout || graph.units.length === 0) {
+  if (!graph || !plantLayout || graph.units.length === 0) {
+    if (studioMode) {
+      return (
+        <div
+          className="relative h-full w-full"
+          aria-label="Studio process canvas"
+        />
+      );
+    }
     return (
       <div className="relative h-full w-full" style={{ background: C.canvas }}>
-        {/* the one coherent box, waiting for the flowsheet to be drawn on it */}
         <svg
           viewBox="0 0 900 360"
           preserveAspectRatio="xMidYMid meet"
@@ -865,14 +650,11 @@ export const BuildCanvas = forwardRef<BuildCanvasHandle, BuildCanvasProps>(funct
     );
   }
 
-  const { width: W, height: H, units: pos } = layout;
-  const streams = routed!;
-
   const hoveredStream = hover?.type === 'stream' ? graph.streams.find((x) => x.id === hover.id) : undefined;
   const hoveredUnit = hover?.type === 'unit' ? graph.units.find((x) => x.id === hover.id) : undefined;
 
   const tipData = (() => {
-    if (hoveredStream) return streamTip(hoveredStream, solveFor(graph));
+    if (hoveredStream) return streamTip(hoveredStream, solvedResult);
     if (hoveredUnit) {
       const def = getUnitType(hoveredUnit.type);
       return {
@@ -884,14 +666,30 @@ export const BuildCanvas = forwardRef<BuildCanvasHandle, BuildCanvasProps>(funct
     return null;
   })();
 
+  const focus: Focus | null = selected
+    ? { type: 'unit', id: selected }
+    : (spotlights[0] ?? null);
+  const activeStreamIds =
+    hover?.type === 'stream'
+      ? [hover.id]
+      : focus?.type === 'stream'
+        ? [focus.id]
+        : spotlights.filter((item) => item.type === 'stream').map((item) => item.id);
+
   return (
     <div
       ref={wrapRef}
       tabIndex={0}
       onKeyDown={onKeyDown}
       className="relative h-full w-full overflow-hidden outline-none"
-      style={{ background: C.canvas, touchAction: 'none', cursor: dragging ? 'grabbing' : 'grab' }}
+      style={{
+        background: 'transparent',
+        touchAction: 'none',
+        cursor: dragging ? 'grabbing' : 'grab',
+      }}
       onPointerMove={(e) => {
+        lastClientRef.current = { x: e.clientX, y: e.clientY };
+        if (!hover || dragging) return;
         const r = wrapRef.current?.getBoundingClientRect();
         if (r) {
           setTipPos({
@@ -901,213 +699,79 @@ export const BuildCanvas = forwardRef<BuildCanvasHandle, BuildCanvasProps>(funct
         }
       }}
     >
-      <svg
-        viewBox={`${effView.x} ${effView.y} ${effView.w} ${effView.h}`}
-        preserveAspectRatio="xMidYMid meet"
-        style={{ display: 'block', width: '100%', height: '100%', fontFamily: 'inherit' }}
-        aria-label="Plant flowsheet being built by the AI agent"
-        onClick={(e) => {
-          if (e.target === e.currentTarget && !movedRef.current) onBackgroundClick?.();
+      <Diagram
+        layout={plantLayout}
+        view={effView}
+        result={solvedResult ?? undefined}
+        colorMode={hasColumnProfile ? colorMode : 'blueprint'}
+        focus={focus}
+        spotlights={selected ? [] : spotlights}
+        hover={hover}
+        freshIds={fresh}
+        transparentBg
+        hideTitleBlock={studioMode}
+        onUnitEnter={handleUnitEnter}
+        onStreamEnter={handleStreamEnter}
+        onUnitClick={(id) => {
+          if (!movedRef.current) onUnitClick?.(id);
         }}
-      >
-        <defs>
-          {/* catalyst / packing hatch — shared with the reference canvas symbols */}
-          <pattern id="fsHatch" width="7" height="7" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
-            <line x1="0" y1="0" x2="0" y2="7" strokeWidth="1.3" style={{ stroke: C.inkSoft }} />
-          </pattern>
-          {/* the sheet lies ON the canvas — a soft shadow gives it that */}
-          <filter id="bcSheetShadow" x="-4%" y="-4%" width="108%" height="112%">
-            <feDropShadow dx="0" dy="4" stdDeviation="7" floodOpacity="0.2" />
-          </filter>
-        </defs>
-        {/* one coherent sheet — the box the whole flowsheet is drawn on.
-            It grows to wrap every unit the engineer places, so all bands of
-            the plant (however many) lie on the same big thing. */}
-        <rect
-          x={10}
-          y={10}
-          width={W - 20}
-          height={H - 20}
-          rx={6}
-          strokeWidth={1.8}
-          filter="url(#bcSheetShadow)"
-          style={{ fill: C.sheet, stroke: C.bandLine, pointerEvents: 'none' }}
-        />
-        {streams.map((it) =>
-          it ? (
-            <g key={it.s.id} opacity={it.s.implicit ? 0.55 : 1}>
-              {/* fat invisible hit path — hover + live values */}
-              <path
-                d={it.d}
-                fill="none"
-                strokeWidth={16}
-                stroke="rgba(0,0,0,0)"
-                style={{ pointerEvents: 'stroke', cursor: 'pointer' }}
-                onPointerEnter={() => setHover({ type: 'stream', id: it.s.id })}
-                onPointerLeave={() => setHover((h) => (h?.id === it.s.id ? null : h))}
-              />
-              {/* the line draws itself in; dashed utilities skip the draw-on
-                  so their dash pattern is never disturbed */}
-              <path
-                d={it.d}
-                fill="none"
-                pathLength={1}
-                strokeWidth={hover?.id === it.s.id ? STREAM_W_HI : STREAM_W}
-                strokeDasharray={it.st.dash}
-                strokeLinecap="round"
-                className={fresh.has(it.s.id) && !it.st.dash ? 'bd-draw' : undefined}
-                style={{ stroke: it.st.color, pointerEvents: 'none' }}
-              />
-              <g className={fresh.has(it.s.id) ? 'bd-pop' : undefined} style={{ pointerEvents: 'none' }}>
-                <Arrow x={it.endX} y={it.endY} angle={it.endAngle} color={it.st.color} />
-              </g>
-              {!it.s.implicit && (
-                <g className={fresh.has(it.s.id) ? 'bd-late' : undefined} style={{ pointerEvents: 'none' }}>
-                  <rect x={it.pill.x - it.pillW / 2} y={it.pill.y - 10} width={it.pillW} height={20} rx={10} strokeWidth={1.2} style={{ fill: C.paper, stroke: it.st.color }} />
-                  <text x={it.pill.x} y={it.pill.y + 4.5} textAnchor="middle" fontSize={11} fontWeight={700} style={{ fill: C.ink, fontFamily: 'ui-monospace, SFMono-Regular, Menlo, monospace' }}>
-                    {it.s.id}
-                  </text>
-                </g>
-              )}
-              {/* the margin annotation — where the stream leaves the plant */}
-              {it.sinkLabel && (
-                <g className={fresh.has(it.s.id) ? 'bd-late' : undefined} style={{ pointerEvents: 'none' }}>
-                  <text
-                    x={it.sinkLabel.x}
-                    y={it.sinkLabel.y}
-                    textAnchor={it.sinkLabel.anchor}
-                    fontSize={10}
-                    fontWeight={800}
-                    letterSpacing={1.2}
-                    style={{
-                      fill: C.inkSoft,
-                      stroke: C.sheet,
-                      strokeWidth: 3.5,
-                      paintOrder: 'stroke',
-                      fontFamily: 'ui-monospace, SFMono-Regular, Menlo, monospace',
-                    }}
-                  >
-                    {it.sinkLabel.text}
-                  </text>
-                </g>
-              )}
-            </g>
-          ) : null,
-        )}
+        onStreamClick={(id) => {
+          if (!movedRef.current) onStreamClick?.(id);
+        }}
+        onBackgroundClick={() => {
+          if (!movedRef.current) onBackgroundClick?.();
+        }}
+      />
 
-        {graph.units.map((u) => {
-          const p = pos.get(u.id)!;
-          const def = getUnitType(u.type);
-          const sel = selected === u.id;
-          const cx = OB_W / 2;
-          const freshU = fresh.has(u.id);
-          return (
-            <g
-              key={u.id}
-              // position as a CSS transform + glide transition: when the
-              // layout re-packs mid-build, equipment SLIDES to its new spot
-              // like a draftsman nudging the sheet — never a hard jump
-              style={{
-                transform: `translate(${p.x}px, ${p.y}px)`,
-                cursor: 'pointer',
-                ...(freshU ? {} : { transition: 'transform 480ms cubic-bezier(0.25, 0.8, 0.35, 1)' }),
-              }}
-              onClick={() => {
-                if (!movedRef.current) onUnitClick?.(u.id);
-              }}
-              onPointerEnter={() => setHover({ type: 'unit', id: u.id })}
-              onPointerLeave={() => setHover((h) => (h?.id === u.id ? null : h))}
-            >
-              {/* transparent hit area — visuals below are pointer-events:none
-                  (covers the glyph AND its label block) */}
-              <rect x={-12} y={-12} width={OB_W + 24} height={OB_H + 52} fill="rgba(0,0,0,0)" style={{ pointerEvents: 'all' }} />
-              <g
-                className={freshU ? 'bd-unit-in' : undefined}
-                style={{ pointerEvents: 'none' }}
-              >
-                {/* selection halo wraps glyph + label, like the reference sheet */}
-                {sel && (
-                  <rect x={-10} y={-10} width={OB_W + 20} height={OB_H + 48} rx={12} style={{ fill: C.halo }} />
-                )}
-                {/* THE EQUIPMENT — a bare P&ID symbol, never a boxed card:
-                    the same grammar as the reference canvas, so a plant keeps
-                    its shape wherever it renders (library → builder → tour) */}
-                <g transform={`translate(${cx - GLYPH_W / 2}, ${(OB_H - GLYPH_H) / 2})`}>
-                  <UnitSymbol node={glyphNode(u.id, u.type, GLYPH_W, GLYPH_H)} hi={hover?.id === u.id} sel={sel} />
-                </g>
-                {/* tag + name below the symbol — a sheet-colored mask lets a
-                    residual line pass BEHIND the words (drawing-office rule) */}
-                <rect x={cx - 80} y={OB_H + 4} width={160} height={31} style={{ fill: C.sheet }} />
-                <text
-                  x={cx}
-                  y={OB_H + 16}
-                  textAnchor="middle"
-                  fontSize={12}
-                  fontWeight={800}
-                  style={{ fill: C.ink, fontFamily: 'ui-monospace, SFMono-Regular, Menlo, monospace' }}
-                >
-                  {u.id}
-                </text>
-                <text
-                  x={cx}
-                  y={OB_H + 29}
-                  textAnchor="middle"
-                  fontSize={8.5}
-                  fontWeight={700}
-                  letterSpacing={1.1}
-                  style={{ fill: C.inkSoft }}
-                >
-                  {(def?.name ?? u.type).slice(0, 24).toUpperCase()}
-                </text>
-              </g>
-            </g>
-          );
-        })}
-
-        {/* the drawing-office stamp — every issued sheet carries one */}
-        <text
-          x={W - 26}
-          y={H - 22}
-          textAnchor="end"
-          fontSize={9.5}
-          fontWeight={800}
-          letterSpacing={1.4}
-          style={{
-            fill: C.inkFaint,
-            fontFamily: 'ui-monospace, SFMono-Regular, Menlo, monospace',
-            pointerEvents: 'none',
-          }}
-        >
-          {`${(graph.family ?? 'process').toUpperCase()} · AGENT-BUILT PFD · SHEET 1 OF 1`}
-        </text>
-      </svg>
-
-      {/* material movement — dots on the solved flows, sharing the exact
-          viewBox so pan/zoom carries them; toggled by ⌁ beside the zoom */}
-      <FlowLayer view={effView} streams={flowSpecs} active={flowOn} />
+      <FlowLayer
+        view={effView}
+        streams={flowSpecs}
+        active={documentarySeconds === null && flowOn}
+        documentarySeconds={documentarySeconds}
+        reducedMotion={reducedMotion}
+        dimExcept={activeStreamIds.length > 0 ? activeStreamIds : null}
+      />
+      <ExplanationLayer
+        view={effView}
+        viewportPx={viewportPx}
+        layout={plantLayout}
+        scene={explanation}
+        metrics={explanationMetrics}
+        progress={explanationProgress}
+        reducedMotion={reducedMotion}
+      />
+      <LiveBadgeLayer
+        layout={plantLayout}
+        result={solvedResult!}
+        view={effView}
+        active={Boolean(solvedResult && !cinematic && hudOn)}
+      />
 
       {/* hover tooltip */}
       {hover && tipData && (
         <div
-          className="pointer-events-none absolute z-20 w-[240px] rounded-lg border px-3 py-2 text-[12px] leading-snug"
+          className="glass-strong pointer-events-none absolute z-30 w-[248px] px-3.5 py-2.5 text-[12px] leading-snug"
           style={{
-            background: C.paper,
-            borderColor: 'var(--fs-band-line)',
-            color: C.ink,
-            boxShadow: 'var(--fs-tip-shadow)',
+            borderRadius: C.radiusMd,
+            color: C.textPrimary,
             left: tipPos.x,
             top: tipPos.y,
           }}
         >
-          <div className="mb-1 font-mono text-[11px] font-bold tracking-wide">{tipData.title}</div>
+          <div className="mb-1.5 font-mono text-[11.5px] font-bold tracking-wide" style={{ color: C.textPrimary }}>
+            {tipData.title}
+          </div>
           {tipData.rows.map((r) => (
             <div key={r.k} className="flex justify-between gap-4">
-              <span style={{ color: C.inkSoft }}>{r.k}</span>
-              <span className="font-mono">{r.v}</span>
+              <span style={{ color: C.textSecondary }}>{r.k}</span>
+              <span className="font-mono font-semibold">{r.v}</span>
             </div>
           ))}
           {tipData.foot && (
-            <div className="mt-1 border-t pt-1 font-mono text-[10.5px]" style={{ borderColor: 'var(--fs-band-line)', color: C.inkSoft }}>
+            <div
+              className="mt-1.5 border-t pt-1.5 font-mono text-[11px]"
+              style={{ borderColor: C.glassBorder, color: C.textSecondary }}
+            >
               {tipData.foot}
             </div>
           )}
@@ -1115,96 +779,168 @@ export const BuildCanvas = forwardRef<BuildCanvasHandle, BuildCanvasProps>(funct
       )}
 
       {/* first-visit hint */}
-      {hinted && (
+      {!studioMode && hinted && !cinematic && (
         <div
-          className="pointer-events-none absolute left-1/2 top-3 z-10 -translate-x-1/2 rounded-full border px-3.5 py-1.5 text-[11px] font-medium tracking-wide"
-          style={{ background: 'var(--fs-paper-a95)', borderColor: 'var(--fs-band-line)', color: C.inkSoft }}
+          className="glass-strong pointer-events-none absolute left-1/2 top-3 z-10 -translate-x-1/2 rounded-full px-3.5 py-1.5 text-[11.5px] font-medium tracking-wide"
+          style={{ color: C.textSecondary }}
         >
           Drag to pan · scroll to zoom · hover a stream · click a unit
         </div>
       )}
 
-      {/* legend */}
-      <div
-        className="absolute bottom-3 left-3 z-10 flex flex-wrap items-center gap-x-4 gap-y-1 rounded-lg border px-3 py-1.5 text-[10.5px] font-semibold tracking-wide"
-        style={{ background: 'var(--fs-paper-a95)', borderColor: 'var(--fs-band-line)', color: C.inkSoft }}
-      >
-        <span className="flex items-center gap-1.5">
-          <span className="h-[3px] w-5 rounded-full" style={{ background: C.feed }} /> FEED
-        </span>
-        <span className="flex items-center gap-1.5">
-          <span className="h-[3px] w-5 rounded-full" style={{ background: C.gas }} /> PROCESS GAS
-        </span>
-        <span className="flex items-center gap-1.5">
-          <span className="h-[3px] w-5 rounded-full" style={{ background: C.nh3 }} /> PRODUCT
-        </span>
-        <span className="flex items-center gap-1.5">
-          <span className="w-5 border-t-2 border-dashed" style={{ borderColor: C.inkFaint }} />
-          UTILITIES
-        </span>
-      </div>
-
-      {/* zoom + flow controls */}
-      <div
-        className="absolute bottom-3 right-3 z-10 flex overflow-hidden rounded-lg border"
-        style={{ borderColor: 'var(--fs-band-line)', background: C.paper }}
-      >
-        <button
-          aria-label={flowOn ? 'Hide material flow animation' : 'Show material flow animation'}
-          title={flowOn ? 'Hide material flow' : 'Show material flow (dot speed = real molar flow)'}
-          onClick={() => setFlowOn((v) => !v)}
-          className="hover-band h-8 w-10 border-l text-[11px] font-bold tracking-wider"
+      {/* legend (omitted in compact studioMode; streams carry hover tooltips & Inspector tab) */}
+      {!studioMode && (
+        <div
+          className={`glass-pill absolute bottom-3 left-3 z-10 flex flex-wrap items-center gap-x-4 gap-y-1 px-3 py-1.5 text-[11px] font-semibold tracking-wide transition-opacity duration-200 ${cinematic ? 'opacity-0 pointer-events-none' : 'opacity-100'}`}
           style={{
-            color: flowOn ? it_flowActiveColor : C.inkFaint,
-            borderColor: 'var(--fs-band-line)',
+            borderRadius: C.radiusSm,
+            color: C.textSecondary,
           }}
         >
-          ⌁
-        </button>
-        <button
-          aria-label="Zoom out"
-          className="hover-band h-8 w-8 border-l text-sm font-bold"
-          style={{ color: C.ink }}
-          onClick={() => {
-            const v = viewRef.current;
-            zoomAtWorld(v.x + v.w / 2, v.y + v.h / 2, 1 / 1.2);
-          }}
+          {legend.map((e) => (
+            <span key={e.label} className="flex items-center gap-1.5">
+              <span
+                className={e.dash ? 'w-5 border-t-2 border-dashed' : 'h-[3px] w-5 rounded-full'}
+                style={e.dash ? { borderColor: e.color } : { background: e.color }}
+              />
+              {e.label}
+            </span>
+          ))}
+        </div>
+      )}
+
+      {/* zoom + flow + HUD + column color-mode controls */}
+      <div
+        className={
+          studioMode
+            ? 'absolute left-3 top-[64px] z-20 flex flex-col items-start gap-2 sm:top-auto sm:bottom-4'
+            : `absolute right-3 z-10 flex flex-col items-end gap-2 transition-[bottom] duration-200 ${cinematic ? 'bottom-[180px] sm:bottom-[72px]' : 'bottom-3'}`
+        }
+      >
+        {!cinematic && hasColumnProfile && (
+          <div
+            className="glass hidden overflow-hidden sm:flex"
+            style={{ borderRadius: C.radiusMd }}
+            role="group"
+            aria-label="Column tray color mode"
+          >
+            {(
+              [
+                ['blueprint', 'Blueprint'],
+                ['composition', 'Composition'],
+                ['temperature', 'Temp'],
+              ] as const
+            ).map(([m, label], idx) => (
+              <button
+                key={m}
+                type="button"
+                onClick={() => setColorMode(m)}
+                aria-pressed={colorMode === m}
+                className={`focus-ring hover-band h-8 px-2.5 font-mono text-[11px] font-bold tracking-wider ${idx > 0 ? 'border-l' : ''}`}
+                style={{
+                  borderColor: C.glassBorder,
+                  background: colorMode === m ? C.bgElevated : 'transparent',
+                  color: colorMode === m ? C.textPrimary : C.textMuted,
+                }}
+              >
+                {label}
+              </button>
+            ))}
+          </div>
+        )}
+
+        <div
+          className="glass flex overflow-hidden"
+          style={{ borderRadius: C.radiusMd }}
         >
-          −
-        </button>
-        <button
-          aria-label="Zoom in"
-          className="hover-band h-8 w-8 border-l text-sm font-bold"
-          style={{ color: C.ink, borderColor: 'var(--fs-band-line)' }}
-          onClick={() => {
-            const v = viewRef.current;
-            zoomAtWorld(v.x + v.w / 2, v.y + v.h / 2, 1.2);
-          }}
-        >
-          +
-        </button>
-        <button
-          aria-label="Fit to screen"
-          className="hover-band h-8 w-10 border-l text-[11px] font-bold tracking-wider"
-          style={{ color: C.ink, borderColor: 'var(--fs-band-line)' }}
-          onClick={fit}
-        >
-          FIT
-        </button>
+          {!cinematic && (
+            <>
+              <button
+                type="button"
+                aria-label={flowOn ? 'Hide material flow animation' : 'Show material flow animation'}
+                title={flowOn ? 'Hide material flow' : 'Show material flow (dot speed = real molar flow)'}
+                onClick={() => setFlowOn((v) => !v)}
+                className="focus-ring hover-band h-8 w-10 text-[12px] font-bold tracking-wider"
+                style={{ color: flowOn ? C.accentSecondary : C.textMuted }}
+              >
+                ⌁
+              </button>
+              {solvedResult && (
+                <button
+                  type="button"
+                  aria-label={hudOn ? 'Hide live on-canvas badges' : 'Show live on-canvas badges'}
+                  title={hudOn ? 'Hide live telemetry badges' : 'Show live telemetry badges on canvas'}
+                  onClick={() => setHudOn((v) => !v)}
+                  className="focus-ring hover-band h-8 border-l px-2.5 font-mono text-[11px] font-bold tracking-wider"
+                  style={{ color: hudOn ? C.accentSecondary : C.textMuted, borderColor: C.glassBorder }}
+                >
+                  HUD
+                </button>
+              )}
+            </>
+          )}
+          <button
+            type="button"
+            aria-label="Zoom out"
+            className={`focus-ring hover-band h-8 w-8 text-sm font-bold ${cinematic ? '' : 'border-l'}`}
+            style={{ color: C.textPrimary, borderColor: C.glassBorder }}
+            onClick={() => {
+              const v = viewRef.current;
+              zoomAtWorld(v.x + v.w / 2, v.y + v.h / 2, 1 / 1.2);
+            }}
+          >
+            −
+          </button>
+          <button
+            type="button"
+            aria-label="Zoom in"
+            className="focus-ring hover-band h-8 w-8 border-l text-sm font-bold"
+            style={{ color: C.textPrimary, borderColor: C.glassBorder }}
+            onClick={() => {
+              const v = viewRef.current;
+              zoomAtWorld(v.x + v.w / 2, v.y + v.h / 2, 1.2);
+            }}
+          >
+            +
+          </button>
+          <button
+            type="button"
+            aria-label="Fit to screen"
+            className="focus-ring hover-band h-8 w-10 border-l font-mono text-[11px] font-bold tracking-wider"
+            style={{ color: C.textPrimary, borderColor: C.glassBorder }}
+            onClick={() => fit()}
+          >
+            FIT
+          </button>
+        </div>
       </div>
     </div>
   );
 });
 
 /** compact spec inspector for the selected unit (pure registry reads) */
-export function UnitInspector({ graph, unitId, onClose }: { graph: FlowGraph; unitId: string; onClose: () => void }) {
+export function UnitInspector({
+  graph,
+  unitId,
+  plantId,
+  onClose,
+}: {
+  graph: FlowGraph;
+  unitId: string;
+  plantId?: string;
+  onClose: () => void;
+}) {
   const u = graph.units.find((x) => x.id === unitId);
   if (!u) return null;
   const def = getUnitType(u.type);
   if (!def) return null;
   const specs = resolveSpecs(u);
+  const kind = glyphFor(u.type);
+  const can3d = hasModel(kind);
+  const href3d = buildUnit3dHref(graph, u.id, plantId);
+
   return (
-    <div className="border-t px-4 py-3" style={{ background: C.paper }}>
+    <div className="glass-strong relative mx-3 mb-3 rounded-[18px] px-4 py-3">
       <div className="flex items-start justify-between gap-3">
         <div className="min-w-0">
           <div className="flex items-baseline gap-2">
@@ -1219,9 +955,25 @@ export function UnitInspector({ graph, unitId, onClose }: { graph: FlowGraph; un
             {def.model(specs)}
           </div>
         </div>
-        <button onClick={onClose} className="hover-band shrink-0 rounded-full border px-2.5 py-0.5 text-[11px] font-bold" style={{ color: C.inkSoft }}>
-          close
-        </button>
+        <div className="flex shrink-0 items-center gap-2">
+          {can3d && (
+            <Link
+              href={href3d}
+              className="hover-band flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-[11px] font-bold"
+              style={{ borderColor: C.bandLine, color: C.ink, background: C.band }}
+            >
+              <BoxIcon className="h-3 w-3" aria-hidden="true" />
+              View in 3D
+            </Link>
+          )}
+          <button
+            onClick={onClose}
+            className="hover-band shrink-0 rounded-full border px-2.5 py-0.5 text-[11px] font-bold"
+            style={{ borderColor: C.bandLine, color: C.inkSoft }}
+          >
+            close
+          </button>
+        </div>
       </div>
       {def.specFields.length > 0 && (
         <div className="mt-2.5 grid grid-cols-2 gap-x-6 gap-y-1 sm:grid-cols-3 lg:grid-cols-4">

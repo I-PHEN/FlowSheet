@@ -24,47 +24,45 @@ export const REFERENCE_EXPLANATIONS: Record<string, ExplanationInstruction> = {
       { type: 'stream', id: 'S24' }, { type: 'stream', id: 'S23' }],
     metricIds: ['productionTpd'],
   },
-  'feed-contract-2': {
+  'feed-contract-1': {
     preset: 'mixing-ratio', anchor: { type: 'unit', id: 'M1' },
     refs: [{ type: 'stream', id: 'S01' }, { type: 'stream', id: 'S02' },
-      { type: 'stream', id: 'S03' }, { type: 'stream', id: 'S05' }],
-    species: ['CH4', 'H2O', 'N2'], label: 'STEAM : CARBON ≈ 3 : 1',
+      { type: 'stream', id: 'S03' }],
+    species: ['CH4', 'H2O'], label: 'MIXED FEED',
   },
-  'make-hydrogen-2': {
+  'feed-contract-2': {
     preset: 'heated-reaction', anchor: { type: 'unit', id: 'R1' },
     refs: [{ type: 'stream', id: 'S03' }, { type: 'stream', id: 'S04' }],
     species: ['CH4', 'H2O'], products: ['CO', 'H2'],
   },
-  'make-hydrogen-3': {
-    preset: 'metric-payoff', anchor: { type: 'unit', id: 'R1' },
-    metricIds: ['reformerDutyMW'],
+  'feed-contract-3': {
+    preset: 'process-overview', anchor: { type: 'unit', id: 'R2' },
+    refs: [{ type: 'stream', id: 'S04' }], species: ['H2'],
   },
-  'make-hydrogen-4': {
+  'make-hydrogen-1': {
     preset: 'heated-reaction', anchor: { type: 'unit', id: 'R2' },
     refs: [{ type: 'stream', id: 'S04' }, { type: 'stream', id: 'S05' }, { type: 'stream', id: 'S06' }],
-    species: ['CH4', 'O2'], products: ['H2', 'N2'],
+    species: ['H2', 'O2', 'N2'], products: ['H2O'],
   },
-  'protect-the-catalyst-2': {
+  'make-hydrogen-2': {
+    preset: 'metric-payoff', anchor: { type: 'unit', id: 'R2' },
+    metricIds: ['reformerDutyMW'],
+  },
+  'make-hydrogen-3': {
+    preset: 'process-overview', anchor: { type: 'unit', id: 'R3' },
+    refs: [{ type: 'stream', id: 'S06' }, { type: 'stream', id: 'S07' }], species: ['H2', 'N2'],
+  },
+  'protect-the-catalyst-1': {
     preset: 'selective-removal', anchor: { type: 'unit', id: 'R3' },
     refs: [{ type: 'stream', id: 'S07' }, { type: 'stream', id: 'S08' }],
     species: ['CO', 'H2O', 'CO2'],
   },
-  'protect-the-catalyst-3': {
-    preset: 'selective-removal', anchor: { type: 'unit', id: 'R4' },
-    refs: [{ type: 'stream', id: 'S09' }, { type: 'stream', id: 'S10' }],
-    species: ['CO', 'H2O', 'CO2'],
-  },
-  'protect-the-catalyst-4': {
-    preset: 'selective-removal', anchor: { type: 'unit', id: 'V1' },
-    refs: [{ type: 'stream', id: 'S10' }, { type: 'stream', id: 'S12' }],
-    species: ['H2O'],
-  },
-  'protect-the-catalyst-5': {
+  'protect-the-catalyst-2': {
     preset: 'selective-removal', anchor: { type: 'unit', id: 'A1' },
     refs: [{ type: 'stream', id: 'S11' }, { type: 'stream', id: 'S14' }],
-    species: ['CO2'],
+    species: ['CO', 'H2O', 'CO2'],
   },
-  'protect-the-catalyst-6': {
+  'protect-the-catalyst-3': {
     preset: 'selective-removal', anchor: { type: 'unit', id: 'R5' },
     refs: [{ type: 'stream', id: 'S13' }, { type: 'stream', id: 'S15' }],
     species: ['CO', 'CO2'],
@@ -73,6 +71,10 @@ export const REFERENCE_EXPLANATIONS: Record<string, ExplanationInstruction> = {
     preset: 'compression', anchor: { type: 'unit', id: 'C1' },
     refs: [{ type: 'stream', id: 'S18' }],
     metricIds: ['syngasComprPowerMW'], label: '~150 bar',
+  },
+  'buy-pressure-3': {
+    preset: 'process-overview', anchor: { type: 'unit', id: 'R6' },
+    refs: [{ type: 'stream', id: 'S18' }, { type: 'stream', id: 'S20' }], species: ['H2', 'N2'],
   },
   'equilibrium-bargain-1': {
     preset: 'catalyst-beds', anchor: { type: 'unit', id: 'R6' },
@@ -84,18 +86,18 @@ export const REFERENCE_EXPLANATIONS: Record<string, ExplanationInstruction> = {
     refs: [{ type: 'stream', id: 'S20' }, { type: 'stream', id: 'S21' }],
     species: ['H2', 'N2'], products: ['NH3'], metricIds: ['perPassConv'],
   },
-  'patience-made-visible-2': {
+  'patience-made-visible-1': {
     preset: 'phase-separation', anchor: { type: 'unit', id: 'V3' },
     refs: [{ type: 'stream', id: 'S22' }, { type: 'stream', id: 'S24' }, { type: 'stream', id: 'S25' }],
     species: ['H2 + N2', 'NH3'],
   },
-  'patience-made-visible-3': {
+  'patience-made-visible-2': {
     preset: 'recycle-purge', anchor: { type: 'unit', id: 'SP1' },
     refs: [{ type: 'stream', id: 'S25' }, { type: 'stream', id: 'S26' }, { type: 'stream', id: 'S23' }],
     species: ['Ar', 'CH4', 'H2', 'N2'],
     purgeRef: { type: 'stream', id: 'S26' }, label: 'RECYCLE / PURGE',
   },
-  'patience-made-visible-5': {
+  'patience-made-visible-3': {
     preset: 'recycle-purge', anchor: { type: 'unit', id: 'C2' },
     refs: [{ type: 'stream', id: 'S25' }, { type: 'stream', id: 'S23' }],
     species: ['H2', 'N2'], metricIds: ['recycleMultiple', 'overallConv'],

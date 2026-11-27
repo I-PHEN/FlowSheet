@@ -25,7 +25,12 @@
  */
 
 import type { BuildEvent, CriticVerdict, SolveSummary } from './protocol';
-import { AgentWorkspace } from './workspace';
+import {
+  AgentWorkspace,
+  autoRepairActions,
+  coerceStreamClass,
+  resolvePortFuzzy,
+} from './workspace';
 import { graphDigest } from './catalog';
 import type { Llm } from './llm';
 import type { TokenMeter } from './llm';
@@ -57,9 +62,10 @@ import type { Tour, TourStep } from '../content/units';
 
 const MAX_ENGINEER_TURNS = 32; // section-by-section builds: one LLM turn per section + fix turns
 const MAX_GENERAL_TURNS = 34; // free-design builds need recovery room
+const MAX_COMPILED_ENGINEER_TURNS = 6; // focused verification/tuning turns when blueprint compiled upfront
 const MAX_ACTIONS_PER_TURN = 12;
 const MAX_ACTIONS_TOTAL = 200;
-const MAX_REMIX_TURNS = 14;
+const MAX_REMIX_TURNS = 8;
 
 /** normalize one proposed action. LLMs sometimes flatten the args onto the
  * action itself ("{"tool":"remove_unit","id":"SP1"}" instead of
@@ -83,6 +89,8 @@ interface OrchestratorOpts {
   /** cooperative cancel — polled at phase/turn/action boundaries; a stop
    *  keeps everything built so far and lands an honest partial `done` */
   shouldStop?: () => boolean;
+  /** deterministically compile Architect blueprint + auto-repair + <=6 Engineer tuning turns + fast keyword router */
+  compileBlueprint?: boolean;
 }
 
 /** thrown internally on a user stop — caught at the top level, which emits
@@ -105,11 +113,34 @@ const PACE_MS: Record<string, number> = {
   declare_product: 120,
   relayout: 620, // let the redraw breathe before the next action lands
 };
+const COMPILED_PACE_MS = 65;
+
 const sleep = (ms: number): Promise<void> => new Promise((r) => setTimeout(r, ms));
+
+const SINK_DEST_RE = /^(null|sink|environment|env|atmosphere|air|none|out)$/i;
+
+function parseRawEndpoint(raw: unknown): { unit: string; port: string } | null {
+  if (typeof raw === 'string') {
+    const trimmed = raw.trim();
+    if (!trimmed || SINK_DEST_RE.test(trimmed)) return null;
+    const dot = trimmed.indexOf('.');
+    if (dot > 0) {
+      return { unit: trimmed.slice(0, dot).trim(), port: trimmed.slice(dot + 1).trim() };
+    }
+    return { unit: trimmed, port: '' };
+  }
+  if (raw !== null && typeof raw === 'object') {
+    const o = raw as Record<string, unknown>;
+    const unit = typeof o.unit === 'string' ? o.unit.trim() : '';
+    const port = typeof o.port === 'string' ? o.port.trim() : '';
+    if (unit && !SINK_DEST_RE.test(unit)) return { unit, port };
+  }
+  return null;
+}
 
 export async function runAgentBuild(
   brief: string,
-  { llm, emit, meter, shouldStop }: OrchestratorOpts,
+  { llm, emit, meter, shouldStop, compileBlueprint = false }: OrchestratorOpts,
 ): Promise<void> {
   const trimmedBrief = brief.trim().slice(0, 2000);
   if (trimmedBrief.length < 10) {
@@ -127,7 +158,7 @@ export async function runAgentBuild(
     emit({ type: 'tool', seq, name, args, ok: res.ok, summary: res.summary });
     if (ws.mutated) {
       emit({ type: 'graph', graph: ws.snapshot() });
-      await sleep(PACE_MS[name] ?? 120); // the canvas assembles one piece at a time
+      await sleep(compileBlueprint ? COMPILED_PACE_MS : (PACE_MS[name] ?? 120)); // the canvas assembles one piece at a time
     }
     if (name === 'solve' && res.ok) {
       const s = ws.solveSummary();
@@ -138,7 +169,7 @@ export async function runAgentBuild(
 
   try {
     // ------------------------------------------------ 0. router — the family
-    const family = await routeFamily(trimmedBrief, llm);
+    const family = await routeFamily(trimmedBrief, llm, compileBlueprint);
     ws.graph.family = family.id; // every snapshot + the saved plant carry it
     emit({
       type: 'family',
@@ -170,16 +201,108 @@ export async function runAgentBuild(
     const planJson = JSON.stringify(plan);
 
     // ---------------------------------------------------------- 2. engineer
-    emit({ type: 'phase', phase: 'engineer', label: 'Engineer — building the plant with tools' });
+    emit({
+      type: 'phase',
+      phase: 'engineer',
+      label: compileBlueprint
+        ? 'Engineer — compiling blueprint & verifying operating specs'
+        : 'Engineer — building the plant with tools',
+    });
+
+    let compileValSummary = '';
+    if (compileBlueprint) {
+      const unitTypeById = new Map<string, string>();
+      for (const rawU of units) {
+        if (!rawU || typeof rawU !== 'object') continue;
+        const u = rawU as Record<string, unknown>;
+        const id = typeof u.id === 'string' ? u.id.trim() : '';
+        const type = typeof u.type === 'string' ? u.type.trim() : '';
+        if (!id || !type) continue;
+        const res = await tool('add_unit', { id, type });
+        if (res.ok) unitTypeById.set(id, type);
+      }
+
+      const resolveEndpoint = (epRaw: unknown, dir: 'in' | 'out'): string | null => {
+        const parsed = parseRawEndpoint(epRaw);
+        if (!parsed) return null;
+        const uType =
+          unitTypeById.get(parsed.unit) ??
+          ws.graph.units.find((x) => x.id === parsed.unit)?.type;
+        if (uType) {
+          const fuzzy = resolvePortFuzzy(uType, dir, parsed.port);
+          if (fuzzy) return `${parsed.unit}.${fuzzy}`;
+        }
+        return parsed.port ? `${parsed.unit}.${parsed.port}` : parsed.unit;
+      };
+
+      const rawStreams = Array.isArray(plan.streams) ? plan.streams : [];
+      for (const rawS of rawStreams) {
+        if (!rawS || typeof rawS !== 'object') continue;
+        const s = rawS as Record<string, unknown>;
+        const id = typeof s.id === 'string' ? s.id.trim() : '';
+        const name = typeof s.name === 'string' ? s.name.trim() : id;
+        const from = resolveEndpoint(s.from, 'out');
+        const to = resolveEndpoint(s.to, 'in');
+        if (!id || !from) continue;
+        await tool('connect', {
+          id,
+          name: name || id,
+          cls: coerceStreamClass(s.cls),
+          from,
+          to,
+          ...(s.implicit === true ? { implicit: true } : {}),
+        });
+      }
+
+      const rawSpecs = Array.isArray(plan.specs) ? plan.specs : [];
+      for (const rawSp of rawSpecs) {
+        if (!rawSp || typeof rawSp !== 'object') continue;
+        const sp = rawSp as Record<string, unknown>;
+        const unit = typeof sp.unit === 'string' ? sp.unit.trim() : '';
+        const key = typeof sp.key === 'string' ? sp.key.trim() : '';
+        if (!unit || !key) continue;
+        let value = sp.value;
+        if (typeof value === 'string' && value.trim() !== '' && Number.isFinite(Number(value))) {
+          value = Number(value);
+        }
+        await tool('set_spec', { unit, key, value });
+      }
+
+      if (plan.controller && typeof plan.controller === 'object' && !Array.isArray(plan.controller)) {
+        await tool('add_controller', plan.controller as Record<string, unknown>);
+      }
+
+      if (plan.product && typeof plan.product === 'object' && !Array.isArray(plan.product)) {
+        const prod = plan.product as Record<string, unknown>;
+        if (typeof prod.stream === 'string' && typeof prod.species === 'string') {
+          await tool('declare_product', { stream: prod.stream.trim(), species: prod.species.trim() });
+        }
+      }
+
+      // Auto-repair missing sinks / separator loops / general product declarations
+      for (const repair of autoRepairActions(ws.graph)) {
+        await tool(repair.tool, repair.args);
+      }
+
+      const valRes = await tool('validate', {});
+      compileValSummary = valRes.summary;
+      if (valRes.ok) {
+        await tool('solve', {});
+      }
+    }
+
     // the engineer's catalog is abridged to the route's + plan's unit types
     // (the architect chose from the FULL catalog; the engineer only builds
     // what the plan carries) — several thousand tokens NOT re-sent every turn
     const planTypes = units
       .map((u) => (u as Record<string, unknown>).type)
       .filter((t): t is string => typeof t === 'string');
+    const engineerInitialUser = compileBlueprint
+      ? `DESIGN BRIEF:\n${trimmedBrief}\n\nCOMPILED FLOWSHEET ON CANVAS:\n${graphDigest(ws.graph)}\n\nVALIDATION:\n${compileValSummary}\n\nSOLVE STATUS:\n${solveFacts(ws.solveSummary())}\n\nReview the compiled plant against the design brief. If it validates, solves cleanly, and matches the brief's target capacity, purity, and features, reply immediately with {"thinking": "Compiled plant verified against brief.", "actions": [], "done": true, "doneReason": "blueprint compiled and verified"}. Otherwise propose targeted repairs or spec adjustments (set_spec, connect, validate, solve).`
+      : engineerUser(trimmedBrief, planJson);
     const convo: LlmMessage[] = [
       { role: 'assistant', content: engineerSystem(family, planTypes) },
-      { role: 'user', content: engineerUser(trimmedBrief, planJson) },
+      { role: 'user', content: engineerInitialUser },
     ];
 
     let refusedDone = false;
@@ -192,7 +315,11 @@ export async function runAgentBuild(
     };
     // general builds compose from scratch — they are harder to wire than
     // a family route, so they get recovery room in the turn budget
-    const maxTurns = family.id === 'general' ? MAX_GENERAL_TURNS : MAX_ENGINEER_TURNS;
+    const maxTurns = compileBlueprint
+      ? MAX_COMPILED_ENGINEER_TURNS
+      : family.id === 'general'
+        ? MAX_GENERAL_TURNS
+        : MAX_ENGINEER_TURNS;
     for (let turn = 1; turn <= maxTurns; turn++) {
       if (shouldStop?.()) throw new StopRequested();
       const isLast = turn === maxTurns;
@@ -342,43 +469,88 @@ export async function runAgentBuild(
       emit({ type: 'message', role: 'system', text: 'Note: the graph changed after its last successful solve — reported numbers are from the previous state.' });
     }
 
-    // ---------------------------------------------------------- 4. critic
+    // -------------------------------------------- 4 & 5. parallel critic + docent
     if (shouldStop?.()) throw new StopRequested();
     emit({ type: 'phase', phase: 'critic', label: 'Critic — reviewing the plant against the brief' });
     const facts = solveFacts(solveSummary);
-    let verdict: CriticVerdict;
-    try {
-      const verdictRaw = await chatJson(llm, [
+    const digestText = graphDigest(ws.graph);
+
+    const criticTask = chatJson(
+      llm,
+      [
         { role: 'assistant', content: criticSystem(family) },
-        { role: 'user', content: criticUser(trimmedBrief, facts, graphDigest(ws.graph)) },
-      ], 'critic');
-      verdict = sanitizeVerdict(verdictRaw, solvedOk);
-    } catch (criticErr) {
-      // the critic is an LLM call — if it is unavailable (rate limit, outage)
-      // the build still deserves a verdict from the deterministic facts
-      emit({ type: 'message', role: 'system', text: `Critic call unavailable (${(criticErr as Error).message}) — verdict computed from solver facts only.` });
+        { role: 'user', content: criticUser(trimmedBrief, facts, digestText) },
+      ],
+      'critic',
+    )
+      .then((raw) => ({ ok: true as const, raw }))
+      .catch((err) => ({ ok: false as const, err: err as Error }));
+
+    const docentTask =
+      solvedOk && finalValidate.ok
+        ? chatJson(
+            llm,
+            [
+              { role: 'assistant', content: docentSystem(family) },
+              {
+                role: 'user',
+                content: docentUser(
+                  `A plant built by the agents from the brief: "${trimmedBrief}"`,
+                  facts,
+                  digestText,
+                  family.name,
+                ),
+              },
+            ],
+            'docent',
+          )
+            .then((raw) => ({ ok: true as const, raw }))
+            .catch((err) => ({ ok: false as const, err: err as Error }))
+        : null;
+
+    const [criticOutcome, docentOutcome] = await Promise.all([
+      criticTask,
+      docentTask ?? Promise.resolve(null),
+    ]);
+
+    let verdict: CriticVerdict;
+    if (criticOutcome.ok) {
+      verdict = sanitizeVerdict(criticOutcome.raw, solvedOk);
+    } else {
+      emit({
+        type: 'message',
+        role: 'system',
+        text: `Critic call unavailable (${criticOutcome.err.message}) — verdict computed from solver facts only.`,
+      });
       verdict = factsVerdict(solvedOk, solveSummary);
     }
     emit({ type: 'verdict', verdict });
 
-    // ------------------------------------------- 5. docent — the guided tour
-    if (solvedOk && finalValidate.ok && verdict.verdict !== 'fail') {
+    if (solvedOk && finalValidate.ok && verdict.verdict !== 'fail' && docentOutcome) {
       if (shouldStop?.()) throw new StopRequested();
       emit({ type: 'phase', phase: 'docent', label: 'Docent — writing the guided tour' });
-      try {
-        const tourRaw = await chatJson(llm, [
-          { role: 'assistant', content: docentSystem(family) },
-          { role: 'user', content: docentUser(`A plant built by the agents from the brief: "${trimmedBrief}"`, facts, graphDigest(ws.graph), family.name) },
-        ], 'docent');
-        const tour = sanitizeTour(tourRaw, ws.graph, family);
+      if (docentOutcome.ok) {
+        const tour = sanitizeTour(docentOutcome.raw, ws.graph, family);
         if (tour) {
-          emit({ type: 'message', role: 'docent', text: `Tour written: “${tour.title}” — ${tour.steps.length} stops, ready to play with voice and music once you save the plant.` });
+          emit({
+            type: 'message',
+            role: 'docent',
+            text: `Tour written: “${tour.title}” — ${tour.steps.length} stops, ready to play with voice and music once you save the plant.`,
+          });
           emit({ type: 'tour', tour });
         } else {
-          emit({ type: 'message', role: 'docent', text: 'The docent could not produce a valid tour — the automatic tour will be used instead.' });
+          emit({
+            type: 'message',
+            role: 'docent',
+            text: 'The docent could not produce a valid tour — the automatic tour will be used instead.',
+          });
         }
-      } catch (docentErr) {
-        emit({ type: 'message', role: 'system', text: `Docent unavailable (${(docentErr as Error).message}) — the automatic tour will be used instead.` });
+      } else {
+        emit({
+          type: 'message',
+          role: 'system',
+          text: `Docent unavailable (${docentOutcome.err.message}) — the automatic tour will be used instead.`,
+        });
       }
     }
 
@@ -590,41 +762,88 @@ export async function runAgentRemix(
       emit({ type: 'message', role: 'system', text: 'Note: the graph changed after its last successful solve — reported numbers are from the previous state.' });
     }
 
-    // -------------------------- 3. critic — judges the EDIT, not the textbook
+    // -------------------- 3 & 4. parallel remix critic + docent
     if (shouldStop?.()) throw new StopRequested();
     emit({ type: 'phase', phase: 'critic', label: 'Critic — reviewing the remix' });
     const newFacts = solveFacts(solveSummary);
-    let verdict: CriticVerdict;
-    try {
-      const verdictRaw = await chatJson(llm, [
+    const digestText = graphDigest(ws.graph);
+
+    const criticTask = chatJson(
+      llm,
+      [
         { role: 'assistant', content: remixCriticSystem(family) },
-        { role: 'user', content: remixCriticUser(trimmed, baselineFacts, newFacts, graphDigest(ws.graph), changeLog) },
-      ], 'remix-critic');
-      verdict = sanitizeVerdict(verdictRaw, solvedOk);
-    } catch (criticErr) {
-      emit({ type: 'message', role: 'system', text: `Critic call unavailable (${(criticErr as Error).message}) — verdict computed from solver facts only.` });
+        { role: 'user', content: remixCriticUser(trimmed, baselineFacts, newFacts, digestText, changeLog) },
+      ],
+      'remix-critic',
+    )
+      .then((raw) => ({ ok: true as const, raw }))
+      .catch((err) => ({ ok: false as const, err: err as Error }));
+
+    const docentTask =
+      solvedOk && finalValidate.ok
+        ? chatJson(
+            llm,
+            [
+              { role: 'assistant', content: docentSystem(family) },
+              {
+                role: 'user',
+                content: docentUser(
+                  `A remixed ${family.name.toLowerCase()} plant — the student asked: "${trimmed}"`,
+                  newFacts,
+                  digestText,
+                  family.name,
+                ),
+              },
+            ],
+            'remix-docent',
+          )
+            .then((raw) => ({ ok: true as const, raw }))
+            .catch((err) => ({ ok: false as const, err: err as Error }))
+        : null;
+
+    const [criticOutcome, docentOutcome] = await Promise.all([
+      criticTask,
+      docentTask ?? Promise.resolve(null),
+    ]);
+
+    let verdict: CriticVerdict;
+    if (criticOutcome.ok) {
+      verdict = sanitizeVerdict(criticOutcome.raw, solvedOk);
+    } else {
+      emit({
+        type: 'message',
+        role: 'system',
+        text: `Critic call unavailable (${criticOutcome.err.message}) — verdict computed from solver facts only.`,
+      });
       verdict = factsVerdict(solvedOk, solveSummary);
     }
     emit({ type: 'verdict', verdict });
 
-    // --------------------------------- 4. docent — a fresh tour for the remix
-    if (solvedOk && finalValidate.ok && verdict.verdict !== 'fail') {
+    if (solvedOk && finalValidate.ok && verdict.verdict !== 'fail' && docentOutcome) {
       if (shouldStop?.()) throw new StopRequested();
       emit({ type: 'phase', phase: 'docent', label: 'Docent — writing the remixed plant tour' });
-      try {
-        const tourRaw = await chatJson(llm, [
-          { role: 'assistant', content: docentSystem(family) },
-          { role: 'user', content: docentUser(`A remixed ${family.name.toLowerCase()} plant — the student asked: "${trimmed}"`, newFacts, graphDigest(ws.graph), family.name) },
-        ], 'remix-docent');
-        const tour = sanitizeTour(tourRaw, ws.graph, family);
+      if (docentOutcome.ok) {
+        const tour = sanitizeTour(docentOutcome.raw, ws.graph, family);
         if (tour) {
-          emit({ type: 'message', role: 'docent', text: `Tour written: “${tour.title}” — ${tour.steps.length} stops, ready to play with voice and music once you save the plant.` });
+          emit({
+            type: 'message',
+            role: 'docent',
+            text: `Tour written: “${tour.title}” — ${tour.steps.length} stops, ready to play with voice and music once you save the plant.`,
+          });
           emit({ type: 'tour', tour });
         } else {
-          emit({ type: 'message', role: 'docent', text: 'The docent could not produce a valid tour — the automatic tour will be used instead.' });
+          emit({
+            type: 'message',
+            role: 'docent',
+            text: 'The docent could not produce a valid tour — the automatic tour will be used instead.',
+          });
         }
-      } catch (docentErr) {
-        emit({ type: 'message', role: 'system', text: `Docent unavailable (${(docentErr as Error).message}) — the automatic tour will be used instead.` });
+      } else {
+        emit({
+          type: 'message',
+          role: 'system',
+          text: `Docent unavailable (${docentOutcome.err.message}) — the automatic tour will be used instead.`,
+        });
       }
     }
 
@@ -681,16 +900,46 @@ const FAMILY_KEYWORDS: Array<{ family: string; words: string[] }> = [
       'liquid sulfur',
     ],
   },
+  {
+    family: 'distillation',
+    words: [
+      'distillation',
+      'fractionator',
+      'benzene',
+      'toluene',
+      'mccabe',
+      'tray column',
+      'rectifying',
+      'stripping',
+    ],
+  },
   { family: 'methanol', words: ['methanol', 'ch3oh', 'wood alcohol', 'wood-alcohol'] },
   { family: 'hydrogen', words: ['hydrogen plant', 'h2 plant', 'psa', 'fuel-cell hydrogen', 'green hydrogen', 'blue hydrogen', 'hydrogen production'] },
   { family: 'ammonia', words: ['ammonia', 'haber', 'haber-bosch', 'nh3', 'nitrogen fixation', 'urea feed'] },
 ];
 
-async function routeFamily(brief: string, llm: Llm): Promise<PlantFamily & { routerReason: string }> {
-  // 1. LLM classification FIRST — it is the only judge that can read a
-  //    HYBRID brief ("a hydrogen plant with a methanator guard bed") and
-  //    send it to general instead of the family whose route it extends.
-  //    One small call, cheap next to the build itself.
+const HYBRID_BRIEF_RE = /\b(without|guard bed|hybrid|extra|third|custom|no recycle|no loop)\b/i;
+
+async function routeFamily(
+  brief: string,
+  llm: Llm,
+  fastRoute = false,
+): Promise<PlantFamily & { routerReason: string }> {
+  const lower = brief.toLowerCase();
+
+  // 0. Unambiguous single-family keyword fast route (0 ms, 0 tokens)
+  if (fastRoute && !HYBRID_BRIEF_RE.test(brief)) {
+    const matched = FAMILY_KEYWORDS
+      .map(({ family, words }) => ({ family, word: words.find((w) => lower.includes(w)) }))
+      .filter((m): m is { family: string; word: string } => Boolean(m.word));
+    if (matched.length === 1) {
+      return Object.assign(Object.create(getFamily(matched[0].family)), {
+        routerReason: `brief specifies "${matched[0].word}" (fast route)`,
+      });
+    }
+  }
+
+  // 1. LLM classification — resolves hybrids & ambiguous multi-topic briefs
   try {
     const raw = await chatJson(llm, [
       { role: 'assistant', content: routerSystem(FAMILIES) },
@@ -702,17 +951,14 @@ async function routeFamily(brief: string, llm: Llm): Promise<PlantFamily & { rou
   } catch {
     // router unavailable — fall through to the keyword path
   }
-  // 2. keyword fallback (first family with a hit wins; sulphur/hydrogen
-  //    checked before ammonia so "ammonia or hydrogen" style briefs lean specific)
-  const lower = brief.toLowerCase();
+  // 2. keyword fallback (first family with a hit wins)
   for (const { family, words } of FAMILY_KEYWORDS) {
     const hit = words.find((w) => lower.includes(w));
     if (hit) {
       return Object.assign(Object.create(getFamily(family)), { routerReason: `brief says "${hit}" (keyword fallback)` });
     }
   }
-  // 3. no LLM, no keywords: a general attempt is the honest default (the
-  //    agent will compose from the basics rather than silently build ammonia)
+  // 3. no LLM, no keywords: a general attempt is the honest default
   return Object.assign(Object.create(getFamily('general')), { routerReason: 'router unavailable — building from the physics basics' });
 }
 

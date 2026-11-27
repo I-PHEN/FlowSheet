@@ -32,7 +32,9 @@ function makeCues(
   kind: NonNullable<NarrativeBeat['visual']>['kind'],
   baseIntensity: number,
 ): NarrativeCue[] {
-  const groups = sentenceGroups(text, Math.min(spotlights.length, Math.max(3, spotlights.length)));
+  // The overview film has three readable cinematic cuts per component: what
+  // it is, why it matters, and where the material goes next.
+  const groups = sentenceGroups(text, 3);
   return groups.map((cueText, index) => {
     const wide = kind === 'sheet' || kind === 'loop' || kind === 'product';
     const growingPath = kind === 'flow' || kind === 'loop';
@@ -67,8 +69,8 @@ export function makeReferenceNarrative(result: PlantResult): NarrativeScript {
       purpose: 'promise',
       ref: { type: 'unit', id: 'M1' },
       framing: 'fit',
-      title: 'A plant built around an unlikely reaction',
-      text: `This entire sheet has one promise to keep: turn natural gas, steam, and air into liquid ammonia. The chemistry sounds simple - one nitrogen molecule meets three hydrogen molecules - but the molecules do not cooperate easily. We must first release hydrogen from methane, bring nitrogen in without poisoning the process, remove every contaminant the catalyst cannot tolerate, and then persuade the final reaction with heat, pressure, and patience. Read the sheet from left to right, then follow the long recycle line home. By the end, this design produces about ${production} tonnes of ammonia each day. The story is not a parade of equipment. It is a chain of obstacles, and every unit exists because the previous obstacle demanded an engineering answer.`,
+      title: 'One journey to ammonia',
+      text: `This plant turns natural gas, steam, and air into liquid ammonia. Every major unit solves one problem before the gas moves on. We start at the feed mixer, preparing material for the primary reformer.`,
       spotlights: [
         { type: 'unit', id: 'M1' },
         { type: 'unit', id: 'R6' },
@@ -82,14 +84,14 @@ export function makeReferenceNarrative(result: PlantResult): NarrativeScript {
     {
       id: 'feed-contract',
       purpose: 'feed',
-      ref: { type: 'unit', id: 'M1' },
-      title: 'The feed contract',
-      text: `Everything downstream inherits what happens here. Natural gas arrives carrying methane, steam arrives carrying both heat and the oxygen needed to free hydrogen, and process air waits above the secondary reformer with the nitrogen we ultimately need. The mixer sets a steam-to-carbon ratio near three: enough steam to drive reforming and protect the catalyst from carbon, but not so much that the plant wastes energy heating water it does not need. This is the first quiet lesson of process design: a plant is already choosing its future at the inlet. A bad feed ratio does not stay at the mixer. It reappears later as catalyst damage, extra furnace duty, difficult separation, or lost production.`,
+      ref: { type: 'unit', id: 'R1' },
+      title: 'The primary reformer',
+      text: `The primary reformer heats methane and steam over catalyst-filled tubes. It frees hydrogen because ammonia cannot be made directly from methane. The hot synthesis gas moves to the secondary reformer, where air adds nitrogen.`,
       spotlights: [
-        { type: 'stream', id: 'S01' },
-        { type: 'stream', id: 'S02' },
         { type: 'unit', id: 'M1' },
         { type: 'stream', id: 'S03' },
+        { type: 'unit', id: 'R1' },
+        { type: 'stream', id: 'S04' },
       ],
       visual: { kind: 'flow', note: 'Trace both feed lines into the mixer, then follow the mixed feed.' },
       music: { mood: 'building', intensity: 0.66 },
@@ -97,9 +99,9 @@ export function makeReferenceNarrative(result: PlantResult): NarrativeScript {
     {
       id: 'make-hydrogen',
       purpose: 'transformation',
-      ref: { type: 'unit', id: 'R1' },
-      title: 'Breaking methane open',
-      text: `Now the plant spends serious energy. Inside the primary reformer, methane and steam pass through catalyst-filled tubes while a furnace burns around them. The reforming reaction absorbs heat, so the plant must keep feeding the flame simply to keep the chemistry moving. At this design point the reformer duty is about ${duty} megawatts - the largest single thermal demand on the sheet. The hot gas then meets process air in the secondary reformer. A controlled amount of hydrogen burns, supplying heat for the remaining reforming while the air contributes nitrogen. This is the first great exchange in the story: burn a little valuable hydrogen now so the plant gains the temperature and nitrogen required to make far more ammonia later.`,
+      ref: { type: 'unit', id: 'R2' },
+      title: 'The secondary reformer',
+      text: `The secondary reformer mixes process air with the hot gas. A controlled reaction supplies heat and brings nitrogen into the recipe, using about ${duty} megawatts. Next, the shift reactors and cleanup train remove catalyst poisons.`,
       spotlights: [
         { type: 'unit', id: 'R1' },
         { type: 'stream', id: 'S04' },
@@ -115,8 +117,8 @@ export function makeReferenceNarrative(result: PlantResult): NarrativeScript {
       id: 'protect-the-catalyst',
       purpose: 'purification',
       ref: { type: 'unit', id: 'R3' },
-      title: 'Cleaning a gas the catalyst can trust',
-      text: `The reformers made hydrogen, but they also left carbon monoxide, carbon dioxide, water, and traces of methane in a gas the ammonia catalyst cannot yet trust. The high-temperature shift reactor turns carbon monoxide and steam into more hydrogen and carbon dioxide. After intercooling, the low-temperature shift reactor converts more carbon monoxide at conditions its catalyst can tolerate. A knockout drum drains condensed water before the gas reaches the solvent system. An amine system captures carbon dioxide, keeping it away from the ammonia converter. The methanator converts the last poisonous traces of carbon oxides into methane and water. Each cleaning step solves one problem and prepares the next; purification is what makes the final ammonia chemistry possible.`,
+      title: 'The purification train',
+      text: `The purification train removes carbon oxides, water, and other catalyst poisons. It also recovers more hydrogen, protecting the converter and preserving yield. The clean gas goes next to the syngas compressor.`,
       spotlights: REFERENCE_PURIFICATION_SPOTLIGHTS,
       visual: { kind: 'flow', note: 'Sweep through the purification train and briefly follow removed CO2.' },
       music: { mood: 'quiet', intensity: 0.5 },
@@ -125,8 +127,8 @@ export function makeReferenceNarrative(result: PlantResult): NarrativeScript {
       id: 'buy-pressure',
       purpose: 'pressure',
       ref: { type: 'unit', id: 'C1' },
-      title: 'Buying leverage with pressure',
-      text: `The gas is finally clean, but it is not yet persuasive. Ammonia formation reduces the number of gas molecules, so high pressure pushes equilibrium toward the product. The syngas compressor raises the make-up gas to roughly one hundred and fifty bar, spending about ${compressor} megawatts of shaft power at this operating point. Pressure is useful, never free. More pressure can improve conversion, but it also demands stronger vessels, heavier piping, and more compression. This compromise shaped the history of the Haber-Bosch process: chemistry supplied the possibility, while metallurgy and compression made industrial production real. The compressor is therefore not merely moving gas. It is purchasing chemical leverage, one costly bar at a time.`,
+      title: 'The syngas compressor',
+      text: `The syngas compressor raises clean hydrogen and nitrogen to about one hundred and fifty bar. Pressure favors ammonia formation, though it costs about ${compressor} megawatts. The compressed gas enters the ammonia converter next.`,
       spotlights: [
         { type: 'unit', id: 'C1' },
         { type: 'stream', id: 'S18' },
@@ -141,8 +143,8 @@ export function makeReferenceNarrative(result: PlantResult): NarrativeScript {
       id: 'equilibrium-bargain',
       purpose: 'reaction',
       ref: { type: 'unit', id: 'R6' },
-      title: 'The bargain inside the converter',
-      text: `Here the plant finally performs the reaction named on the title block. Hydrogen and nitrogen meet an iron catalyst and release heat as ammonia forms. But the converter lives inside a contradiction. Higher temperature makes the reaction faster, while lower temperature favors more ammonia at equilibrium. Three catalyst beds negotiate that conflict. The gas reacts and heats up in one bed, then cooler gas trims the temperature before the next. Even after all this preparation, only about ${perPass} percent converts on one pass. That is not failure; it is the honest limit of the reaction. The design succeeds because it does not demand perfection from one encounter. It gives the unreacted gas another chance.`,
+      title: 'The ammonia converter',
+      text: `The ammonia converter passes hydrogen and nitrogen over three iron catalyst beds. Cooling between beds controls reaction heat, while equilibrium limits one-pass conversion to ${perPass} percent. The mixture travels to the condensation train next.`,
       spotlights: [
         { type: 'stream', id: 'S20' },
         { type: 'unit', id: 'R6' },
@@ -158,8 +160,8 @@ export function makeReferenceNarrative(result: PlantResult): NarrativeScript {
       purpose: 'recycle',
       ref: { type: 'stream', id: 'S23' },
       framing: 'fit',
-      title: 'The loop is patience made visible',
-      text: `Cooling now does something a valve cannot: it changes phase. At high pressure the condensation train chills ammonia until it becomes liquid, while hydrogen and nitrogen remain mostly gaseous. The separator sends liquid product downward and returns the valuable gas overhead. A small purge deliberately removes argon and methane, because inert molecules would otherwise accumulate forever and slowly suffocate the loop. The circulator then drives the remaining gas around the long return line. Recycle flow is about ${recycle} times the fresh make-up flow. Follow that line across the bottom of the sheet: each lap offers another encounter with the catalyst, lifting overall conversion to about ${overall} percent without pretending the converter can defeat equilibrium in a single pass.`,
+      title: 'The separator and recycle loop',
+      text: `The separator cools the mixture until ammonia becomes liquid. Product leaves, a small purge removes inert gas, and the circulator returns valuable gas. Recycle reaches ${recycle} times fresh feed, lifting overall conversion to ${overall} percent.`,
       spotlights: [
         { type: 'unit', id: 'E2' },
         { type: 'unit', id: 'V3' },
@@ -179,8 +181,8 @@ export function makeReferenceNarrative(result: PlantResult): NarrativeScript {
       purpose: 'payoff',
       ref: { type: 'stream', id: 'S24' },
       framing: 'fit',
-      title: 'One plant, one answer',
-      text: `The product leaves here: about ${production} tonnes per day of liquid ammonia at roughly ${purity} percent purity by weight. Behind that single stream is the whole argument we have just followed - heat spent to free hydrogen, heat recovered before it escaped, contaminants removed to protect the catalyst, pressure purchased to shift equilibrium, cooling used to pull product away, and recycle used to turn modest per-pass conversion into a practical plant. The partial energy scope reported by this model is about ${energy} gigajoules per tonne. That number is not decoration; it is the bill for every compromise on the sheet. A flowsheet is a story written in matter and energy. When its balances close, every line has kept its promise.`,
+      title: 'The ammonia payoff',
+      text: `The plant produces about ${production} tonnes of liquid ammonia each day at roughly ${purity} percent purity. Heat, cleaning, pressure, cooling, and recycle make that stream practical at about ${energy} gigajoules per tonne. You now have the big picture; select any unit to explore it in depth.`,
       spotlights: [
         { type: 'stream', id: 'S24' },
         { type: 'unit', id: 'V3' },
@@ -213,7 +215,7 @@ export function makeReferenceNarrative(result: PlantResult): NarrativeScript {
     chip: 'Walk me through the plant',
     title: 'How the plant keeps its promise',
     mode: 'documentary',
-    targetMinutes: [6, 8],
+    targetMinutes: [1.5, 2.5],
     wordCount,
     estimatedSeconds,
     steps,

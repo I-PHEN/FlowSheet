@@ -1,12 +1,9 @@
 /**
- * Flash-separation layout — the beginner plant, drawn on ONE sheet.
+ * Flash-separation layout — the beginner plant, drawn on ONE textbook sheet.
  *
  * Three pieces of equipment tell the whole story: a feed sphere at the
- * battery limit, a chiller that sets the temperature, and the flash drum
- * where one stream becomes two. Vapor leaves the top toward recycle; liquid
- * ammonia leaves the boot as product. Same drawing conventions as the
- * ammonia sheet (frame, title block, numbered pills, class colors) — a
- * student who can read this can read the big plant.
+ * battery limit, a refrigerated chiller that sets the temperature, and the
+ * dished-head flash drum with demister pad where one stream becomes two.
  */
 
 import type { PlantLayout, StreamEdge, UnitNode } from './layout';
@@ -14,21 +11,21 @@ import type { PlantLayout, StreamEdge, UnitNode } from './layout';
 const UNITS: UnitNode[] = [
   // feed sphere — battery-limit source
   { id: 'FEED', tag: 'F-101', label: 'SYNGAS FEED', x: 96, y: 284, w: 56, h: 44, kind: 'source' },
-  // chiller — refrigerated cooler, horizontal shell-and-tube
-  { id: 'CHILL', tag: 'E-101', label: 'CHILLER', x: 340, y: 278, w: 64, h: 56, kind: 'hex' },
-  // flash drum — vertical vessel with liquid boot
+  // chiller — refrigerated cooler, circular textbook exchanger + refrigerant loop
+  { id: 'CHILL', tag: 'E-101', label: 'CHILLER', x: 340, y: 278, w: 64, h: 56, kind: 'chiller' },
+  // flash drum — vertical vessel with elliptical heads, demister pad, liquid boot
   { id: 'DRUM', tag: 'V-101', label: 'FLASH DRUM', x: 664, y: 200, w: 84, h: 132, kind: 'vdrum' },
 ];
 
 const STREAMS: StreamEdge[] = [
   // F-101 → E-101 (battery-limit feed gas)
-  { id: 'S01', pts: [[152, 306], [340, 306]], cls: 'syngas', labelAt: 0.5 },
-  // E-101 → V-101 upper side nozzle (chilled gas)
-  { id: 'S02', pts: [[404, 306], [548, 306], [548, 246], [664, 246]], cls: 'syngas', labelAt: 0.45 },
+  { id: 'S01', pts: [[142, 306], [342, 306]], cls: 'syngas', labelAt: 0.5, streamLabel: 'SYNGAS FEED' },
+  // E-101 → V-101 upper side nozzle (chilled two-phase mixture)
+  { id: 'S02', pts: [[402, 306], [548, 306], [548, 246], [666, 246]], cls: 'syngas', labelAt: 0.42, streamLabel: 'CHILLED MIX' },
   // V-101 top → gas to recycle
-  { id: 'S03', pts: [[706, 200], [706, 112], [1030, 112]], cls: 'loopgas', labelAt: 0.3 },
+  { id: 'S03', pts: [[706, 200], [706, 112], [1030, 112]], cls: 'loopgas', labelAt: 0.32, streamLabel: 'VAPOR RECYCLE' },
   // V-101 boot → liquid ammonia product
-  { id: 'S04', pts: [[706, 332], [706, 448], [1030, 448]], cls: 'product', labelAt: 0.3 },
+  { id: 'S04', pts: [[706, 332], [706, 448], [1030, 448]], cls: 'product', labelAt: 0.32, streamLabel: 'LIQUID NH3' },
 ];
 
 const ANNOTATIONS: PlantLayout['annotations'] = [
@@ -48,7 +45,7 @@ export const FLASH_LAYOUT: PlantLayout = {
     h: 96,
     title: 'FLASH SEPARATION',
     subtitle: 'PROCESS FLOW DIAGRAM',
-    foot: 'SHEET 1 OF 1 · REV A',
+    foot: 'SHEET 1 OF 1 · REV B',
   },
   units: UNITS,
   streams: STREAMS,

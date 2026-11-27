@@ -37,6 +37,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { Ref, Tour, TourStep } from '@/lib/content/units';
+import type { FlowGraph } from '@/lib/engine/graph';
 import { narrator } from '@/lib/audio/narration';
 import { stepScript, useTourAudio, unlockAudio } from '@/lib/audio/tourAudio';
 import { setTourActive } from '@/lib/ui/tourBus';
@@ -56,7 +57,7 @@ export interface DirectorStop {
   title: string;
   text: string;
   /** authored tour stop vs synthesized roam caption */
-  source: 'stop' | 'synth';
+  source: 'stop' | 'synth' | 'answer';
   /** position in the tour when source === 'stop' */
   idx: number | null;
 }
@@ -87,6 +88,12 @@ export interface RoamCaption {
   title: string;
   text: string;
 }
+
+export type OrionQuestionState =
+  | { status: 'idle' }
+  | { status: 'asking'; question: string }
+  | { status: 'answer'; question: string }
+  | { status: 'error'; question: string; message: string };
 
 // ---------------------------------------------------------------------------
 // Pure helpers (unit-tested)
@@ -147,7 +154,19 @@ export function resolveStop(
 // The hook
 // ---------------------------------------------------------------------------
 
-export function useTourDirector(synthesize?: (ref: Ref) => RoamCaption | null) {
+export interface QuestionTarget {
+  plantId?: string;
+  graph?: FlowGraph | null;
+}
+
+export function useTourDirector(
+  synthesize?: (ref: Ref) => RoamCaption | null,
+  questionTarget?: QuestionTarget,
+) {
+  const questionTargetRef = useRef<QuestionTarget | undefined>(questionTarget);
+  useEffect(() => {
+    questionTargetRef.current = questionTarget;
+  }, [questionTarget]);
   const [tour, setTour] = useState<Tour | null>(null);
   const [idx, setIdx] = useState(0);
   const [pace, setPace] = useState<Pace>('guided');
@@ -155,6 +174,7 @@ export function useTourDirector(synthesize?: (ref: Ref) => RoamCaption | null) {
   const [roamStop, setRoamStop] = useState<DirectorStop | null>(null);
   const [authoredRoam, setAuthoredRoam] = useState(false);
   const [cam, setCam] = useState<CamIntent | null>(null);
+  const [question, setQuestion] = useState<OrionQuestionState>({ status: 'idle' });
   const [beatProgress, setBeatProgress] = useState(0);
   const beatProgressRef = useRef(0);
   const positionRef = useRef({ seconds: 0, duration: 1 });
@@ -167,6 +187,8 @@ export function useTourDirector(synthesize?: (ref: Ref) => RoamCaption | null) {
   const timerRef = useRef<number | null>(null);
   const restartAfterSeekRef = useRef(false);
   const seqRef = useRef(0);
+  const questionSeqRef = useRef(0);
+  const questionAbortRef = useRef<AbortController | null>(null);
   const suppressNarratorAdvanceRef = useRef(false);
   const setPosition = useCallback((seconds: number, duration: number) => {
     const boundedDuration = Math.max(0.001, duration);
@@ -230,10 +252,17 @@ export function useTourDirector(synthesize?: (ref: Ref) => RoamCaption | null) {
     }
   }, []);
 
+  const cancelQuestion = useCallback(() => {
+    questionAbortRef.current?.abort();
+    questionAbortRef.current = null;
+    questionSeqRef.current += 1;
+  }, []);
+
   // ---- thread control -----------------------------------------------------
 
   const start = useCallback(
     (t: Tour, at = 0) => {
+      cancelQuestion();
       completionArmedRef.current = null;
       naturallyEndedScriptRef.current = null;
       restartAfterSeekRef.current = false;
@@ -251,12 +280,14 @@ export function useTourDirector(synthesize?: (ref: Ref) => RoamCaption | null) {
       setPlaying(true);
       setRoamStop(null);
       setAuthoredRoam(false);
+      setQuestion({ status: 'idle' });
       aimDocumentary(t.steps[i], 0);
     },
-    [aimDocumentary, clearTimer, clearCamPhase],
+    [aimDocumentary, clearTimer, clearCamPhase, cancelQuestion],
   );
 
   const end = useCallback(() => {
+    cancelQuestion();
     if (!tour) return; // nothing to end — don't yank the camera either
     completionArmedRef.current = null;
     naturallyEndedScriptRef.current = null;
@@ -269,12 +300,14 @@ export function useTourDirector(synthesize?: (ref: Ref) => RoamCaption | null) {
     setTour(null);
     setRoamStop(null);
     setAuthoredRoam(false);
+    setQuestion({ status: 'idle' });
     fit(); // the tour lands on the whole plant, and stays there
-  }, [tour, fit, clearTimer, clearCamPhase]);
+  }, [tour, fit, clearTimer, clearCamPhase, cancelQuestion]);
 
   const jump = useCallback(
     (i: number) => {
       if (!tour) return;
+      cancelQuestion();
       completionArmedRef.current = null;
       naturallyEndedScriptRef.current = null;
       restartAfterSeekRef.current = false;
@@ -294,9 +327,10 @@ export function useTourDirector(synthesize?: (ref: Ref) => RoamCaption | null) {
       setPlaying(true);
       setRoamStop(null);
       setAuthoredRoam(false);
+      setQuestion({ status: 'idle' });
       aimDocumentary(tour.steps[c], 0);
     },
-    [tour, idx, setPosition, aimDocumentary, clearTimer, clearCamPhase],
+    [tour, idx, setPosition, aimDocumentary, clearTimer, clearCamPhase, cancelQuestion],
   );
 
   const next = useCallback(() => {
@@ -330,6 +364,7 @@ export function useTourDirector(synthesize?: (ref: Ref) => RoamCaption | null) {
   }, [tour, idx, clearCamPhase, clearTimer, setPosition]);
 
   const resume = useCallback(() => {
+    cancelQuestion();
     completionArmedRef.current = null;
     clearTimer();
     clearCamPhase();
@@ -345,13 +380,15 @@ export function useTourDirector(synthesize?: (ref: Ref) => RoamCaption | null) {
     setPlaying(true);
     setRoamStop(null);
     setAuthoredRoam(false);
+    setQuestion({ status: 'idle' });
     if (tour) aimDocumentary(tour.steps[idx], beatProgressRef.current);
-  }, [tour, idx, aimDocumentary, clearTimer, clearCamPhase]);
+  }, [tour, idx, aimDocumentary, clearTimer, clearCamPhase, cancelQuestion]);
 
   /** free roam: the user clicked something on the sheet */
   const roamTo = useCallback(
     (ref: Ref) => {
       if (!tour) return;
+      cancelQuestion();
       completionArmedRef.current = null;
       naturallyEndedScriptRef.current = null;
       restartAfterSeekRef.current = false;
@@ -387,8 +424,16 @@ export function useTourDirector(synthesize?: (ref: Ref) => RoamCaption | null) {
       }
       fly(ref);
     },
-    [tour, idx, synthesize, clearCamPhase, clearTimer, fly],
+    [tour, idx, synthesize, clearCamPhase, clearTimer, fly, cancelQuestion],
   );
+
+  /** A documentary unit click is a bookmark, not a detour. Keep the current
+   * beat and position intact, pause the film, and frame the learner's pick. */
+  const pauseAt = useCallback((ref: Ref) => {
+    if (!tour) return;
+    pause();
+    fly(ref);
+  }, [tour, pause, fly]);
 
   const seekBy = useCallback((deltaSeconds: number) => {
     if (!tour || !('mode' in tour) || tour.mode !== 'documentary' ||
@@ -427,10 +472,12 @@ export function useTourDirector(synthesize?: (ref: Ref) => RoamCaption | null) {
       return;
     }
     suppressNarratorAdvanceRef.current = true;
+    cancelQuestion();
     setIdx(target.beatIndex);
     setRoamStop(null);
+    setQuestion({ status: 'idle' });
     setPace('guided');
-  }, [tour, idx, playing, clearTimer, clearCamPhase, setPosition, aimDocumentary]);
+  }, [tour, idx, playing, clearTimer, clearCamPhase, setPosition, cancelQuestion, aimDocumentary]);
 
   /** roam: narrate the card on the screen (optional by design) */
   const speakCurrent = useCallback(() => {
@@ -475,6 +522,14 @@ export function useTourDirector(synthesize?: (ref: Ref) => RoamCaption | null) {
     restartAfterSeekRef.current = false;
     if (currentBeat && pace === 'guided' && playing && audio.prefs.voice) audio.replay();
   }, [clockEpoch, currentBeat, pace, playing, audio.prefs.voice, audio.replay]);
+
+  // Warm exactly one next beat only after the current voice has started.
+  // That keeps a reference tour inside a small quota and avoids a burst of
+  // concurrent TTS work while the opening scene is still finding its pace.
+  useEffect(() => {
+    const nextStep = tour?.steps[idx + 1];
+    if (nextStep && audio.prefs.voice && audio.narration === 'speaking') narrator.prefetch(stepScript(nextStep));
+  }, [tour, idx, audio.prefs.voice, audio.narration]);
 
   // THE CUE CLOCK — one 0..1 clock drives every documentary system. Real
   // audio progress owns it when available; a failed/disabled voice uses the
@@ -553,6 +608,71 @@ export function useTourDirector(synthesize?: (ref: Ref) => RoamCaption | null) {
     if (activeCue.camera === 'fit') fit();
     else if (activeCue.camera === 'focus' && activeCue.focus[0]) fly(activeCue.focus[0]);
   }, [currentBeat, activeCue?.id, pace, playing, fit, fly]);
+
+  const askQuestion = useCallback(
+    async (raw: string) => {
+      const q = raw.trim();
+      const beat = tour?.steps[idx];
+      if (!tour || !isNarrativeBeat(beat) || q.length < 3) return;
+      completionArmedRef.current = null;
+      clearTimer();
+      clearCamPhase();
+      cancelQuestion();
+      const requestSeq = questionSeqRef.current;
+      const controller = new AbortController();
+      questionAbortRef.current = controller;
+      suppressNarratorAdvanceRef.current = true;
+      narrator.stop();
+      setPace('roam');
+      setPlaying(false);
+      setQuestion({ status: 'asking', question: q });
+      const target = questionTargetRef.current;
+      try {
+        const response = await fetch('/api/narrative/question', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          signal: controller.signal,
+          body: JSON.stringify({
+            question: q,
+            beatId: beat.id,
+            selectedRef: stop?.ref ?? beat.ref,
+            learnerLevel: 'beginner',
+            ...(target?.plantId ? { plantId: target.plantId } : {}),
+            ...(target?.graph ? { graph: target.graph } : {}),
+          }),
+        });
+        const body = (await response.json()) as {
+          answer?: unknown;
+          focus?: unknown;
+          error?: unknown;
+        };
+        if (controller.signal.aborted || requestSeq !== questionSeqRef.current) return;
+        if (!response.ok || typeof body.answer !== 'string') {
+          throw new Error(typeof body.error === 'string' ? body.error : 'Orion could not answer that question.');
+        }
+        const rawFocus = body.focus as { type?: unknown; id?: unknown } | null;
+        const focus: Ref =
+          rawFocus &&
+          (rawFocus.type === 'unit' || rawFocus.type === 'stream') &&
+          typeof rawFocus.id === 'string'
+            ? { type: rawFocus.type as Ref['type'], id: rawFocus.id }
+            : beat.ref;
+        setRoamStop({ ref: focus, title: q, text: body.answer, source: 'answer', idx: null });
+        setQuestion({ status: 'answer', question: q });
+        fly(focus);
+      } catch (error) {
+        if (controller.signal.aborted || requestSeq !== questionSeqRef.current) return;
+        setQuestion({
+          status: 'error',
+          question: q,
+          message: (error as Error).message || 'Orion could not answer that question.',
+        });
+      } finally {
+        if (requestSeq === questionSeqRef.current) questionAbortRef.current = null;
+      }
+    },
+    [tour, idx, stop, clearTimer, clearCamPhase, fly, cancelQuestion],
+  );
 
   const spotlights = useMemo(() => {
     if (roamStop) return [roamStop.ref];
@@ -654,10 +774,11 @@ export function useTourDirector(synthesize?: (ref: Ref) => RoamCaption | null) {
   }, [script, currentBeat, setPosition, armCompletion]);
   useEffect(
     () => () => {
+      cancelQuestion();
       clearTimer();
       clearCamPhase();
     },
-    [clearTimer, clearCamPhase],
+    [cancelQuestion, clearTimer, clearCamPhase],
   );
 
   useEffect(() => {
@@ -729,6 +850,7 @@ export function useTourDirector(synthesize?: (ref: Ref) => RoamCaption | null) {
     spotlights,
     cam,
     audio,
+    question,
     beatProgress,
     documentarySeconds,
     activeCue,
@@ -744,8 +866,10 @@ export function useTourDirector(synthesize?: (ref: Ref) => RoamCaption | null) {
     prev,
     pause,
     resume,
+    pauseAt,
     roamTo,
     speakCurrent,
+    askQuestion,
     seekBy,
   };
 }

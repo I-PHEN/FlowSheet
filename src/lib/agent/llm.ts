@@ -28,6 +28,9 @@ import { createHash } from 'crypto';
 import fs from 'fs';
 import path from 'path';
 import type { RunUsage } from './protocol';
+import { GeminiLlm, GEMINI_FAST_MODEL } from './gemini';
+
+export { GeminiLlm, GEMINI_FAST_MODEL };
 
 export interface LlmMessage {
   role: 'assistant' | 'user';
@@ -93,7 +96,10 @@ export class TokenMeter {
 export class ZaiLlm implements Llm {
   private zai: Awaited<ReturnType<typeof ZAI.create>> | null = null;
 
-  constructor(private readonly meter?: TokenMeter) {}
+  constructor(
+    private readonly meter?: TokenMeter,
+    private readonly maxAttempts = 5,
+  ) {}
 
   private async client() {
     if (!this.zai) this.zai = await ZAI.create();
@@ -113,7 +119,7 @@ export class ZaiLlm implements Llm {
   async chat(messages: LlmMessage[], label = 'llm'): Promise<string> {
     const client = await this.client();
     let lastMsg = '';
-    for (let attempt = 1; attempt <= 5; attempt++) {
+    for (let attempt = 1; attempt <= this.maxAttempts; attempt++) {
       try {
         const completion = await client.chat.completions.create({
           messages: messages.map((m) => ({ role: m.role, content: m.content })),
@@ -128,7 +134,7 @@ export class ZaiLlm implements Llm {
       } catch (e) {
         lastMsg = (e as Error).message ?? String(e);
         const rateLimited = /429|too many requests/i.test(lastMsg);
-        if (attempt === 5) {
+        if (attempt === this.maxAttempts) {
           console.error(`[agent:llm] ${label} failed after ${attempt} attempts: ${lastMsg}`);
           throw new Error(`LLM call "${label}" failed: ${lastMsg}`);
         }
@@ -141,10 +147,64 @@ export class ZaiLlm implements Llm {
   }
 }
 
+export class FallbackLlm implements Llm {
+  lastProvider: string | null = null;
+
+  constructor(private readonly providers: Array<{ name: string; llm: Llm }>) {}
+
+  async chat(messages: LlmMessage[], label = 'llm'): Promise<string> {
+    let lastError: Error | null = null;
+    for (const p of this.providers) {
+      try {
+        const out = await p.llm.chat(messages, label);
+        this.lastProvider = p.name;
+        return out;
+      } catch (e) {
+        lastError = e instanceof Error ? e : new Error(String(e));
+        console.warn(`[agent:llm] ${p.name} failed (${lastError.message.slice(0, 120)}), trying next`);
+      }
+    }
+    throw lastError ?? new Error('all LLM providers failed');
+  }
+}
+
+export function createSmartLlm(opts?: {
+  meter?: TokenMeter;
+  interactive?: boolean;
+  fast?: boolean;
+  maxOutputTokens?: number;
+  jsonMode?: boolean;
+  timeoutMs?: number;
+}): FallbackLlm {
+  const providers: Array<{ name: string; llm: Llm }> = [];
+  if (process.env.GOOGLE_API_KEY?.trim()) {
+    providers.push({
+      name: 'gemini',
+      llm: new GeminiLlm({
+        ...(opts?.fast
+          ? {
+              model: process.env.GEMINI_FAST_MODEL?.trim() || GEMINI_FAST_MODEL,
+              fallbackModels: ['gemini-3.5-flash', 'gemini-3.8-flash'],
+            }
+          : {}),
+        meter: opts?.meter,
+        jsonMode: opts?.jsonMode,
+        maxOutputTokens: opts?.maxOutputTokens,
+        timeoutMs: opts?.timeoutMs ?? (opts?.interactive ? 10_000 : 45_000),
+      }),
+    });
+  }
+  providers.push({
+    name: 'zai',
+    llm: new ZaiLlm(opts?.meter, opts?.interactive ? 1 : 3),
+  });
+  return new FallbackLlm(providers);
+}
+
 // ── the reply cache — identical calls replay for zero tokens ─────────────────
 
 /** bump when prompts/protocol change so stale replies cannot leak back in */
-const CACHE_SALT = 'flowsheet-llm-v1';
+const CACHE_SALT = 'flowsheet-llm-v2';
 
 function cacheDir(): string {
   return process.env.AGENT_LLM_CACHE_DIR ?? path.join(process.cwd(), '.agent-cache', 'llm');

@@ -10,9 +10,10 @@
 import Link from 'next/link';
 import { Box } from 'lucide-react';
 import { C } from '@/lib/design/tokens';
-import { BANDS, UNIT_MAP, UNIT_STREAMS, type Band, type UnitNode } from '@/lib/flowsheet/layout';
+import { BANDS, UNIT_MAP, UNIT_STREAMS, type Band, type UnitKind, type UnitNode } from '@/lib/flowsheet/layout';
 import { UNIT_CONTENT, type UnitContent } from '@/lib/content/units';
 import { SPECIES } from '@/lib/engine/species';
+import { massFlow } from '@/lib/engine/thermo';
 import { hasModel } from '@/lib/three/registry';
 import type { PlantResult } from '@/lib/engine/types';
 import type { Focus } from '@/components/flowsheet/Diagram';
@@ -73,6 +74,7 @@ export function DetailPanel({
   onClose,
   condLabel = 'base case',
   plant = REFERENCE_CONTENT,
+  build3dHref,
 }: {
   result: PlantResult;
   selected: Focus;
@@ -82,10 +84,20 @@ export function DetailPanel({
   condLabel?: string;
   /** the plant whose content the panels teach (default: the reference sheet) */
   plant?: PlantContent;
+  /** optional builder to attach live operating params to the 3D viewer URL */
+  build3dHref?: (unitId: string, kind: UnitKind) => string;
 }) {
   if (selected.type === 'unit')
     return (
-      <UnitDetail result={result} id={selected.id} onSelect={onSelect} onClose={onClose} condLabel={condLabel} plant={plant} />
+      <UnitDetail
+        result={result}
+        id={selected.id}
+        onSelect={onSelect}
+        onClose={onClose}
+        condLabel={condLabel}
+        plant={plant}
+        build3dHref={build3dHref}
+      />
     );
   return <StreamDetail result={result} id={selected.id} onSelect={onSelect} onClose={onClose} condLabel={condLabel} plant={plant} />;
 }
@@ -144,6 +156,7 @@ function UnitDetail({
   onClose,
   condLabel,
   plant,
+  build3dHref,
 }: {
   result: PlantResult;
   id: string;
@@ -151,6 +164,7 @@ function UnitDetail({
   onClose: () => void;
   condLabel: string;
   plant: PlantContent;
+  build3dHref?: (unitId: string, kind: UnitKind) => string;
 }) {
   const node = plant.unitMap[id];
   const unit = result.units[id];
@@ -158,14 +172,15 @@ function UnitDetail({
   if (!node || !unit) return null;
   const io = plant.unitStreams[id] ?? { in: [], out: [] };
   const band = bandOf(id, plant);
+  const href3d = build3dHref ? build3dHref(id, node.kind) : `/plant/${plant.plantId}/3d/${id}`;
 
   return (
     <div>
       <PanelHeader eyebrow={band ? `${node.tag} · ${band}` : node.tag} title={unit.name} onClose={onClose} />
 
-      {plant.plantId && hasModel(node.kind) && (
+      {plant.plantId && (hasModel(node.kind) || (plant.plantId === 'distillation' && id === 'RDRUM')) && (
         <Link
-          href={`/plant/${plant.plantId}/3d/${id}`}
+          href={href3d}
           className="mt-3 flex h-9 items-center justify-center gap-2 rounded-lg border text-[12.5px] font-bold hover-band"
           style={{ borderColor: C.bandLine, color: C.ink, background: C.band }}
         >
@@ -254,8 +269,7 @@ function StreamDetail({
   const s = result.streams[id];
   if (!s) return null;
   const tot = s.n.reduce((a, b) => a + b, 0) || 1;
-  const MW = [2.016, 28.014, 28.01, 44.01, 16.043, 39.948, 17.031, 18.015, 31.999];
-  const mass = s.n.reduce((a, v, i) => a + v * MW[i], 0);
+  const mass = massFlow(s.n);
   const comps = s.n
     .map((v, i) => ({ sp: SPECIES[i], x: v / tot, kmol: v }))
     .filter((e) => e.x > 0.0005)

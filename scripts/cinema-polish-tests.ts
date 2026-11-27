@@ -5,18 +5,16 @@
  *
  * The user's three notes on the finished player, pinned as laws:
  *
- *   A. STREAM LAW  — the estimate fallback is CALIBRATED to the real voice
- *      (jam at speed 1.15 ≈ 100 wpm = 600 ms/word; the old 340 ms/word
- *      streamed captions twice as fast as Orion could speak)
+ *   A. STREAM LAW  — real audio drives captions; the silent fallback uses
+ *      the authored documentary duration rather than rushing a paragraph
  *   B. SYNC LAW    — the narrator is the clock: word k appears when the
  *      audio element reaches it (real currentTime/duration), pauses freeze
  *      the caption, resumed lines re-stream, a finished voice completes it
- *   C. CARD LAW    — the player is a BOUNDED card near the bottom of the
- *      stage: centered, max-w-880, air on every side — never a strip
- *      edge-to-edge across the screen. Same player order inside: caption,
- *      scrubber, transport last.
- *   D. CHROME LAW  — the transport row vanishes on idle and wakes on any
- *      activity, exactly like a video player
+ *   C. PICTURE LAW — captions float over the diagram, word by word. One
+ *      compact story rail owns progress and transport without colliding
+ *      with the drawing chrome.
+ *   D. CHROME LAW  — auxiliary controls soften on idle, while pause and
+ *      stop remain discoverable throughout playback.
  *   E. PANEL LAW   — starting a tour collapses the side panel on every
  *      surface; the user's toggle still works mid-tour
  *   F. GUIDE LAW   — Orion's identity is a system, not a label: the Belt
@@ -33,6 +31,7 @@
 import { existsSync, readFileSync } from 'fs';
 import { join } from 'path';
 import { dwellFor, streamFor } from '../src/lib/ui/tourDirector';
+import { captionWordCountAtProgress } from '../src/lib/ui/useSyncedCaption';
 
 let passed = 0;
 let failed = 0;
@@ -62,14 +61,11 @@ console.log('\nA. STREAM LAW (the estimate is calibrated to the real voice)');
   check('voice estimate: long captions get a ceiling (60 words → 20000 ms)', streamFor(w(60), { voice: true }) === 20000);
   check('voice estimate: single word is a beat, not a flash (→ 600 ms)', streamFor('one', { voice: true }) === 600);
 
-  // the estimate must match the MEASURED voice: the TTS route runs jam at
-  // speed 1.15, measured ≈87 wpm at 1.0 → ≈100 wpm → 600 ms per word
+  // Google is the dedicated provider; ZAI remains a calibrated fallback.
   const tts = src('app', 'api', 'tts', 'route.ts');
-  check('the voice is the calm British narrator (jam)', /VOICE = 'jam'/.test(tts));
-  check('the voice runs at speed 1.15 (a relaxed teaching pace)', /SPEED = 1\.15/.test(tts));
-  check('87 wpm at 1.0 is the measured basis of the calibration', /87 wpm/.test(tts));
-  const msPerWord = 60000 / (87 * 1.15); // the measured voice, at its set speed
-  check('600 ms/word matches the measured voice (87 wpm × 1.15 ≈ 100 wpm)', Math.abs(msPerWord - 600) < 2);
+  const google = src('lib', 'audio', 'providers', 'google.ts');
+  check('the dedicated Google speech provider is available', /gemini-3\.8-flash-tts/.test(google));
+  check('the ZAI fallback is calibrated to documentary pace', /speed: 1\.5/.test(tts));
   check('the estimate is the fallback, not the law (sync law owns the reveal)', /progress is[\s\S]*?unreadable/.test(src('lib', 'ui', 'tourDirector.ts')));
 
   // voice off: the reveal is 60% of the reading dwell — readable as it grows,
@@ -106,7 +102,14 @@ console.log('\nB. SYNC LAW (the narrator is the clock)');
   check('progress is currentTime / duration, guarded', /el\.currentTime \/ d/.test(narr) && /!Number\.isFinite\(d\) \|\| d <= 0/.test(narr));
   check('progress only exists while speaking', /this\.state !== 'speaking'\) return null/.test(narr));
 
-  check('spoken alignment: caption words are weighted by toSpoken (V-103 → V one oh three)', /toSpoken/.test(sync) && /spokenWeight/.test(sync));
+  // Captions are a view of the director's position, including seeks and pauses.
+  check('the caption has no private playback clock', !/narrator\./.test(sync) && !/requestAnimationFrame/.test(sync));
+  check('the title occupies the spoken lead-in', captionWordCountAtProgress('Title', 'one two', 0.2) === 0);
+  check('spoken expansion weights the reveal', captionWordCountAtProgress('Title', 'V-103 flows', 0.5) === 1);
+  check('backward seeks rewind the caption', captionWordCountAtProgress('Title', 'one two', 0.8) === 2 && captionWordCountAtProgress('Title', 'one two', 0.2) === 0);
+  check('the last word appears at terminal progress', captionWordCountAtProgress('Title', 'one two', 1) === 2);
+  check('the director freezes progress while paused', /pace !== 'guided' \|\| !playing\) return/.test(dir));
+  check('terminal completion has one guard', /completionArmedRef/.test(dir));
   check('reduced motion shows the whole caption at once', /prefers-reduced-motion/.test(sync));
 
   // the auto-advance gives the viewer a breath now that the caption
@@ -118,43 +121,36 @@ console.log('\nB. SYNC LAW (the narrator is the clock)');
 }
 
 // ---------------------------------------------------------------------------
-console.log('\nC. CARD LAW (a bounded player — never a strip across the screen)');
+console.log('\nC. FLOATING SUBTITLE LAW (the picture stays visible)');
 // ---------------------------------------------------------------------------
 {
   const cinema = src('components', 'learn', 'CinemaBar.tsx');
 
   check('the player sits at the bottom of the stage (absolute inset-x-0 bottom-0)', /absolute inset-x-0 bottom-0/.test(cinema));
-  check(
-    'the player is a BOUNDED card: max-w-880 with side insets',
-    /max-w-\[880px\]/.test(cinema) &&
-      /w-\[calc\(100%-1\.5rem\)\]/.test(cinema) &&
-      /sm:w-\[calc\(100%-3rem\)\]/.test(cinema),
-  );
-  check(
-    'a card, not a dock — full frame, corners, air below (never edge-to-edge)',
-    /rounded-xl border shadow-2xl/.test(cinema) && /mb-3/.test(cinema) && !/w-full border-t/.test(cinema),
-  );
-  check('caption text keeps a readable measure inside the card', /max-h-\[104px\] max-w-\[720px\]/.test(cinema));
+  check('the subtitle clears the shared story rail', /bottom-\[var\(--tour-caption-bottom\)\]/.test(cinema));
+  check('the subtitle keeps readable theme-independent contrast', /SUBTITLE_INK/.test(cinema) && /textShadow/.test(cinema));
+  check('the subtitle remains unboxed above a compact control rail', !/max-w-\[880px\]/.test(cinema) && /max-w-\[720px\]/.test(cinema));
+  check('progress is a compact chapter dock, not a continuous bar', /Story stops/.test(cinema) && /tour\.steps\.map/.test(cinema) && !/Walkthrough progress/.test(cinema));
 
-  // the row order is the player order: caption, scrubber, transport LAST
-  const captionAt = cinema.indexOf('bd-msg-in');
-  const dotsAt = cinema.indexOf('Go to stop ${i + 1}');
-  const transportAt = cinema.indexOf('gridTemplateRows: chromeHidden');
-  const pauseAt = cinema.indexOf('Pause — explore freely');
-  check('the caption leads the bar (row 1)', captionAt !== -1 && captionAt < dotsAt && captionAt < transportAt);
-  check('the scrubber rides under the caption (row 2)', dotsAt !== -1 && dotsAt < transportAt);
-  check('the transport row is the LAST row of the bar (row 3)', transportAt !== -1 && transportAt > dotsAt);
-  check('the persistent pause button follows the chapter dots', pauseAt !== -1 && pauseAt > dotsAt);
-  check('rewind ten is persistent before auxiliary controls',
-    cinema.indexOf('Rewind 10 seconds') >= 0 && cinema.indexOf('Rewind 10 seconds') < cinema.indexOf('data-aux-controls'));
-  check('forward ten is persistent before auxiliary controls',
-    cinema.indexOf('Forward 10 seconds') >= 0 && cinema.indexOf('Forward 10 seconds') < cinema.indexOf('data-aux-controls'));
+  check('one story rail owns progress and transport', /data-story-rail/.test(cinema));
+  check('the stop count is rendered once', (cinema.match(/STOP \{/g) ?? []).length === 1);
+  check('the duplicated guided/roam badge is gone', !/>GUIDED</.test(cinema) && !/>ROAM</.test(cinema));
+  check('the active chapter uses radial beat progress', /conic-gradient/.test(cinema));
+  check('rewind ten is persistent', cinema.indexOf('Rewind 10 seconds') >= 0 && cinema.indexOf('Rewind 10 seconds') < cinema.indexOf('data-aux-controls'));
+  check('forward ten is persistent', cinema.indexOf('Forward 10 seconds') >= 0 && cinema.indexOf('Forward 10 seconds') < cinema.indexOf('data-aux-controls'));
   check('persistent transport order is rewind, pause, forward, stop',
     cinema.indexOf('Rewind 10 seconds') < cinema.indexOf('Pause — explore freely') &&
-      cinema.indexOf('Pause — explore freely') < cinema.indexOf('Forward 10 seconds') &&
-      cinema.indexOf('Forward 10 seconds') < cinema.indexOf('End tour'));
-  check('persistent seek buttons use exact ten-second deltas',
+    cinema.indexOf('Pause — explore freely') < cinema.indexOf('Forward 10 seconds') &&
+    cinema.indexOf('Forward 10 seconds') < cinema.indexOf('End tour'));
+  check('seek controls call the director with exact ten-second deltas',
     /director\.seekBy\(-10\)/.test(cinema) && /director\.seekBy\(10\)/.test(cinema));
+
+  // the visual order is subtitle, then one integrated story rail
+  const captionAt = cinema.indexOf('Subtitles live on the picture');
+  const timelineAt = cinema.indexOf('Story stops');
+  const pauseAt = cinema.indexOf('Pause — explore freely');
+  check('the floating caption leads the story rail', captionAt !== -1 && captionAt < timelineAt);
+  check('pause belongs to the same rail as progress', pauseAt !== -1 && pauseAt > timelineAt);
 }
 
 // ---------------------------------------------------------------------------
@@ -171,17 +167,30 @@ console.log('\nD. CHROME LAW (the YouTube rule: idle hides, activity wakes)');
     check(`wakes on ${ev}`, new RegExp(`'${ev}'`).test(cinema));
   }
 
-  check('transport row collapses, not just fades (grid-template-rows 0fr)', /gridTemplateRows: chromeHidden \? '0fr' : '1fr'/.test(cinema));
-  check('hidden chrome cannot intercept clicks (pointer-events: none)', /pointerEvents: chromeHidden \? 'none' : 'auto'/.test(cinema));
+  check('idle only softens auxiliary controls', /data-aux-controls/.test(cinema) && /chromeHidden \? 0/.test(cinema));
+  check('pause remains present outside the auxiliary control cluster', cinema.indexOf('Pause — explore freely') < cinema.indexOf('data-aux-controls'));
+  check('stop remains present outside the auxiliary control cluster', cinema.indexOf('End tour') < cinema.indexOf('data-aux-controls'));
   check('hovering the bar keeps the chrome up', /!hovering/.test(cinema));
   check('keyboard focus inside the bar keeps the chrome up', /!focusWithin/.test(cinema));
   check('only GUIDED playback hides chrome (paused/roam always shows)', /guided && idle/.test(cinema));
   check('the fade respects reduced motion', /motion-reduce:transition-none/.test(cinema));
 
   // what stays on screen when the chrome rests
-  check('the caption stays when chrome hides (rendered outside the collapsible row)', /bd-msg-in/.test(cinema));
-  check('progress dots stay (the scrubber is always reachable)', /Go to stop \$\{i \+ 1\}/.test(cinema));
-  check('voice status stays visible in the dots row (warming the voice…)', /warming the voice/.test(cinema));
+  check('the caption stays when auxiliary controls soften', /bottom-\[var\(--tour-caption-bottom\)\]/.test(cinema));
+  check('the chapter dock stays visible', /aria-label="Story stops"/.test(cinema));
+  check('voice status stays visible beside the chapter dock (warming the voice…)', /warming the voice/.test(cinema));
+
+  const canvas = src('components', 'flowsheet', 'Canvas.tsx');
+  const workspace = src('components', 'workspace', 'Workspace.tsx');
+  check('the flowsheet exposes a cinematic safe-zone mode', /cinematic\?: boolean/.test(canvas));
+  check('the process legend yields while a tour is active', /cinematic \? 'opacity-0/.test(canvas));
+  check('zoom controls lift clear of mobile captions and retain desktop placement',
+    /cinematic \? 'bottom-\[180px\] sm:bottom-\[72px\]/.test(canvas));
+  check('the reference workspace activates the safe zone', /cinematic=\{director\.tour !== null\}/.test(workspace));
+  check('documentary playback hides the ordinary flow layer', /active=\{documentarySeconds === null && flowOn\}/.test(canvas));
+  check('documentary playback hides the ordinary flow control', /\{!cinematic && \(/.test(canvas));
+  check('documentary clicks pause at the selected unit instead of entering roam mode',
+    /director\.pauseAt\(f\)/.test(workspace) && !/director\.roamTo\(f\)/.test(workspace));
 }
 
 // ---------------------------------------------------------------------------
@@ -254,8 +263,8 @@ console.log('\nG. WIRING (the synced caption streams on every surface)');
 
   check('CinemaBar renders the SYNCED text, not the stop text', /\{shown\}/.test(cinema) && !/\{stop\.text\}/.test(cinema));
   check('the caret rides the tail while streaming', /streaming &&/.test(cinema) && /caret/.test(cinema));
-  check('the caption consumes director beat progress', /useSyncedCaption\(stop, director\.beatProgress\)/.test(cinema));
-  check('long captions follow the newest words (auto-scroll)', /el\.scrollTop = el\.scrollHeight/.test(cinema));
+  check('the caption consumes director beat progress', /useSyncedCaption\(\s*stop,\s*director\.beatProgress/.test(cinema));
+  check('caption cues replace and stream instead of accumulating as a paragraph', /captionTextAtWord/.test(src('lib', 'ui', 'useSyncedCaption.ts')));
 
   // globals: the caret blink joins the reduced-motion opt-outs
   const css = src('app', 'globals.css');
@@ -280,7 +289,8 @@ console.log('\nH. FIX PACK A (music level · breathing camera · the hero player
   // the bed is a VOLUME, not a switch
   check('prefs carry a music level 0..1 (the old boolean migrates)', /musicLevel/.test(audio) && /p\.music === false/.test(audio));
   check('level 0 IS off — the bed effect keys on the derived boolean', /const musicOn = prefs\.musicLevel > 0/.test(audio));
-  check('dragging the level never restarts the bed (separate effects)', /\}, \[active, musicOn\]\);/.test(audio) && /\}, \[prefs\.musicLevel\]\);/.test(audio));
+  check('dragging the level never restarts the bed (separate effects)', /\}, \[active, musicOn\]\);/.test(audio) && /\}, \[prefs\.musicLevel, musicIntensity\]\);/.test(audio));
+  check('pause stops the music bed with guided playback', /shouldRunTourAudio\(tour !== null, pace, playing\)/.test(dir));
   check('TourMusic.setLevel ramps the master gain smoothly', /setLevel\(v: number\)/.test(music) && /linearRampToValueAtTime\(Math\.max\(lv, 0\.0001\)/.test(music));
   check('ducking stays proportional (the duck node sits before the level)', /this\.duck\.connect\(this\.out\)/.test(music));
 
@@ -294,7 +304,6 @@ console.log('\nH. FIX PACK A (music level · breathing camera · the hero player
   check('BuildCanvas.fit is a flight, not a cut (shared tween)', /tweenView\(viewRef\.current, to/.test(build));
   check('FlowsheetCanvas.fit is a flight, not a cut (eased rAF)',
     /cameraEase\(t, t0, 560\)/.test(fcanvas) && /from\.w \+ \(target\.w - from\.w\) \* e/.test(fcanvas));
-  check('mobile tour zoom controls clear the caption', /cinematic \? 'bottom-\[180px\] sm:bottom-\[72px\]/.test(fcanvas));
 
   // the narrator's voice can be SEEN
   check('narrator.amplitude() exposes the live loudness (0..1)', /amplitude\(\): number \| null/.test(narr));

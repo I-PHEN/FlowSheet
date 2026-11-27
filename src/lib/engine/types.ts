@@ -67,6 +67,22 @@ export interface Kpis {
   productSpecies?: string;
   /** family-defined headline KPIs, rendered generically by every panel */
   familyKpis?: Array<{ label: string; value: string; raw?: number }>;
+  /** distillation KPIs */
+  distillateTpd?: number;
+  benzeneRecovery?: number;
+  reboilerMW?: number;
+  condenserMW?: number;
+  q?: number;
+  alpha?: number;
+  rmin?: number;
+  xD?: number;
+  xB?: number;
+  /** flash separation KPIs */
+  vaporFraction?: number;
+  nh3Recovery?: number;
+  liquidPurity?: number;
+  liquidTpd?: number;
+  chillerDutyMW?: number;
   /** mol fraction NH3 in liquid product */
   productPurityMol: number;
   /** wt fraction */
@@ -117,4 +133,20 @@ export interface PlantResult {
   warnings: string[];
   /** H2/N2 controller residual (target - actual) */
   h2n2Err: number | null;
+  /** Optional stage-by-stage distillation column profile (for 2D/3D tray visuals) */
+  columnProfile?: {
+    stages: number;
+    feedStage: number;
+    xD: number;
+    xB: number;
+    reflux: number;
+    rmin: number;
+    pinched: boolean;
+    boilupRatio: number;
+    stageX: number[];
+    stageY: number[];
+    stageT: number[];
+    lightLabel: string;
+    heavyLabel: string;
+  };
 }

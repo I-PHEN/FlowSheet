@@ -31,7 +31,7 @@ function probe(name: string, spec: typeof DISTILL_BASE) {
   console.log(
     `col : xD=${pct(model.xD)} xB=${pct(model.xB)} D=${model.D.toFixed(1)} B=${model.B.toFixed(1)} ` +
       `q=${model.q.toFixed(3)} alpha=${model.alpha.toFixed(2)} Rmin=${model.Rmin.toFixed(3)} Nmin=${model.Nmin.toFixed(1)} ` +
-      `boilup=${model.Vbar.toFixed(1)} feedOpt=${model.feedStageOptimal} pinched=${model.pinched} starved=${model.starved}`,
+      `boilup=${model.Vbar.toFixed(1)} feedOpt=${model.feedStageOptimal} pinched=${model.pinched}`,
   );
   console.log(
     `duty: Qc=${(model.QcKJh / 3.6e6).toFixed(2)} MW  Qr=${(model.QrKJh / 3.6e6).toFixed(2)} MW  ` +

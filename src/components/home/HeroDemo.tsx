@@ -399,8 +399,8 @@ export function HeroDemo() {
             )}
           </div>
           <span
-            className="mt-[2px] flex h-[26px] w-[26px] shrink-0 items-center justify-center rounded-lg text-[13px] font-bold"
-            style={{ background: C.ink, color: C.paper }}
+            className="mt-[2px] flex h-[26px] w-[26px] shrink-0 items-center justify-center rounded-lg border text-[13px] font-bold"
+            style={{ background: C.accent, color: C.onAccent, borderColor: C.accentLine }}
             aria-hidden="true"
           >
             →

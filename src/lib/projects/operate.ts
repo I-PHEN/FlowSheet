@@ -76,6 +76,7 @@ function operatingField(def: ReturnType<typeof getUnitType>): SpecField | null {
   const by = (pred: (f: SpecField) => boolean) => numeric.find(pred) ?? null;
   return (
     by((f) => f.key === 'outletT') ??
+    by((f) => f.key === 'reflux') ??
     by(isNamedPressureField) ??
     by(isTempField) ??
     by(isPressureField)

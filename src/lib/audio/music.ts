@@ -61,6 +61,9 @@ class TourMusic {
   private comp: DynamicsCompressorNode | null = null;
   private noiseBuf: AudioBuffer | null = null;
   private noise: AudioBufferSourceNode | null = null;
+  private trackEl: HTMLAudioElement | null = null;
+  private trackSrc: MediaElementAudioSourceNode | null = null;
+  private trackUrl: string | null = '/audio/distillation-theme.mp3';
   private timer: ReturnType<typeof setInterval> | null = null;
   private nextTime = 0; // audio-clock time of the next 16th
   private step = 0; // 16th-note counter within the 4-bar loop (0..63)
@@ -68,6 +71,20 @@ class TourMusic {
   private ducked = false;
   private baseVolume = 0.5;
   state: MusicState = 'stopped';
+
+  /** Set custom soundtrack path (or null to use procedural lo-fi generator) */
+  setTrack(url: string | null): void {
+    if (this.trackUrl === url) return;
+    this.trackUrl = url;
+    if (this.trackEl) {
+      this.trackEl.pause();
+      this.trackEl = null;
+      this.trackSrc = null;
+    }
+    if (this.state === 'running') {
+      void this.start();
+    }
+  }
 
   /** the shared AudioContext (created lazily, resumed on user gesture) */
   context(): AudioContext | null {
@@ -106,8 +123,34 @@ class TourMusic {
     this.out!.gain.setValueAtTime(0.0001, ctx.currentTime);
     this.out!.gain.linearRampToValueAtTime(this.baseVolume, ctx.currentTime + 1.4);
 
-    this.startNoiseBed(ctx);
-    this.timer = setInterval(() => this.schedule(), TICK_MS);
+    if (this.trackUrl && typeof window !== 'undefined' && typeof window.Audio !== 'undefined') {
+      try {
+        if (!this.trackEl) {
+          this.trackEl = new Audio(this.trackUrl);
+          this.trackEl.loop = true;
+          this.trackEl.crossOrigin = 'anonymous';
+          this.trackEl.preload = 'auto';
+        }
+        if (!this.trackSrc && this.ctx && this.duck) {
+          try {
+            this.trackSrc = this.ctx.createMediaElementSource(this.trackEl);
+            this.trackSrc.connect(this.duck);
+          } catch {
+            // Already connected or browser restrictions
+          }
+        }
+        this.trackEl.currentTime = 0;
+        const playPromise = this.trackEl.play();
+        if (playPromise) playPromise.catch(() => {});
+      } catch {
+        // Fallback to procedural synth if media fails
+        this.startNoiseBed(ctx);
+        this.timer = setInterval(() => this.schedule(), TICK_MS);
+      }
+    } else {
+      this.startNoiseBed(ctx);
+      this.timer = setInterval(() => this.schedule(), TICK_MS);
+    }
     this.state = 'running';
   }
 
@@ -115,6 +158,12 @@ class TourMusic {
     if (this.timer !== null) {
       clearInterval(this.timer);
       this.timer = null;
+    }
+    if (this.trackEl) {
+      try {
+        this.trackEl.pause();
+        this.trackEl.currentTime = 0;
+      } catch {}
     }
     this.state = 'stopped';
     const ctx = this.ctx;

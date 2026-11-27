@@ -18,7 +18,8 @@ import Link from 'next/link';
 import { toast } from 'sonner';
 import { Copy, Download, Pencil, Plus, Trash2, Upload } from 'lucide-react';
 import { C } from '@/lib/design/tokens';
-import { MiniFlow, miniLayout } from './MiniFlow';
+import { Diagram } from '@/components/flowsheet/Diagram';
+import { compileGraphToPlantLayout } from '@/lib/flowsheet/graphLayout';
 import {
   deletePlant,
   exportRecord,
@@ -79,12 +80,12 @@ function verdictChip(rec: PlantRecord) {
   return (
     <span
       className="flex items-center gap-1.5 rounded-full border px-2 py-0.5"
-      style={{ borderColor: C.bandLine, background: C.paperA95 }}
+      style={{ borderColor: C.chipBorder, backgroundColor: C.chipBg }}
       title={`Critic verdict: ${word} — ${rec.verdict.score}/100`}
       aria-label={`Critic verdict ${word}, score ${rec.verdict.score} out of 100`}
     >
       <ScoreRing score={rec.verdict.score} color={color} />
-      <span className="font-mono text-[9px] font-bold tracking-wider" style={{ color: C.inkSoft }}>
+      <span className="font-mono text-[11px] font-bold tracking-wider" style={{ color: C.chipText }}>
         CRITIC {rec.verdict.score}/100
       </span>
     </span>
@@ -92,16 +93,8 @@ function verdictChip(rec: PlantRecord) {
 }
 
 const Thumb = memo(function Thumb({ rec }: { rec: PlantRecord }) {
-  const { canvas, units, streams } = miniLayout(rec.graph);
-  return (
-    <MiniFlow
-      canvas={canvas}
-      units={units}
-      streams={streams}
-      dots
-      className="block h-full w-full"
-    />
-  );
+  const layout = compileGraphToPlantLayout(rec.graph, { stageAspect: 1.6, title: rec.name });
+  return <Diagram static layout={layout} />;
 });
 
 /** the ghost flowsheet — a PFD outline that pencils itself in, holds, and
@@ -171,7 +164,7 @@ function IconBtn({
       aria-label={label}
       title={label}
       onClick={onClick}
-      className="flex h-7 w-7 items-center justify-center rounded-md border transition-transform hover:scale-110"
+      className="focus-ring flex h-7 w-7 items-center justify-center rounded-md border transition-transform hover:scale-110"
       style={{ borderColor: C.bandLine, background: C.paperA95, color: C.ink }}
     >
       {children}
@@ -264,19 +257,19 @@ export function ProjectsGrid() {
     <section className="mt-16 sm:mt-20" aria-label="Your projects">
       <div className="mb-3 flex items-baseline justify-between gap-3">
         <h2
-          className="text-[11px] font-bold uppercase tracking-[0.16em]"
-          style={{ color: C.inkSoft }}
+          className="text-[12px] font-bold uppercase tracking-[0.14em]"
+          style={{ color: C.textSecondary }}
         >
           Your projects{' '}
-          <span className="ml-1 font-mono text-[10px] tracking-wider" style={{ color: C.inkFaint }}>
+          <span className="ml-1 font-mono text-[11px] tracking-wider" style={{ color: C.textMuted }}>
             {plants.length}
           </span>
         </h2>
         <button
           type="button"
           onClick={() => fileRef.current?.click()}
-          className="flex items-center gap-1.5 text-[11.5px] font-bold transition-opacity hover:opacity-70"
-          style={{ color: C.inkSoft }}
+          className="focus-ring flex items-center gap-1.5 rounded-md px-2 py-1 text-[12px] font-bold transition-opacity hover:opacity-75"
+          style={{ color: C.textSecondary }}
         >
           <Upload className="h-3.5 w-3.5" aria-hidden="true" />
           Import
@@ -299,8 +292,12 @@ export function ProjectsGrid() {
             whisper of what a click starts */}
         <Link
           href="/plant/builder"
-          className="card-lift group flex min-h-[240px] flex-col items-center justify-center gap-2 rounded-2xl border border-dashed px-4"
-          style={{ borderColor: C.inkFaint, background: 'transparent' }}
+          className="card-lift focus-ring group flex min-h-[240px] flex-col items-center justify-center gap-2 border border-dashed px-4"
+          style={{
+            borderColor: C.diagramWellBorder,
+            borderRadius: C.radiusLg,
+            backgroundColor: C.bgElevated,
+          }}
         >
           <GhostSketch />
           <span
@@ -321,17 +318,24 @@ export function ProjectsGrid() {
           <Link
             key={rec.id}
             href={`/plant/p/${rec.id}`}
-            className="card-lift group relative overflow-hidden rounded-2xl border"
-            style={{ borderColor: C.bandLine, background: C.paper, boxShadow: 'var(--fs-card-shadow)' }}
+            className="card-lift focus-ring group relative flex flex-col justify-between overflow-hidden border"
+            style={{
+              borderColor: C.glassBorder,
+              borderRadius: C.radiusLg,
+              backgroundColor: C.bgElevated,
+              boxShadow: 'var(--fs-card-shadow)',
+            }}
           >
-            {/* the thumbnail sits the way every prebuilt card's does: a
-                canvas mat inside the card, the flowsheet on a WHITE sheet
-                with a hairline and a soft shadow — never raw on the page
-                gray (round 68: one card grammar for every plant) */}
-            <div className="relative aspect-[16/10] p-2.5" style={{ background: C.canvas }}>
+            {/* thumbnail */}
+            <div className="relative aspect-[16/10] p-2.5" style={{ backgroundColor: C.diagramWellBg }}>
               <div
-                className="h-full w-full origin-center overflow-hidden rounded-lg border transition-transform duration-300 group-hover:scale-[1.02]"
-                style={{ borderColor: C.bandLine, background: C.sheet, boxShadow: 'var(--fs-tip-shadow)' }}
+                className="h-full w-full origin-center overflow-hidden border transition-transform duration-300 group-hover:scale-[1.02]"
+                style={{
+                  borderColor: C.diagramWellBorder,
+                  borderRadius: C.radiusSm,
+                  backgroundColor: C.sheet,
+                  boxShadow: 'var(--fs-tip-shadow)',
+                }}
               >
                 <Thumb rec={rec} />
               </div>
@@ -359,21 +363,24 @@ export function ProjectsGrid() {
                 </IconBtn>
               </div>
             </div>
-            <div className="border-t p-4" style={{ borderColor: C.bandLine }}>
+            <div className="border-t p-4" style={{ borderColor: C.glassBorder }}>
               <div className="flex items-center gap-2">
-                <span className="truncate text-[14px] font-bold" style={{ color: C.ink }}>
+                <span className="truncate text-[14.5px] font-bold" style={{ color: C.textPrimary }}>
                   {rec.name}
                 </span>
-                <span className="ml-auto shrink-0 font-mono text-[10px]" style={{ color: C.inkFaint }}>
+                <span className="ml-auto shrink-0 font-mono text-[11px]" style={{ color: C.textMuted }}>
                   {fmtDate(rec.updatedAt)}
                 </span>
               </div>
-              <div className="mt-1.5 flex items-center gap-2">
-                <span className="font-mono text-[10px] tracking-wider" style={{ color: C.inkSoft }}>
-                  {rec.graph.units.length} {rec.graph.units.length === 1 ? 'UNIT' : 'UNITS'} ·{' '}
+              <div className="mt-2 flex flex-wrap items-center gap-1.5">
+                <span
+                  className="rounded-md border px-2 py-0.5 font-mono text-[11px] font-semibold"
+                  style={{ borderColor: C.chipBorder, backgroundColor: C.chipBg, color: C.chipText }}
+                >
+                  {rec.graph.units.length} {rec.graph.units.length === 1 ? 'unit' : 'units'} ·{' '}
                   {rec.graph.streams.filter((s) => !s.implicit).length}{' '}
-                  {rec.graph.streams.filter((s) => !s.implicit).length === 1 ? 'STREAM' : 'STREAMS'}
-                  {rec.productionTpd != null ? ` · ${Math.round(rec.productionTpd).toLocaleString()} T/D` : ''}
+                  {rec.graph.streams.filter((s) => !s.implicit).length === 1 ? 'stream' : 'streams'}
+                  {rec.productionTpd != null ? ` · ${Math.round(rec.productionTpd).toLocaleString()} t/d` : ''}
                 </span>
                 <span className="ml-auto">{verdictChip(rec)}</span>
               </div>

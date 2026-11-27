@@ -1,13 +1,6 @@
 /**
- * Local project store — IndexedDB, per-user, no accounts.
- *
- * localStorage capped us at ~5 MB and stringifies the whole library on
- * every save; IndexedDB gives structured records, key-pathed access and
- * room to grow. Every call is SSR-safe (returns empty/idle off-browser).
- *
- * The legacy `psp.library.v1` strip from the old builder is folded in
- * automatically, once, on first touch — the original key is left intact
- * so nothing is ever destroyed by a migration.
+ * Write-through project store — IndexedDB (instant offline cache) synced
+ * cleanly with SQLite via `/api/plants` for durability and shareable URLs.
  */
 
 import type { FlowGraph } from '@/lib/engine/graph';
@@ -25,6 +18,7 @@ const DB_NAME = 'flowsheet';
 const STORE = 'plants';
 const DB_VERSION = 1;
 const MIGRATED_KEY = 'fs.legacy.migrated';
+const SYNC_TIMEOUT_MS = 4500;
 
 function openDb(): Promise<IDBDatabase> {
   return new Promise((resolve, reject) => {
@@ -50,6 +44,106 @@ async function tx<T>(mode: IDBTransactionMode, run: (store: IDBObjectStore) => I
     req.onerror = () => reject(req.error ?? new Error('indexedDB request failed'));
     t.oncomplete = () => db.close();
   });
+}
+
+async function idbGetAll(): Promise<PlantRecord[]> {
+  try {
+    const all = await tx<PlantRecord[]>('readonly', (s) => s.getAll() as IDBRequest<PlantRecord[]>);
+    return (Array.isArray(all) ? all : [])
+      .filter((r) => r && Array.isArray(r.graph?.units))
+      .map((r) => ({ ...r, kpis: safeKpis(r.kpis) }));
+  } catch {
+    return [];
+  }
+}
+
+async function idbGet(id: string): Promise<PlantRecord | null> {
+  try {
+    const rec = await tx<PlantRecord | undefined>('readonly', (s) => s.get(id) as IDBRequest<PlantRecord | undefined>);
+    if (!rec) return null;
+    return { ...rec, kpis: safeKpis(rec.kpis) };
+  } catch {
+    return null;
+  }
+}
+
+async function idbPut(rec: PlantRecord): Promise<void> {
+  try {
+    await tx('readwrite', (s) => s.put(rec) as IDBRequest<IDBValidKey>);
+  } catch {
+    // ignore IndexedDB failures in restricted browsers
+  }
+}
+
+async function idbDelete(id: string): Promise<void> {
+  try {
+    await tx('readwrite', (s) => s.delete(id) as IDBRequest<undefined>);
+  } catch {
+    // ignore
+  }
+}
+
+async function apiListPlants(ownerId: string): Promise<PlantRecord[] | null> {
+  if (typeof window === 'undefined') return null;
+  try {
+    const res = await fetch(`/api/plants?ownerId=${encodeURIComponent(ownerId)}`, {
+      cache: 'no-store',
+      signal: AbortSignal.timeout(SYNC_TIMEOUT_MS),
+    });
+    if (!res.ok) return null;
+    const data = (await res.json()) as { plants?: PlantRecord[] };
+    return Array.isArray(data.plants) ? data.plants : null;
+  } catch {
+    return null;
+  }
+}
+
+async function apiGetPlant(id: string): Promise<PlantRecord | null> {
+  if (typeof window === 'undefined') return null;
+  try {
+    const res = await fetch(`/api/plants/${encodeURIComponent(id)}`, {
+      cache: 'no-store',
+      signal: AbortSignal.timeout(SYNC_TIMEOUT_MS),
+    });
+    if (!res.ok) return null;
+    const data = (await res.json()) as { plant?: PlantRecord };
+    return data.plant && Array.isArray(data.plant.graph?.units)
+      ? { ...data.plant, kpis: safeKpis(data.plant.kpis) }
+      : null;
+  } catch {
+    return null;
+  }
+}
+
+async function apiPutPlant(rec: PlantRecord): Promise<boolean> {
+  if (typeof window === 'undefined') return false;
+  try {
+    const res = await fetch(`/api/plants/${encodeURIComponent(rec.id)}`, {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(rec),
+      signal: AbortSignal.timeout(SYNC_TIMEOUT_MS),
+    });
+    return res.ok;
+  } catch (err) {
+    console.warn('[projects/store] server save failed (retained in IndexedDB):', (err as Error).message);
+    return false;
+  }
+}
+
+async function apiDeletePlant(id: string, ownerId: string): Promise<void> {
+  if (typeof window === 'undefined') return;
+  try {
+    await fetch(
+      `/api/plants/${encodeURIComponent(id)}?ownerId=${encodeURIComponent(ownerId)}`,
+      {
+        method: 'DELETE',
+        signal: AbortSignal.timeout(SYNC_TIMEOUT_MS),
+      },
+    );
+  } catch {
+    // non-fatal
+  }
 }
 
 /** one-shot: fold the legacy localStorage library into the store */
@@ -80,36 +174,70 @@ export async function ensureMigrated(): Promise<void> {
 export async function listPlants(): Promise<PlantRecord[]> {
   if (typeof window === 'undefined' || !('indexedDB' in window)) return [];
   await ensureMigrated();
-  try {
-    const all = await tx<PlantRecord[]>('readonly', (s) => s.getAll() as IDBRequest<PlantRecord[]>);
-    return (Array.isArray(all) ? all : [])
-      .filter((r) => r && Array.isArray(r.graph?.units))
-      .map((r) => ({ ...r, kpis: safeKpis(r.kpis) }))
-      .sort((a, b) => (b.updatedAt ?? '').localeCompare(a.updatedAt ?? ''));
-  } catch {
-    return [];
+
+  const ownerId = getOwnerId();
+  const [localList, remoteList] = await Promise.all([idbGetAll(), apiListPlants(ownerId)]);
+
+  if (!remoteList) {
+    return localList.sort((a, b) => (b.updatedAt ?? '').localeCompare(a.updatedAt ?? ''));
   }
+
+  const byId = new Map<string, PlantRecord>();
+  const remoteMap = new Map(remoteList.map((r) => [r.id, r]));
+
+  for (const r of remoteList) {
+    byId.set(r.id, { ...r, kpis: safeKpis(r.kpis) });
+  }
+
+  for (const local of localList) {
+    const remote = remoteMap.get(local.id);
+    if (!remote) {
+      byId.set(local.id, local);
+      if (local.ownerId === ownerId) {
+        void apiPutPlant(local);
+      }
+    } else if ((local.updatedAt ?? '') > (remote.updatedAt ?? '')) {
+      byId.set(local.id, local);
+      if (local.ownerId === ownerId) {
+        void apiPutPlant(local);
+      }
+    }
+  }
+
+  // Warm IndexedDB with any server records missing or newer locally
+  for (const rec of remoteList) {
+    const local = localList.find((l) => l.id === rec.id);
+    if (!local || (rec.updatedAt ?? '') > (local.updatedAt ?? '')) {
+      void idbPut(rec);
+    }
+  }
+
+  return Array.from(byId.values()).sort((a, b) =>
+    (b.updatedAt ?? '').localeCompare(a.updatedAt ?? ''),
+  );
 }
 
 export async function getPlant(id: string): Promise<PlantRecord | null> {
   if (typeof window === 'undefined' || !('indexedDB' in window)) return null;
-  try {
-    const rec = await tx<PlantRecord | undefined>('readonly', (s) => s.get(id) as IDBRequest<PlantRecord | undefined>);
-    if (!rec) return null;
-    // records written by other paths (or older schema moments) get the same
-    // mercy as imports: partial numbers are dropped, not crashed on
-    return { ...rec, kpis: safeKpis(rec.kpis) };
-  } catch {
-    return null;
+  const [local, remote] = await Promise.all([idbGet(id), apiGetPlant(id)]);
+
+  if (remote && (!local || (remote.updatedAt ?? '') >= (local.updatedAt ?? ''))) {
+    void idbPut(remote);
+    return remote;
   }
+  return local ?? remote ?? null;
 }
 
 export async function putPlant(rec: PlantRecord): Promise<void> {
-  await tx('readwrite', (s) => s.put(rec) as IDBRequest<IDBValidKey>);
+  if (typeof window !== 'undefined' && 'indexedDB' in window) {
+    await tx('readwrite', (s) => s.put(rec) as IDBRequest<IDBValidKey>);
+  }
+  await apiPutPlant(rec);
 }
 
 export async function deletePlant(id: string): Promise<void> {
-  await tx('readwrite', (s) => s.delete(id) as IDBRequest<undefined>);
+  await idbDelete(id);
+  await apiDeletePlant(id, getOwnerId());
 }
 
 /** find a legacy record by its old slug (pre-migration `?load=slug` links) */

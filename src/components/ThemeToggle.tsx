@@ -42,8 +42,12 @@ export function ThemeToggle() {
       onClick={() => setTheme(dark ? 'light' : 'dark')}
       aria-label={label}
       title={label}
-      className="hover-band flex h-8 w-8 shrink-0 items-center justify-center rounded-full border"
-      style={{ borderColor: C.bandLine, color: C.ink }}
+      className="hover-band focus-ring flex h-8 w-8 shrink-0 items-center justify-center rounded-full border transition-colors"
+      style={{
+        borderColor: C.glassBorder,
+        background: C.bgElevated,
+        color: C.textPrimary,
+      }}
     >
       {dark ? <Sun size={15} strokeWidth={2} /> : <Moon size={15} strokeWidth={2} />}
     </button>

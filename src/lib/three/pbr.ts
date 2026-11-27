@@ -1,0 +1,677 @@
+/**
+ * Procedural offscreen-canvas PBR texture & material generator.
+ *
+ * 100% deterministic and offline-safe (zero external asset downloads).
+ * Produces tangent-space normal maps via finite-difference heightfields,
+ * anisotropic brushed stainless steel, sand-cast steel, triangular-pitch
+ * perforated sieve decks, bar walkway grating, Bourdon gauge faces, and
+ * studio pad textures.
+ */
+
+import * as THREE from 'three';
+
+function mulberry32(seed: number) {
+  let a = seed >>> 0;
+  return () => {
+    a |= 0;
+    a = (a + 0x6d2b79f5) | 0;
+    let t = Math.imul(a ^ (a >>> 15), 1 | a);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+/** Converts a seamless 2D scalar heightfield [0..1] into a tangent-space normal map. */
+function normalFromHeight(
+  heights: Float32Array,
+  w: number,
+  h: number,
+  strength: number,
+): THREE.DataTexture {
+  const data = new Uint8Array(w * h * 4);
+  const at = (x: number, y: number) => {
+    const wx = ((x % w) + w) % w;
+    const wy = ((y % h) + h) % h;
+    return heights[wy * w + wx];
+  };
+
+  for (let y = 0; y < h; y++) {
+    for (let x = 0; x < w; x++) {
+      const dx =
+        (at(x + 1, y - 1) + 2 * at(x + 1, y) + at(x + 1, y + 1)) -
+        (at(x - 1, y - 1) + 2 * at(x - 1, y) + at(x - 1, y + 1));
+      const dy =
+        (at(x - 1, y + 1) + 2 * at(x, y + 1) + at(x + 1, y + 1)) -
+        (at(x - 1, y - 1) + 2 * at(x, y - 1) + at(x + 1, y - 1));
+      let nx = -dx * strength;
+      let ny = -dy * strength;
+      let nz = 1;
+      const inv = 1 / Math.hypot(nx, ny, nz);
+      nx *= inv;
+      ny *= inv;
+      nz *= inv;
+      const idx = (y * w + x) * 4;
+      data[idx] = Math.round((nx * 0.5 + 0.5) * 255);
+      data[idx + 1] = Math.round((ny * 0.5 + 0.5) * 255);
+      data[idx + 2] = Math.round((nz * 0.5 + 0.5) * 255);
+      data[idx + 3] = 255;
+    }
+  }
+
+  const tex = new THREE.DataTexture(data, w, h, THREE.RGBAFormat);
+  tex.wrapS = THREE.RepeatWrapping;
+  tex.wrapT = THREE.RepeatWrapping;
+  tex.colorSpace = THREE.NoColorSpace;
+  tex.magFilter = THREE.LinearFilter;
+  tex.minFilter = THREE.LinearMipmapLinearFilter;
+  tex.generateMipmaps = true;
+  tex.needsUpdate = true;
+  return tex;
+}
+
+function roughnessFromValues(
+  vals: Float32Array,
+  w: number,
+  h: number,
+): THREE.DataTexture {
+  const data = new Uint8Array(w * h * 4);
+  for (let i = 0; i < w * h; i++) {
+    const v = Math.round(Math.max(0, Math.min(1, vals[i])) * 255);
+    const idx = i * 4;
+    data[idx] = v;
+    data[idx + 1] = v;
+    data[idx + 2] = v;
+    data[idx + 3] = 255;
+  }
+  const tex = new THREE.DataTexture(data, w, h, THREE.RGBAFormat);
+  tex.wrapS = THREE.RepeatWrapping;
+  tex.wrapT = THREE.RepeatWrapping;
+  tex.colorSpace = THREE.NoColorSpace;
+  tex.magFilter = THREE.LinearFilter;
+  tex.minFilter = THREE.LinearMipmapLinearFilter;
+  tex.generateMipmaps = true;
+  tex.needsUpdate = true;
+  return tex;
+}
+
+export function createBrushedSteelMaps(repeatX = 3, repeatY = 3) {
+  const w = 256;
+  const h = 256;
+  const rand = mulberry32(4109);
+  const heights = new Float32Array(w * h);
+  const rough = new Float32Array(w * h);
+
+  // Subtle horizontal rolling-mill bands + 2600 anisotropic micro-streaks
+  for (let y = 0; y < h; y++) {
+    const band = Math.sin((y / h) * Math.PI * 16) * 0.08 + (rand() - 0.5) * 0.14;
+    for (let x = 0; x < w; x++) {
+      heights[y * w + x] = 0.5 + band;
+      rough[y * w + x] = 0.30 + band * 0.18;
+    }
+  }
+  for (let k = 0; k < 2600; k++) {
+    const y = Math.floor(rand() * h);
+    const x0 = Math.floor(rand() * w);
+    const len = 18 + Math.floor(rand() * 90);
+    const amp = (rand() - 0.5) * 0.38;
+    for (let dx = 0; dx < len; dx++) {
+      const idx = y * w + ((x0 + dx) % w);
+      heights[idx] += amp;
+      rough[idx] -= amp * 0.12;
+    }
+  }
+
+  const normalMap = normalFromHeight(heights, w, h, 1.35);
+  const roughnessMap = roughnessFromValues(rough, w, h);
+  normalMap.repeat.set(repeatX, repeatY);
+  roughnessMap.repeat.set(repeatX, repeatY);
+  return { normalMap, roughnessMap };
+}
+
+export function createCastMetalMaps(repeat = 4) {
+  const w = 128;
+  const h = 128;
+  const rand = mulberry32(9917);
+  const heights = new Float32Array(w * h);
+  const rough = new Float32Array(w * h);
+
+  for (let i = 0; i < w * h; i++) {
+    const n = (rand() - 0.5) * 0.55;
+    heights[i] = 0.5 + n;
+    rough[i] = 0.56 + n * 0.18;
+  }
+
+  const normalMap = normalFromHeight(heights, w, h, 1.6);
+  const roughnessMap = roughnessFromValues(rough, w, h);
+  normalMap.repeat.set(repeat, repeat);
+  roughnessMap.repeat.set(repeat, repeat);
+  return { normalMap, roughnessMap };
+}
+
+export function createSievePlateMaps() {
+  const size = 512;
+  const canvas = document.createElement('canvas');
+  canvas.width = size;
+  canvas.height = size;
+  const ctx = canvas.getContext('2d')!;
+
+  // Brushed stainless base
+  ctx.fillStyle = '#9ea5ae';
+  ctx.fillRect(0, 0, size, size);
+  const rand = mulberry32(7331);
+  for (let i = 0; i < 900; i++) {
+    const y = rand() * size;
+    ctx.strokeStyle = rand() > 0.5 ? 'rgba(255,255,255,0.08)' : 'rgba(20,24,30,0.08)';
+    ctx.beginPath();
+    ctx.moveTo(0, y);
+    ctx.lineTo(size, y);
+    ctx.stroke();
+  }
+
+  // Triangular-pitch sieve tray perforations (22×22 cells)
+  const heights = new Float32Array(size * size).fill(0.8);
+  const pitch = size / 22;
+  const rowStep = pitch * 0.866;
+  const holeR = pitch * 0.25;
+
+  const holes: Array<[number, number]> = [];
+  const rows = Math.ceil(size / rowStep) + 1;
+  for (let r = 0; r < rows; r++) {
+    const y = r * rowStep;
+    const xOff = r % 2 === 0 ? 0 : pitch * 0.5;
+    for (let c = -1; c <= 23; c++) {
+      const x = c * pitch + xOff;
+      holes.push([x, y]);
+    }
+  }
+
+  for (const [hx, hy] of holes) {
+    // subtle chamfer highlight around orifice
+    ctx.fillStyle = '#6b727d';
+    ctx.beginPath();
+    ctx.arc(hx, hy, holeR * 1.15, 0, Math.PI * 2);
+    ctx.fill();
+
+    // dark deep perforation
+    ctx.fillStyle = '#181c22';
+    ctx.beginPath();
+    ctx.arc(hx, hy, holeR, 0, Math.PI * 2);
+    ctx.fill();
+
+    const minX = Math.max(0, Math.floor(hx - holeR * 1.3));
+    const maxX = Math.min(size - 1, Math.ceil(hx + holeR * 1.3));
+    const minY = Math.max(0, Math.floor(hy - holeR * 1.3));
+    const maxY = Math.min(size - 1, Math.ceil(hy + holeR * 1.3));
+    for (let y = minY; y <= maxY; y++) {
+      for (let x = minX; x <= maxX; x++) {
+        const d = Math.hypot(x - hx, y - hy);
+        if (d < holeR) heights[y * size + x] = 0.05;
+        else if (d < holeR * 1.25) heights[y * size + x] = 0.45;
+      }
+    }
+  }
+
+  const map = new THREE.CanvasTexture(canvas);
+  map.colorSpace = THREE.SRGBColorSpace;
+  map.wrapS = THREE.RepeatWrapping;
+  map.wrapT = THREE.RepeatWrapping;
+  map.anisotropy = 4;
+
+  const normalMap = normalFromHeight(heights, size, size, 1.5);
+  return { map, normalMap };
+}
+
+export function createGratingMaps(repeatX = 14, repeatY = 4) {
+  const size = 128;
+  const colorCanvas = document.createElement('canvas');
+  colorCanvas.width = size;
+  colorCanvas.height = size;
+  const cctx = colorCanvas.getContext('2d')!;
+
+  const alphaCanvas = document.createElement('canvas');
+  alphaCanvas.width = size;
+  alphaCanvas.height = size;
+  const actx = alphaCanvas.getContext('2d')!;
+
+  cctx.fillStyle = '#6f7782';
+  cctx.fillRect(0, 0, size, size);
+  actx.fillStyle = '#000000';
+  actx.fillRect(0, 0, size, size);
+
+  // Bearing bars & twisted cross rods
+  actx.fillStyle = '#ffffff';
+  cctx.fillStyle = '#8b939e';
+  const step = 32;
+  for (let i = 0; i < size; i += step) {
+    cctx.fillRect(i, 0, 7, size);
+    actx.fillRect(i, 0, 7, size);
+    cctx.fillRect(0, i, size, 5);
+    actx.fillRect(0, i, size, 5);
+    // crisp top edge highlight
+    cctx.fillStyle = '#b4bcc7';
+    cctx.fillRect(i, 0, 2, size);
+    cctx.fillStyle = '#8b939e';
+  }
+
+  const map = new THREE.CanvasTexture(colorCanvas);
+  map.colorSpace = THREE.SRGBColorSpace;
+  map.wrapS = THREE.RepeatWrapping;
+  map.wrapT = THREE.RepeatWrapping;
+  map.repeat.set(repeatX, repeatY);
+
+  const alphaMap = new THREE.CanvasTexture(alphaCanvas);
+  alphaMap.colorSpace = THREE.NoColorSpace;
+  alphaMap.wrapS = THREE.RepeatWrapping;
+  alphaMap.wrapT = THREE.RepeatWrapping;
+  alphaMap.repeat.set(repeatX, repeatY);
+
+  return { map, alphaMap };
+}
+
+export function createGaugeDialTexture(
+  label: string,
+  valueText: string,
+  unit: string,
+  fraction = 0.52,
+): THREE.CanvasTexture {
+  const size = 256;
+  const canvas = document.createElement('canvas');
+  canvas.width = size;
+  canvas.height = size;
+  const ctx = canvas.getContext('2d')!;
+  const cx = size / 2;
+  const cy = size / 2;
+  const r = size * 0.45;
+
+  // Enamel white dial face
+  ctx.fillStyle = '#f8fafc';
+  ctx.beginPath();
+  ctx.arc(cx, cy, r, 0, Math.PI * 2);
+  ctx.fill();
+
+  ctx.strokeStyle = '#1e293b';
+  ctx.lineWidth = 4;
+  ctx.stroke();
+
+  // Safe green zone & red overpressure arc (from 135° to 405°)
+  const startA = Math.PI * 0.75;
+  const spanA = Math.PI * 1.5;
+  ctx.strokeStyle = '#15803d';
+  ctx.lineWidth = 7;
+  ctx.beginPath();
+  ctx.arc(cx, cy, r * 0.8, startA, startA + spanA * 0.75);
+  ctx.stroke();
+
+  ctx.strokeStyle = '#b91c1c';
+  ctx.lineWidth = 7;
+  ctx.beginPath();
+  ctx.arc(cx, cy, r * 0.8, startA + spanA * 0.75, startA + spanA);
+  ctx.stroke();
+
+  // Graduated ticks
+  for (let i = 0; i <= 24; i++) {
+    const a = startA + (i / 24) * spanA;
+    const major = i % 4 === 0;
+    const r0 = r * (major ? 0.66 : 0.73);
+    const r1 = r * 0.86;
+    ctx.strokeStyle = '#0f172a';
+    ctx.lineWidth = major ? 3 : 1.5;
+    ctx.beginPath();
+    ctx.moveTo(cx + Math.cos(a) * r0, cy + Math.sin(a) * r0);
+    ctx.lineTo(cx + Math.cos(a) * r1, cy + Math.sin(a) * r1);
+    ctx.stroke();
+  }
+
+  // Typography
+  ctx.fillStyle = '#334155';
+  ctx.font = 'bold 20px monospace';
+  ctx.textAlign = 'center';
+  ctx.fillText(label, cx, cy - 26);
+
+  ctx.fillStyle = '#0f172a';
+  ctx.font = 'bold 28px monospace';
+  ctx.fillText(valueText, cx, cy + 54);
+
+  ctx.fillStyle = '#64748b';
+  ctx.font = 'bold 18px sans-serif';
+  ctx.fillText(unit, cx, cy + 78);
+
+  // Needle
+  const clamped = Math.max(0.03, Math.min(0.97, fraction));
+  const needleA = startA + clamped * spanA;
+  ctx.strokeStyle = '#dc2626';
+  ctx.lineWidth = 5;
+  ctx.lineCap = 'round';
+  ctx.beginPath();
+  ctx.moveTo(cx - Math.cos(needleA) * 18, cy - Math.sin(needleA) * 18);
+  ctx.lineTo(cx + Math.cos(needleA) * (r * 0.72), cy + Math.sin(needleA) * (r * 0.72));
+  ctx.stroke();
+
+  // Brass pivot cap
+  ctx.fillStyle = '#ca8a04';
+  ctx.beginPath();
+  ctx.arc(cx, cy, 11, 0, Math.PI * 2);
+  ctx.fill();
+
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.anisotropy = 4;
+  return tex;
+}
+
+export function createStudioFloorMaps(dark: boolean) {
+  const size = 512;
+  const canvas = document.createElement('canvas');
+  canvas.width = size;
+  canvas.height = size;
+  const ctx = canvas.getContext('2d')!;
+  const rand = mulberry32(dark ? 1123 : 5521);
+
+  ctx.fillStyle = dark ? '#12151a' : '#dde3ea';
+  ctx.fillRect(0, 0, size, size);
+
+  // Subtle concrete/epoxy troweled speckle
+  for (let i = 0; i < 3200; i++) {
+    const x = rand() * size;
+    const y = rand() * size;
+    const s = 1 + rand() * 3;
+    ctx.fillStyle = dark
+      ? rand() > 0.5
+        ? 'rgba(255,255,255,0.018)'
+        : 'rgba(0,0,0,0.09)'
+      : rand() > 0.5
+        ? 'rgba(255,255,255,0.20)'
+        : 'rgba(29,36,44,0.035)';
+    ctx.fillRect(x, y, s, s);
+  }
+
+  // Faint architectural expansion joint lines
+  ctx.strokeStyle = dark ? 'rgba(255,255,255,0.04)' : 'rgba(29,36,44,0.06)';
+  ctx.lineWidth = 1.5;
+  ctx.strokeRect(0.5, 0.5, size - 1, size - 1);
+
+  const map = new THREE.CanvasTexture(canvas);
+  map.colorSpace = THREE.SRGBColorSpace;
+  map.wrapS = THREE.RepeatWrapping;
+  map.wrapT = THREE.RepeatWrapping;
+  map.repeat.set(12, 12);
+  map.anisotropy = 4;
+  return { map };
+}
+
+export interface IndustrialMaterialSet {
+  stainlessShell: THREE.MeshStandardMaterial;
+  stainlessCutInner: THREE.MeshStandardMaterial;
+  stainlessMachinedRim: THREE.MeshStandardMaterial;
+  carbonSteelDark: THREE.MeshStandardMaterial;
+  flangeSteel: THREE.MeshStandardMaterial;
+  gasketDark: THREE.MeshStandardMaterial;
+  boltSteel: THREE.MeshStandardMaterial;
+  copperTube: THREE.MeshStandardMaterial;
+  brass: THREE.MeshStandardMaterial;
+  glassShell: THREE.MeshPhysicalMaterial;
+  sightGlass: THREE.MeshPhysicalMaterial;
+  insulatedJacket: THREE.MeshStandardMaterial;
+  valveRed: THREE.MeshStandardMaterial;
+  cwBlue: THREE.MeshStandardMaterial;
+  steamAmber: THREE.MeshStandardMaterial;
+  feedGreen: THREE.MeshStandardMaterial;
+  productEmerald: THREE.MeshStandardMaterial;
+  safetyYellow: THREE.MeshStandardMaterial;
+  gratingMat: THREE.MeshStandardMaterial;
+  sieveMat: THREE.MeshStandardMaterial;
+  castIron: THREE.MeshStandardMaterial;
+  chromeBezel: THREE.MeshStandardMaterial;
+  dispose: () => void;
+}
+
+export function createIndustrialMaterialSet(dark: boolean): IndustrialMaterialSet {
+  const brushed = createBrushedSteelMaps(3, 3);
+  const cast = createCastMetalMaps(4);
+  const sieve = createSievePlateMaps();
+  const grating = createGratingMaps(14, 4);
+
+  const textures: THREE.Texture[] = [
+    brushed.normalMap,
+    brushed.roughnessMap,
+    cast.normalMap,
+    cast.roughnessMap,
+    sieve.map,
+    sieve.normalMap,
+    grating.map,
+    grating.alphaMap,
+  ];
+
+  const stainlessShell = new THREE.MeshStandardMaterial({
+    color: dark ? '#c4cad2' : '#cfd4dc',
+    metalness: 0.88,
+    roughness: 0.30,
+    normalMap: brushed.normalMap,
+    normalScale: new THREE.Vector2(0.18, 0.18),
+    roughnessMap: brushed.roughnessMap,
+    envMapIntensity: 1.35,
+  });
+
+  const stainlessCutInner = new THREE.MeshStandardMaterial({
+    color: dark ? '#9aa2ad' : '#aeb5bf',
+    metalness: 0.84,
+    roughness: 0.36,
+    normalMap: brushed.normalMap,
+    normalScale: new THREE.Vector2(0.14, 0.14),
+    side: THREE.DoubleSide,
+    envMapIntensity: 1.15,
+  });
+
+  const stainlessMachinedRim = new THREE.MeshStandardMaterial({
+    color: '#d9dde3',
+    metalness: 0.92,
+    roughness: 0.18,
+    envMapIntensity: 1.5,
+  });
+
+  const carbonSteelDark = new THREE.MeshStandardMaterial({
+    color: '#3e444d',
+    metalness: 0.65,
+    roughness: 0.54,
+    normalMap: cast.normalMap,
+    normalScale: new THREE.Vector2(0.24, 0.24),
+    roughnessMap: cast.roughnessMap,
+    envMapIntensity: 1.0,
+  });
+
+  const flangeSteel = new THREE.MeshStandardMaterial({
+    color: '#b6bcc5',
+    metalness: 0.86,
+    roughness: 0.34,
+    normalMap: brushed.normalMap,
+    normalScale: new THREE.Vector2(0.12, 0.12),
+    envMapIntensity: 1.25,
+  });
+
+  const gasketDark = new THREE.MeshStandardMaterial({
+    color: '#1b1f24',
+    metalness: 0.1,
+    roughness: 0.85,
+  });
+
+  const boltSteel = new THREE.MeshStandardMaterial({
+    color: '#525861',
+    metalness: 0.9,
+    roughness: 0.25,
+    envMapIntensity: 1.3,
+  });
+
+  const copperTube = new THREE.MeshStandardMaterial({
+    color: '#b87449',
+    metalness: 0.88,
+    roughness: 0.26,
+    normalMap: brushed.normalMap,
+    normalScale: new THREE.Vector2(0.12, 0.12),
+    envMapIntensity: 1.4,
+  });
+
+  const brass = new THREE.MeshStandardMaterial({
+    color: '#c9a23b',
+    metalness: 0.86,
+    roughness: 0.28,
+    envMapIntensity: 1.3,
+  });
+
+  // Alpha-blended borosilicate glass (fast & optically clean over stacked trays)
+  const glassShell = new THREE.MeshPhysicalMaterial({
+    color: dark ? '#b8dcf8' : '#d6ebff',
+    transparent: true,
+    opacity: 0.15,
+    roughness: 0.04,
+    metalness: 0.0,
+    clearcoat: 1.0,
+    clearcoatRoughness: 0.04,
+    envMapIntensity: 1.45,
+    side: THREE.DoubleSide,
+    depthWrite: false,
+  });
+
+  const sightGlass = new THREE.MeshPhysicalMaterial({
+    color: '#dff0ff',
+    transparent: true,
+    opacity: 0.28,
+    roughness: 0.05,
+    metalness: 0.0,
+    clearcoat: 1.0,
+    envMapIntensity: 1.4,
+    depthWrite: false,
+  });
+
+  const insulatedJacket = new THREE.MeshStandardMaterial({
+    color: '#cbd1d9',
+    metalness: 0.62,
+    roughness: 0.42,
+    normalMap: brushed.normalMap,
+    normalScale: new THREE.Vector2(0.1, 0.1),
+  });
+
+  const valveRed = new THREE.MeshStandardMaterial({
+    color: '#b92d22',
+    metalness: 0.22,
+    roughness: 0.42,
+    envMapIntensity: 1.0,
+  });
+
+  const cwBlue = new THREE.MeshStandardMaterial({
+    color: '#1d6fa5',
+    metalness: 0.35,
+    roughness: 0.42,
+  });
+
+  const steamAmber = new THREE.MeshStandardMaterial({
+    color: '#c26518',
+    metalness: 0.35,
+    roughness: 0.42,
+  });
+
+  const feedGreen = new THREE.MeshStandardMaterial({
+    color: '#2b7a4f',
+    metalness: 0.35,
+    roughness: 0.42,
+  });
+
+  const productEmerald = new THREE.MeshStandardMaterial({
+    color: '#1c8353',
+    metalness: 0.35,
+    roughness: 0.42,
+  });
+
+  const safetyYellow = new THREE.MeshStandardMaterial({
+    color: '#e59c14',
+    metalness: 0.25,
+    roughness: 0.46,
+  });
+
+  const gratingMat = new THREE.MeshStandardMaterial({
+    map: grating.map,
+    alphaMap: grating.alphaMap,
+    alphaTest: 0.45,
+    metalness: 0.72,
+    roughness: 0.42,
+    side: THREE.DoubleSide,
+  });
+
+  const sieveMat = new THREE.MeshStandardMaterial({
+    map: sieve.map,
+    normalMap: sieve.normalMap,
+    normalScale: new THREE.Vector2(0.45, 0.45),
+    metalness: 0.78,
+    roughness: 0.36,
+    side: THREE.DoubleSide,
+  });
+
+  const castIron = new THREE.MeshStandardMaterial({
+    color: '#30343b',
+    metalness: 0.55,
+    roughness: 0.66,
+    normalMap: cast.normalMap,
+    normalScale: new THREE.Vector2(0.32, 0.32),
+    roughnessMap: cast.roughnessMap,
+  });
+
+  const chromeBezel = new THREE.MeshStandardMaterial({
+    color: '#e2e6ec',
+    metalness: 0.94,
+    roughness: 0.14,
+    envMapIntensity: 1.6,
+  });
+
+  const mats: THREE.Material[] = [
+    stainlessShell,
+    stainlessCutInner,
+    stainlessMachinedRim,
+    carbonSteelDark,
+    flangeSteel,
+    gasketDark,
+    boltSteel,
+    copperTube,
+    brass,
+    glassShell,
+    sightGlass,
+    insulatedJacket,
+    valveRed,
+    cwBlue,
+    steamAmber,
+    feedGreen,
+    productEmerald,
+    safetyYellow,
+    gratingMat,
+    sieveMat,
+    castIron,
+    chromeBezel,
+  ];
+
+  return {
+    stainlessShell,
+    stainlessCutInner,
+    stainlessMachinedRim,
+    carbonSteelDark,
+    flangeSteel,
+    gasketDark,
+    boltSteel,
+    copperTube,
+    brass,
+    glassShell,
+    sightGlass,
+    insulatedJacket,
+    valveRed,
+    cwBlue,
+    steamAmber,
+    feedGreen,
+    productEmerald,
+    safetyYellow,
+    gratingMat,
+    sieveMat,
+    castIron,
+    chromeBezel,
+    dispose: () => {
+      mats.forEach((m) => m.dispose());
+      textures.forEach((t) => t.dispose());
+    },
+  };
+}

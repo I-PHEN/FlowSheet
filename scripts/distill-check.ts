@@ -40,7 +40,7 @@ function full(spec: DistillSpec) {
   return { r, model, k: distillKpis(r, model) };
 }
 
-console.log('\nA. BASE CASE (500 kmol/h, z=0.45, N=14, nf=8, R=2.5, xD=0.97)');
+console.log('\nA. BASE CASE (500 kmol/h, z=0.45, N=14, nf=7, R=2.5, xD=0.97)');
 const base = full(DISTILL_BASE);
 {
   const { r, model, k } = base;
@@ -54,7 +54,7 @@ const base = full(DISTILL_BASE);
   check(`recovery in [90%, 99%] (${pct(k.benzeneRecovery)})`, k.benzeneRecovery > 0.9 && k.benzeneRecovery < 0.99);
   check(`α in textbook window [2.1, 2.6] (${model.alpha.toFixed(2)})`, model.alpha > 2.1 && model.alpha < 2.6);
   check(`Rmin in [1.2, 2.0] (${model.Rmin.toFixed(2)})`, model.Rmin > 1.2 && model.Rmin < 2.0);
-  check(`feed tray 8 is optimal at base (got ${model.feedStageOptimal})`, model.feedStageOptimal === 8);
+  check(`feed tray 7 is optimal at base (got ${model.feedStageOptimal})`, model.feedStageOptimal === 7);
   check(`q near saturated liquid (${model.q.toFixed(2)})`, model.q > 0.8 && model.q <= 1.05);
   check(`top cooler than bottom (${(model.Ttop - 273.15).toFixed(0)} < ${(model.Tbot - 273.15).toFixed(0)} °C)`, model.Ttop < model.Tbot);
   const dTot = tot(r.streams.S03.n);
@@ -104,7 +104,7 @@ console.log('\nB. LEVER PHYSICS');
   const lean = full({ ...DISTILL_BASE, zBenzene: 0.3 });
   check(`leaner feed raises Rmin (${lean.model.Rmin.toFixed(2)} > ${base.model.Rmin.toFixed(2)})`, lean.model.Rmin > base.model.Rmin);
 
-  const pure = full({ ...DISTILL_BASE, xD: 0.995, stages: 26, reflux: 3.5 });
+  const pure = full({ ...DISTILL_BASE, xD: 0.995, stages: 26, reflux: 3.5, feedStage: 10 });
   check(`99.5% spec achievable with stages+reflux (xB=${pct(pure.k.xB)})`, pure.k.xB < 0.06);
   check('99.5% closes the benzene balance (all light overhead)', Math.abs(pure.model.D - (500 * 0.45) / 0.995) < 0.5);
 

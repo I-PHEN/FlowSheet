@@ -72,6 +72,55 @@ export const C = {
   warn: 'var(--fs-warn)',
   /** failed verdicts (critic FAIL) — light: #A03A26 rust · dark: #E0785F coral */
   fail: 'var(--fs-fail)',
+  /** textbook cooling water utility — light: #1D6FA5 · dark: #5AB0E8 */
+  cw: 'var(--fs-cw)',
+  /** textbook chilled refrigerant utility — light: #0E8799 · dark: #4CC6D6 */
+  refrig: 'var(--fs-refrig)',
+  /** textbook steam / thermal duty accent — light: #B45309 · dark: #F0A346 */
+  energy: 'var(--fs-energy)',
+  /** textbook energy duty badge surface — light: #FEF3C7 · dark: rgba(240,163,70,0.14) */
+  energyBg: 'var(--fs-energy-bg)',
+
+  // ---- Refined Glass Design System tokens ----
+  surface0: 'var(--surface-0)',
+  surface1: 'var(--surface-1)',
+  surface2: 'var(--surface-2)',
+  bgBase: 'var(--bg-base)',
+  bgElevated: 'var(--bg-elevated)',
+  glassBg: 'var(--glass-bg)',
+  glassBgStrong: 'var(--glass-bg-strong)',
+  glassBorder: 'var(--glass-border)',
+  glassHighlight: 'var(--glass-highlight)',
+  glassShadow: 'var(--glass-shadow)',
+  navBg: 'var(--nav-bg)',
+  navBorder: 'var(--nav-border)',
+  navShadow: 'var(--nav-shadow)',
+  cardStageBg: 'var(--card-stage-bg)',
+  cardStageBorder: 'var(--card-stage-border)',
+  diagramWellBg: 'var(--diagram-well-bg)',
+  diagramWellBorder: 'var(--diagram-well-border)',
+  chipBg: 'var(--chip-bg)',
+  chipText: 'var(--chip-text)',
+  chipBorder: 'var(--chip-border)',
+  ctaBg: 'var(--cta-bg)',
+  ctaText: 'var(--cta-text)',
+  ctaBorder: 'var(--cta-border)',
+  ctaShadow: 'var(--cta-shadow)',
+  textPrimary: 'var(--text-primary)',
+  textSecondary: 'var(--text-secondary)',
+  textMuted: 'var(--text-muted)',
+  accentPrimary: 'var(--accent-primary)',
+  onAccentPrimary: 'var(--on-accent-primary)',
+  accentSecondary: 'var(--accent-secondary)',
+  accentGlow: 'var(--accent-glow)',
+  statusRunning: 'var(--status-running)',
+  statusSuccess: 'var(--status-success)',
+  statusWarning: 'var(--status-warning)',
+  statusError: 'var(--status-error)',
+  radiusSm: 'var(--radius-10)',
+  radiusMd: 'var(--radius-14)',
+  radiusLg: 'var(--radius-20)',
+  radiusXl: 'var(--radius-28)',
 } as const;
 
 /** stream class → service color + dash pattern */

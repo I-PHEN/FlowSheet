@@ -15,6 +15,10 @@ export type UnitKind =
   | 'furnace'
   | 'secondary'
   | 'hex'
+  | 'condenser'
+  | 'reboiler'
+  | 'heater'
+  | 'chiller'
   | 'reactor'
   | 'column'
   | 'dcolumn'
@@ -53,6 +57,8 @@ export interface StreamEdge {
   cls: string;
   /** fractional position along the polyline for the number pill */
   labelAt?: number;
+  /** optional textbook stream name micro-label next to the number pill */
+  streamLabel?: string;
 }
 
 export const CANVAS = { w: 1800, h: 880 };
@@ -71,7 +77,7 @@ export const UNITS: UnitNode[] = [
   { id: 'E1', tag: 'E-101', label: 'WASTE HEAT BOILER', x: 585, y: 196, w: 64, h: 56, kind: 'hex' },
   // ---- band 2: shift & purification ----
   { id: 'R3', tag: 'R-104', label: 'HIGH-TEMP SHIFT', x: 740, y: 176, w: 60, h: 80, kind: 'reactor' },
-  { id: 'E4', tag: 'E-102', label: 'INTERCOOLER', x: 860, y: 196, w: 64, h: 56, kind: 'hex' },
+  { id: 'E4', tag: 'E-102', label: 'INTERCOOLER', x: 860, y: 196, w: 64, h: 56, kind: 'condenser' },
   { id: 'R4', tag: 'R-105', label: 'LOW-TEMP SHIFT', x: 990, y: 176, w: 60, h: 80, kind: 'reactor' },
   { id: 'V1', tag: 'V-101', label: 'KNOCKOUT DRUM', x: 1110, y: 198, w: 72, h: 52, kind: 'drum' },
   { id: 'A1', tag: 'C-101', label: 'CO2 REMOVAL', x: 1230, y: 116, w: 72, h: 160, kind: 'column' },
@@ -82,7 +88,7 @@ export const UNITS: UnitNode[] = [
   { id: 'M2', tag: 'M-102', label: 'LOOP MIXER', x: 1350, y: 560, w: 64, h: 48, kind: 'mixer' },
   { id: 'E3', tag: 'E-103', label: 'FEED PREHEATER', x: 1190, y: 600, w: 64, h: 56, kind: 'hex' },
   { id: 'R6', tag: 'R-107', label: 'SYNTHESIS CONVERTER', x: 990, y: 470, w: 100, h: 190, kind: 'converter' },
-  { id: 'E2', tag: 'E-104', label: 'CONDENSATION TRAIN', x: 810, y: 600, w: 70, h: 56, kind: 'hex' },
+  { id: 'E2', tag: 'E-104', label: 'CONDENSATION TRAIN', x: 810, y: 600, w: 70, h: 56, kind: 'condenser' },
   { id: 'V3', tag: 'V-103', label: 'NH3 SEPARATOR', x: 620, y: 500, w: 84, h: 130, kind: 'vdrum' },
   { id: 'SP1', tag: 'SP-101', label: 'PURGE SPLIT', x: 450, y: 590, w: 56, h: 48, kind: 'splitter' },
   { id: 'C2', tag: 'K-102', label: 'CIRCULATOR', x: 250, y: 620, w: 60, h: 56, kind: 'compressor' },
@@ -90,35 +96,35 @@ export const UNITS: UnitNode[] = [
 
 export const STREAMS: StreamEdge[] = [
   // feeds
-  { id: 'S01', pts: [[24, 176], [52, 176], [52, 202], [80, 202]], cls: 'feed', labelAt: 0.06 },
-  { id: 'S02', pts: [[24, 248], [52, 248], [52, 226], [80, 226]], cls: 'feed', labelAt: 0.06 },
+  { id: 'S01', pts: [[24, 176], [52, 176], [52, 202], [96, 202]], cls: 'feed', labelAt: 0.06 },
+  { id: 'S02', pts: [[24, 248], [52, 248], [52, 226], [96, 226]], cls: 'feed', labelAt: 0.06 },
   // front end
-  { id: 'S03', pts: [[144, 214], [200, 214]], cls: 'syngas', labelAt: 0.5 },
-  { id: 'S04', pts: [[350, 214], [430, 214]], cls: 'syngas', labelAt: 0.5 },
-  { id: 'S05', pts: [[478, 36], [478, 150]], cls: 'feed', labelAt: 0.12 },
-  { id: 'S06', pts: [[526, 214], [556, 214], [556, 224], [585, 224]], cls: 'syngas' },
-  { id: 'S07', pts: [[649, 224], [694, 224], [694, 216], [740, 216]], cls: 'syngas' },
-  { id: 'S08', pts: [[800, 216], [830, 216], [830, 224], [860, 224]], cls: 'syngas' },
-  { id: 'S09', pts: [[924, 224], [958, 224], [958, 216], [990, 216]], cls: 'syngas' },
-  { id: 'S10', pts: [[1050, 216], [1080, 216], [1080, 224], [1110, 224]], cls: 'syngas' },
-  { id: 'S11', pts: [[1182, 224], [1206, 224], [1206, 250], [1230, 250]], cls: 'syngas' },
+  { id: 'S03', pts: [[129, 214], [206, 214]], cls: 'syngas', labelAt: 0.5 },
+  { id: 'S04', pts: [[344, 214], [452, 214]], cls: 'syngas', labelAt: 0.5 },
+  { id: 'S05', pts: [[478, 36], [478, 152]], cls: 'feed', labelAt: 0.12 },
+  { id: 'S06', pts: [[504, 214], [556, 214], [556, 224], [587, 224]], cls: 'syngas' },
+  { id: 'S07', pts: [[647, 224], [694, 224], [694, 216], [746, 216]], cls: 'syngas' },
+  { id: 'S08', pts: [[794, 216], [830, 216], [830, 224], [862, 224]], cls: 'syngas' },
+  { id: 'S09', pts: [[922, 224], [958, 224], [958, 216], [996, 216]], cls: 'syngas' },
+  { id: 'S10', pts: [[1044, 216], [1080, 216], [1080, 224], [1112, 224]], cls: 'syngas' },
+  { id: 'S11', pts: [[1180, 224], [1206, 224], [1206, 250], [1236, 250]], cls: 'syngas' },
   { id: 'S12', pts: [[1146, 250], [1146, 330]], cls: 'water', labelAt: 0.6 },
-  { id: 'S13', pts: [[1302, 150], [1330, 150], [1330, 216], [1360, 216]], cls: 'syngas' },
-  { id: 'S14', pts: [[1266, 276], [1266, 340]], cls: 'co2', labelAt: 0.55 },
-  { id: 'S15', pts: [[1420, 216], [1450, 216], [1450, 224], [1480, 224]], cls: 'syngas' },
-  { id: 'S16', pts: [[1552, 236], [1558, 236], [1558, 470]], cls: 'syngas', labelAt: 0.5 },
+  { id: 'S13', pts: [[1296, 150], [1330, 150], [1330, 216], [1366, 216]], cls: 'syngas' },
+  { id: 'S14', pts: [[1266, 274], [1266, 340]], cls: 'co2', labelAt: 0.55 },
+  { id: 'S15', pts: [[1414, 216], [1450, 216], [1450, 224], [1482, 224]], cls: 'syngas' },
+  { id: 'S16', pts: [[1550, 236], [1558, 236], [1558, 484]], cls: 'syngas', labelAt: 0.5 },
   { id: 'S17', pts: [[1516, 250], [1516, 330]], cls: 'water', labelAt: 0.6 },
   // synthesis loop
-  { id: 'S18', pts: [[1520, 502], [1470, 502], [1470, 584], [1414, 584]], cls: 'syngas', labelAt: 0.35 },
-  { id: 'S19', pts: [[1350, 584], [1300, 584], [1300, 628], [1254, 628]], cls: 'loopgas' },
-  { id: 'S20', pts: [[1190, 628], [1140, 628], [1140, 565], [1090, 565]], cls: 'loopgas' },
-  { id: 'S21', pts: [[1040, 660], [1040, 706], [920, 706], [920, 628], [880, 628]], cls: 'loopgas', labelAt: 0.28 },
-  { id: 'S22', pts: [[810, 628], [760, 628], [760, 565], [704, 565]], cls: 'loopgas' },
-  { id: 'S24', pts: [[662, 630], [662, 780]], cls: 'product', labelAt: 0.5 },
-  { id: 'S25', pts: [[620, 565], [560, 565], [560, 614], [506, 614]], cls: 'loopgas' },
-  { id: 'S26', pts: [[478, 638], [478, 730]], cls: 'purge', labelAt: 0.55 },
-  { id: 'S27', pts: [[450, 614], [380, 614], [380, 648], [310, 648]], cls: 'loopgas' },
-  { id: 'S23', pts: [[250, 648], [60, 648], [60, 800], [1550, 800], [1550, 654], [1382, 654], [1382, 608]], cls: 'loopgas', labelAt: 0.42 },
+  { id: 'S18', pts: [[1523, 502], [1470, 502], [1470, 584], [1399, 584]], cls: 'syngas', labelAt: 0.35 },
+  { id: 'S19', pts: [[1365, 584], [1300, 584], [1300, 628], [1252, 628]], cls: 'loopgas' },
+  { id: 'S20', pts: [[1192, 628], [1140, 628], [1140, 565], [1082, 565]], cls: 'loopgas' },
+  { id: 'S21', pts: [[1040, 656], [1040, 706], [920, 706], [920, 628], [878, 628]], cls: 'loopgas', labelAt: 0.28 },
+  { id: 'S22', pts: [[812, 628], [760, 628], [760, 565], [702, 565]], cls: 'loopgas' },
+  { id: 'S24', pts: [[662, 628], [662, 780]], cls: 'product', labelAt: 0.5 },
+  { id: 'S25', pts: [[622, 565], [560, 565], [560, 614], [495, 614]], cls: 'loopgas' },
+  { id: 'S26', pts: [[478, 631], [478, 730]], cls: 'purge', labelAt: 0.55 },
+  { id: 'S27', pts: [[461, 614], [380, 614], [380, 648], [307, 648]], cls: 'loopgas' },
+  { id: 'S23', pts: [[253, 648], [60, 648], [60, 800], [1550, 800], [1550, 654], [1382, 654], [1382, 601]], cls: 'loopgas', labelAt: 0.42 },
 ];
 
 /** feed / product annotations drawn at the canvas margin */

@@ -1,29 +1,37 @@
 /**
- * POST /api/agent/build/stop — cancel a running build job.
- *
- * Marks the job aborted; the orchestrator polls the flag at its phase/turn
- * boundaries and ends the session honestly (system message + done event
- * with the partial graph). Idempotent: stopping a finished or unknown job
- * is a no-op so racing clients can't trip over each other.
+ * POST /api/agent/build/stop — cancel a running build job (in memory + DB).
  */
 
 import { NextRequest } from 'next/server';
-import { getJob } from '@/lib/agent/jobStore';
+import { stopJob } from '@/lib/agent/jobStore';
+import { checkRateLimitDurable, requestClientKey } from '@/lib/server/rateLimit';
+import { readJsonWithLimit, stopJobSchema } from '@/lib/server/validation';
 
 export const runtime = 'nodejs';
 
 export async function POST(req: NextRequest) {
-  let jobId: unknown;
-  try {
-    const body = (await req.json()) as { jobId?: unknown } | null;
-    jobId = body?.jobId;
-  } catch {
-    jobId = null;
+  const clientKey = requestClientKey(req);
+  const quota = await checkRateLimitDurable(`stop:${clientKey}`, 30, 60_000);
+  if (!quota.allowed) {
+    return Response.json(
+      { error: 'Too many stop requests' },
+      { status: 429, headers: { 'Retry-After': String(quota.retryAfterSeconds) } },
+    );
   }
-  if (typeof jobId !== 'string' || jobId.length === 0) {
-    return Response.json({ error: 'a "jobId" string is required' }, { status: 400 });
+
+  const rawBody = await readJsonWithLimit(req, 4_096);
+  if (!rawBody.ok) {
+    return Response.json({ error: rawBody.error }, { status: rawBody.status });
   }
-  const job = getJob(jobId);
-  if (job && !job.finished) job.stop();
+
+  const parsed = stopJobSchema.safeParse(rawBody.data);
+  if (!parsed.success) {
+    return Response.json(
+      { error: parsed.error.issues[0]?.message ?? 'a "jobId" string is required' },
+      { status: 400 },
+    );
+  }
+
+  await stopJob(parsed.data.jobId);
   return Response.json({ ok: true });
 }

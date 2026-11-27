@@ -23,6 +23,7 @@ import { C, STREAM_STYLE, STREAM_W } from '@/lib/design/tokens';
 import type { FlowGraph } from '@/lib/engine/graph';
 import { getUnitType } from '@/lib/engine/registry';
 import { buildGrid, roundedPath, routeStream, type RRect } from '@/lib/flowsheet/route';
+import { glyphFor } from '@/lib/flowsheet/glyphs';
 import { UnitSymbol } from '@/components/flowsheet/Symbols';
 import type { UnitKind, UnitNode } from '@/lib/flowsheet/layout';
 
@@ -331,6 +332,10 @@ const KIND_SIZE: Record<UnitKind, { w: number; h: number }> = {
   furnace: { w: 112, h: 88 },
   secondary: { w: 88, h: 86 },
   hex: { w: 66, h: 54 },
+  condenser: { w: 66, h: 54 },
+  chiller: { w: 66, h: 54 },
+  heater: { w: 66, h: 54 },
+  reboiler: { w: 76, h: 54 },
   reactor: { w: 58, h: 72 },
   column: { w: 64, h: 116 },
   dcolumn: { w: 78, h: 148 },
@@ -341,7 +346,8 @@ const KIND_SIZE: Record<UnitKind, { w: number; h: number }> = {
   source: { w: 50, h: 50 },
 };
 
-const kindOf = (type: string): UnitKind | undefined => TYPE_KIND[type];
+const kindOf = (type: string): UnitKind | undefined =>
+  getUnitType(type) ? glyphFor(type) : TYPE_KIND[type];
 const sizeOf = (u: { type: string }): { w: number; h: number } => {
   const k = kindOf(u.type);
   return (k && KIND_SIZE[k]) || { w: 118, h: 52 };

@@ -7,23 +7,24 @@
  * Learn (one mode, two paces): the guided tour is CINEMA — the director
  * flies the camera stop-to-stop, captions stream in the CinemaBar at the
  * bottom of the stage, and the narrator is owned by the page, so panels
- * may open and close freely. Clicking anything on the sheet mid-tour
- * drops into free roam (camera flies there, caption card appears);
- * RESUME returns to the thread. Operate stays the control room.
+ * may open and close freely. Clicking a unit during the documentary pauses
+ * on that unit without replacing the story; RESUME returns to the thread.
+ * Operate stays the control room.
  */
 
 import Link from 'next/link';
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useDeferredValue, useEffect, useMemo, useRef, useState } from 'react';
 import { PanelRight } from 'lucide-react';
 import { C } from '@/lib/design/tokens';
 import { baseCase, run } from '@/lib/engine';
 import type { PlantSpec } from '@/lib/engine/plant';
 import { REFERENCE_LAYOUT, STREAM_MAP, UNIT_MAP } from '@/lib/flowsheet/layout';
 import { bboxOf } from '@/lib/flowsheet/geom';
-import { UNIT_CONTENT, type Tour } from '@/lib/content/units';
+import { TOURS, UNIT_CONTENT, type Tour } from '@/lib/content/units';
 import { FlowsheetCanvas, type CanvasHandle } from '@/components/flowsheet/Canvas';
 import type { Focus } from '@/components/flowsheet/Diagram';
 import { ThemeToggle } from '@/components/ThemeToggle';
+import { AmbientBackground } from '@/components/ui/ambient-background';
 import { useTourDirector } from '@/lib/ui/tourDirector';
 import { useCinemaPanel } from '@/lib/ui/useCinemaPanel';
 import { CinemaBar } from '@/components/learn/CinemaBar';
@@ -50,10 +51,16 @@ export function Workspace() {
   const [mode, setMode] = useState<Mode>('learn');
   // the live plant specification — base case until a lever moves
   const [spec, setSpec] = useState<PlantSpec>(() => baseCase());
+  const deferredSpec = useDeferredValue(spec);
   // the whole canvas + every panel + every tooltip reads from this one solve
-  const result = useMemo(() => run(spec), [spec]);
-  const baseKpis = useMemo(() => run(baseCase()).kpis, []);
+  const result = useMemo(() => run(deferredSpec), [deferredSpec]);
+  const baseResult = useMemo(() => run(baseCase()), []);
+  const baseKpis = baseResult.kpis;
   const documentary = useMemo(() => makeReferenceNarrative(result), [result]);
+  const learnTours = useMemo(
+    () => [documentary, ...TOURS.filter((tour) => tour.id !== 'walkthrough')],
+    [documentary],
+  );
   const canvasRef = useRef<CanvasHandle>(null);
   const [selected, setSelected] = useState<Focus | null>(null);
   const [colors, setColors] = useState(false);
@@ -68,7 +75,7 @@ export function Workspace() {
     },
     [result],
   );
-  const director = useTourDirector(synthesize);
+  const director = useTourDirector(synthesize, { plantId: 'reference' });
   // tours collapse the panel for a full-screen view; the user's toggle still
   // works mid-tour and an untouched panel returns when the tour ends
   const { showPanel: panelOpen, togglePanel, openPanel } = useCinemaPanel(director.tour !== null);
@@ -113,8 +120,9 @@ export function Workspace() {
 
   const select = (f: Focus | null) => {
     if (f && director.tour) {
-      // a click during a tour = free roam: fly there, caption card, pause
-      director.roamTo(f);
+      // A documentary click is a bookmark. The selected unit remains ready
+      // for its deep panel when the learner ends the overview.
+      director.pauseAt(f);
     }
     setSelected(f);
   };
@@ -140,29 +148,35 @@ export function Workspace() {
       onReset={resetSpec}
     />
   ) : (
-    <TutorHome onTour={startTour} onColors={() => setColors(true)} remixHref="/plant/builder?remix=reference" />
+    <TutorHome
+      onTour={startTour}
+      onColors={() => setColors(true)}
+      remixHref="/plant/builder?remix=reference"
+      tours={learnTours}
+    />
   );
 
   return (
-    <div className="flex h-dvh flex-col" style={{ background: C.canvas }}>
-      {/* top bar */}
+    <div className="relative flex h-dvh flex-col overflow-hidden" style={{ backgroundColor: C.bgBase }}>
+      <AmbientBackground />
+
+      {/* floating Apple glass header */}
       <header
-        className="flex h-[54px] shrink-0 items-center gap-3 border-b px-3 sm:px-4"
-        style={{ background: C.paper, borderColor: C.bandLine }}
+        className="glass relative z-20 mx-3 mt-2.5 flex h-[52px] shrink-0 items-center gap-3 rounded-[16px] px-3.5 sm:px-4"
       >
         <Link
           href="/"
           aria-label="Back to library"
-          className="hover-band flex h-8 w-8 items-center justify-center rounded-lg border text-[14px] font-bold"
-          style={{ borderColor: C.bandLine, color: C.ink }}
+          className="focus-ring hover-band flex h-8 w-8 items-center justify-center rounded-[10px] border text-[14px] font-bold"
+          style={{ borderColor: C.glassBorder, color: C.textPrimary, backgroundColor: C.bgElevated }}
         >
           ←
         </Link>
         <div className="min-w-0">
-          <div className="truncate text-[14.5px] font-bold leading-tight" style={{ color: C.ink }}>
+          <div className="truncate text-[14.5px] font-bold leading-tight" style={{ color: C.textPrimary }}>
             Steam-Methane Reforming Plant
           </div>
-          <div className="hidden truncate text-[11px] leading-tight sm:block" style={{ color: C.inkSoft }}>
+          <div className="hidden truncate text-[11px] leading-tight sm:block" style={{ color: C.textSecondary }}>
             Reference plant · 1,000 t/d design · 19 units · 27 streams
           </div>
         </div>
@@ -170,8 +184,7 @@ export function Workspace() {
         <div className="ml-auto flex items-center gap-2">
           {/* mode switch */}
           <div
-            className="flex items-center rounded-full border p-0.5"
-            style={{ borderColor: C.bandLine, background: C.canvas }}
+            className="glass-pill flex items-center rounded-full p-0.5"
             role="tablist"
             aria-label="Workspace mode"
           >
@@ -179,8 +192,8 @@ export function Workspace() {
               role="tab"
               aria-selected={mode === 'learn'}
               onClick={enterLearn}
-              className="rounded-full px-3.5 py-1 text-[12px] font-bold"
-              style={mode === 'learn' ? { background: C.accent, color: C.onAccent, borderColor: C.accentLine } : { color: C.inkSoft }}
+              className="focus-ring rounded-full px-3.5 py-1 text-[12px] font-bold"
+              style={mode === 'learn' ? { background: C.bgElevated, color: C.textPrimary } : { color: C.textSecondary }}
             >
               Learn
             </button>
@@ -188,8 +201,8 @@ export function Workspace() {
               role="tab"
               aria-selected={mode === 'operate'}
               onClick={enterOperate}
-              className="rounded-full px-3.5 py-1 text-[12px] font-bold"
-              style={mode === 'operate' ? { background: C.accent, color: C.onAccent, borderColor: C.accentLine } : { color: C.inkSoft }}
+              className="focus-ring rounded-full px-3.5 py-1 text-[12px] font-bold"
+              style={mode === 'operate' ? { background: C.bgElevated, color: C.textPrimary } : { color: C.textSecondary }}
             >
               Operate
             </button>
@@ -199,11 +212,11 @@ export function Workspace() {
             onClick={togglePanel}
             aria-label={panelOpen ? 'Hide the side panel' : 'Show the side panel'}
             title={panelOpen ? 'Hide the side panel' : 'Show the side panel'}
-            className="hover-band flex h-8 w-8 items-center justify-center rounded-lg border"
+            className="focus-ring hover-band flex h-8 w-8 items-center justify-center rounded-[10px] border"
             style={{
-              borderColor: C.bandLine,
-              color: panelOpen ? C.ink : C.inkSoft,
-              background: panelOpen ? C.band : C.paper,
+              borderColor: panelOpen ? C.accentPrimary : C.glassBorder,
+              color: panelOpen ? C.textPrimary : C.textSecondary,
+              backgroundColor: panelOpen ? C.bgElevated : 'transparent',
             }}
           >
             <PanelRight size={15} />
@@ -214,19 +227,20 @@ export function Workspace() {
       </header>
 
       {/* main */}
-      <main className="relative flex min-h-0 flex-1">
+      <main className="relative z-10 flex min-h-0 flex-1">
         <div className="relative min-w-0 flex-1">
           <FlowsheetCanvas
             ref={canvasRef}
             layout={REFERENCE_LAYOUT}
             result={result}
-            selected={selected}
+            selected={director.tour && director.pace === 'guided' ? null : selected}
             spotlights={director.spotlights}
             cinematic={director.tour !== null}
             explanation={director.activeExplanation}
             explanationProgress={director.explanationProgress}
             explanationMetrics={director.activeMetrics}
             documentarySeconds={director.documentarySeconds}
+            operateMode={mode === 'operate'}
             onSelect={select}
           />
           {/* the tour lives on the stage — captions at the bottom, narration
@@ -237,8 +251,7 @@ export function Workspace() {
         {/* desktop panel */}
         {panelOpen && (
           <aside
-            className="hidden w-[380px] shrink-0 overflow-y-auto border-l p-5 lg:block"
-            style={{ background: C.paper, borderColor: C.bandLine }}
+            className="glass relative z-20 m-3 ml-0 hidden w-[380px] shrink-0 overflow-y-auto rounded-[20px] p-5 lg:block"
           >
             {panelBody}
           </aside>
@@ -247,14 +260,13 @@ export function Workspace() {
         {/* mobile sheet */}
         {panelOpen && (
           <aside
-            className="fixed inset-x-0 bottom-0 z-40 max-h-[62dvh] overflow-y-auto rounded-t-2xl border-t p-5 pb-8 shadow-2xl lg:hidden"
-            style={{ background: C.paper, borderColor: C.bandLine }}
+            className="glass-strong fixed inset-x-3 bottom-3 z-40 max-h-[62dvh] overflow-y-auto rounded-[20px] p-5 pb-8 lg:hidden"
           >
             {panelBody}
             <button
               onClick={() => openPanel(false)}
-              className="absolute right-4 top-4 rounded-md border px-2 py-0.5 text-[12px] font-bold"
-              style={{ borderColor: C.bandLine, color: C.inkSoft }}
+              className="focus-ring absolute right-4 top-4 rounded-md border px-2 py-0.5 text-[12px] font-bold"
+              style={{ borderColor: C.glassBorder, color: C.textSecondary }}
             >
               ✕
             </button>

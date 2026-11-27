@@ -13,51 +13,55 @@
  * - All SDK access stays server-side; the browser only fetches this route.
  */
 
-import ZAI from 'z-ai-web-dev-sdk';
-import { createHash } from 'crypto';
 import fs from 'fs';
 import path from 'path';
 import { toSpoken } from '@/lib/audio/spoken';
+import { voiceProvider } from '@/lib/audio/providers';
+import type { VoiceRequest, VoiceResult } from '@/lib/audio/tts';
+import { checkRateLimitDurable, requestClientKey } from '@/lib/server/rateLimit';
 
 export const runtime = 'nodejs';
 export const maxDuration = 120;
 
-const VOICE = 'jam'; // calm British narrator — explainer-video register
-const SPEED = 1.15; // measured ~87 wpm at 1.0; 1.15 ≈ a relaxed teaching pace
 const MAX_INPUT = 1200; // raw text we accept (spoken is trimmed to 1024)
-
-let zai: Awaited<ReturnType<typeof ZAI.create>> | null = null;
-async function client() {
-  if (!zai) zai = await ZAI.create();
-  return zai;
-}
+const STYLE =
+  'Orion is a calm, experienced British chemical engineer guiding a live documentary. ' +
+  'Speak warmly and clearly at about 130 words per minute. Build tension around engineering tradeoffs, ' +
+  'then leave short natural breaths after important numbers. Never sound like an advertisement.';
 
 /** rendered-audio cache, keyed by spoken text (bounded, LRU-ish) */
 const CACHE_MAX = 64;
+const DISK_MAX = 128;
 const cache = new Map<string, Buffer>();
 
-/** the disk tier — survives restarts and sandbox resets. Keyed by
- *  voice+speed+text so a voice change can never serve stale audio. */
+/** the disk tier — survives restarts and sandbox resets. */
 const DISK_DIR = path.join(process.cwd(), '.agent-cache', 'tts');
 
-function diskPath(spoken: string): string {
-  const h = createHash('sha256').update(`tts:${VOICE}:${SPEED}:${spoken}`).digest('hex');
-  return path.join(DISK_DIR, `${h}.wav`);
+function diskPath(key: string): string {
+  return path.join(DISK_DIR, `${key}.wav`);
 }
 
-function diskGet(spoken: string): Buffer | null {
+function diskGet(key: string): Buffer | null {
   try {
-    const buf = fs.readFileSync(diskPath(spoken));
+    const buf = fs.readFileSync(diskPath(key));
     return buf.length > 200 ? buf : null;
   } catch {
     return null;
   }
 }
 
-function diskSet(spoken: string, body: Buffer): void {
+function diskSet(key: string, body: Buffer): void {
   try {
     fs.mkdirSync(DISK_DIR, { recursive: true });
-    fs.writeFileSync(diskPath(spoken), body);
+    fs.writeFileSync(diskPath(key), body);
+    const files = fs
+      .readdirSync(DISK_DIR)
+      .filter((name) => name.endsWith('.wav'))
+      .map((name) => ({ name, mtime: fs.statSync(path.join(DISK_DIR, name)).mtimeMs }))
+      .sort((a, b) => a.mtime - b.mtime);
+    for (const stale of files.slice(0, Math.max(0, files.length - DISK_MAX))) {
+      fs.rmSync(path.join(DISK_DIR, stale.name), { force: true });
+    }
   } catch {
     // never let the cache fail a narration
   }
@@ -92,33 +96,34 @@ function clampSpoken(spoken: string): string {
   return cut.slice(0, 1000).trimEnd() + '.';
 }
 
-async function render(spoken: string): Promise<Buffer> {
-  const c = await client();
+export function isTtsRateLimited(message: string): boolean {
+  return /429|too many requests|rate limit|resource exhausted/i.test(message);
+}
+
+async function render(request: VoiceRequest): Promise<VoiceResult> {
+  const provider = voiceProvider();
   let lastErr = '';
   for (let attempt = 1; attempt <= 3; attempt++) {
     try {
-      const response = await c.audio.tts.create({
-        input: spoken,
-        voice: VOICE,
-        speed: SPEED,
-        response_format: 'wav',
-        stream: false,
-      });
-      const arrayBuffer = await response.arrayBuffer();
-      const buffer = Buffer.from(new Uint8Array(arrayBuffer));
-      if (buffer.length < 200) throw new Error(`suspiciously small audio (${buffer.length} bytes)`);
-      return buffer;
+      return await provider.synthesize(request);
     } catch (e) {
       lastErr = (e as Error).message ?? String(e);
-      const rateLimited = /429|too many requests/i.test(lastErr);
+      if (isTtsRateLimited(lastErr)) throw new Error(lastErr);
       if (attempt === 3) throw new Error(lastErr);
-      await new Promise((r) => setTimeout(r, rateLimited ? 4000 * attempt : 600 * attempt));
+      await new Promise((r) => setTimeout(r, 600 * attempt));
     }
   }
   throw new Error(lastErr || 'tts failed');
 }
 
 export async function POST(req: Request) {
+  const quota = await checkRateLimitDurable(`tts:${requestClientKey(req)}`, 40, 60_000);
+  if (!quota.allowed) {
+    return Response.json(
+      { error: 'voice request limit reached' },
+      { status: 429, headers: { 'Retry-After': String(quota.retryAfterSeconds) } },
+    );
+  }
   let raw: unknown;
   try {
     const body = (await req.json()) as { text?: unknown } | null;
@@ -132,23 +137,40 @@ export async function POST(req: Request) {
   const text = raw.length > MAX_INPUT ? raw.slice(0, MAX_INPUT) : raw;
 
   const spoken = clampSpoken(toSpoken(text));
+  // ZAI's legacy `jam` voice measures near 87 wpm at 1.0. A 1.5x fallback
+  // keeps it aligned with the 130 wpm documentary timing used by Google.
+  const request: VoiceRequest = { text: spoken, speed: 1.5, style: STYLE };
+  const provider = voiceProvider();
+  const lookupKey = provider.cacheKey(request);
 
-  const cached = cacheGet(spoken) ?? diskGet(spoken);
+  const cached = cacheGet(lookupKey) ?? diskGet(lookupKey);
   if (cached) {
-    cacheSet(spoken, cached); // warm the memory tier from disk
+    cacheSet(lookupKey, cached); // warm the memory tier from disk
     return new Response(new Uint8Array(cached), {
       status: 200,
-      headers: { 'Content-Type': 'audio/wav', 'Content-Length': String(cached.length) },
+      headers: {
+        'Content-Type': 'audio/wav',
+        'Content-Length': String(cached.length),
+        'X-Voice-Provider': 'cache',
+      },
     });
   }
 
   try {
-    const buffer = await render(spoken);
-    cacheSet(spoken, buffer);
-    diskSet(spoken, buffer);
-    return new Response(new Uint8Array(buffer), {
+    const rendered = await render(request);
+    cacheSet(lookupKey, rendered.audio);
+    diskSet(lookupKey, rendered.audio);
+    // Keep the provider-specific key too, which helps when the configured
+    // provider changes without invalidating an otherwise identical render.
+    cacheSet(rendered.cacheKey, rendered.audio);
+    diskSet(rendered.cacheKey, rendered.audio);
+    return new Response(new Uint8Array(rendered.audio), {
       status: 200,
-      headers: { 'Content-Type': 'audio/wav', 'Content-Length': String(buffer.length) },
+      headers: {
+        'Content-Type': rendered.contentType,
+        'Content-Length': String(rendered.audio.length),
+        'X-Voice-Provider': rendered.provider,
+      },
     });
   } catch (e) {
     console.error('[api/tts] render failed:', (e as Error).message);

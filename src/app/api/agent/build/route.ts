@@ -1,71 +1,78 @@
 /**
  * POST /api/agent/build — START a build job, return its id immediately.
  *
- * The preview proxy in front of the app will not hold one long HTTP
- * response open (~30 s), and a full agent build legitimately runs for
- * minutes — streaming the build over this POST meant every silent LLM
- * stretch (critic, docent, 429 backoff) got the connection cut and the
- * client showed a bare "network error".
- *
- * So this route only STARTS the work:
- *   1. createJob(brief) in the shared job store
- *   2. run the orchestrator detached, emitting every BuildEvent into the
- *      job (buffered + broadcast)
- *   3. respond { jobId } right away
- *
- * The browser then consumes the run from GET /api/agent/build/events?id=… —
- * a resumable SSE stream with 10 s heartbeats: a proxy cut costs one
- * automatic 2 s reconnect (Last-Event-ID), never the build. All LLM calls
- * still happen here, server-side; the browser never touches the SDK.
+ * Enforces per-client durable rate limiting, payload validation, and bounded
+ * concurrency before persisting the job record and launching the orchestrator.
  */
 
 import { NextRequest } from 'next/server';
 import { runAgentBuild } from '@/lib/agent/orchestrator';
-import { CachedLlm, TokenMeter, ZaiLlm } from '@/lib/agent/llm';
-import { createJob, MAX_RUNNING_JOBS, runningJobCount } from '@/lib/agent/jobStore';
+import { CachedLlm, createSmartLlm, TokenMeter } from '@/lib/agent/llm';
+import {
+  createJob,
+  isJobAborted,
+  MAX_RUNNING_JOBS,
+  MAX_RUNNING_JOBS_PER_CLIENT,
+  runningJobCounts,
+} from '@/lib/agent/jobStore';
+import { checkRateLimitDurable, requestClientKey } from '@/lib/server/rateLimit';
+import { buildRequestSchema, readJsonWithLimit } from '@/lib/server/validation';
 
 export const runtime = 'nodejs';
 export const maxDuration = 600;
 
 export async function POST(req: NextRequest) {
-  let brief: unknown;
-  try {
-    const body = (await req.json()) as { brief?: unknown } | null;
-    brief = body?.brief;
-  } catch {
-    brief = null;
+  const clientKey = requestClientKey(req);
+  const quota = await checkRateLimitDurable(`build:${clientKey}`, 6, 10 * 60_000);
+  if (!quota.allowed) {
+    return Response.json(
+      { error: 'Too many build requests — please wait a moment and try again.' },
+      { status: 429, headers: { 'Retry-After': String(quota.retryAfterSeconds) } },
+    );
   }
-  if (typeof brief !== 'string' || brief.trim().length === 0) {
-    return Response.json({ error: 'a non-empty "brief" string is required' }, { status: 400 });
+
+  const rawBody = await readJsonWithLimit(req, 16_384);
+  if (!rawBody.ok) {
+    return Response.json({ error: rawBody.error }, { status: rawBody.status });
   }
-  if (runningJobCount() >= MAX_RUNNING_JOBS) {
+
+  const parsed = buildRequestSchema.safeParse(rawBody.data);
+  if (!parsed.success) {
+    return Response.json(
+      { error: parsed.error.issues[0]?.message ?? 'a non-empty "brief" string is required' },
+      { status: 400 },
+    );
+  }
+
+  const counts = await runningJobCounts(clientKey);
+  if (counts.forClient >= MAX_RUNNING_JOBS_PER_CLIENT) {
+    return Response.json(
+      { error: 'You already have active builds running — wait for one to finish or stop it.' },
+      { status: 429 },
+    );
+  }
+  if (counts.total >= MAX_RUNNING_JOBS) {
     return Response.json(
       { error: 'too many builds are running right now — try again in a minute' },
       { status: 429 },
     );
   }
 
-  const job = createJob(brief.trim());
+  const brief = parsed.data.brief;
+  const job = await createJob(brief, { kind: 'build', clientKey });
 
-  // the run is detached from this request: it keeps going no matter what
-  // happens to any single connection, and every event is buffered in the
-  // job for whoever is (re)attaching via /events
   void (async () => {
-    // one meter + one cached LLM per run: every call's usage is recorded,
-    // and identical calls (same brief re-run, replayed turn) are served
-    // from the disk cache for zero tokens
     const meter = new TokenMeter();
-    const llm = new CachedLlm(new ZaiLlm(meter), meter);
+    const llm = new CachedLlm(createSmartLlm({ meter, jsonMode: true, timeoutMs: 45_000 }), meter);
     try {
-      await runAgentBuild(brief.trim(), {
+      await runAgentBuild(brief, {
         llm,
         emit: (e) => job.emit(e),
         meter,
-        shouldStop: () => job.aborted,
+        shouldStop: () => isJobAborted(job),
+        compileBlueprint: true,
       });
     } catch {
-      // runAgentBuild never throws (its own top-level catch emits done) —
-      // this is belt-and-braces so a job can never hang without a `done`
       job.emit({ type: 'error', message: 'the build crashed unexpectedly' });
       job.emit({ type: 'done', success: false, graph: null, unitCount: 0, streamCount: 0 });
     }

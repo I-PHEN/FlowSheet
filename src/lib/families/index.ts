@@ -13,12 +13,13 @@ import { AMMONIA } from './ammonia';
 import { METHANOL } from './methanol';
 import { HYDROGEN } from './hydrogen';
 import { SULPHUR } from './sulphur';
+import { DISTILLATION } from './distillation';
 import { GENERAL } from './general';
 import type { PlantFamily } from './types';
 
 export type { PlantFamily, FamilyStage, FamilyPresentation, FamilyPreset, KpiCtx, FamilyKpis } from './types';
 
-export const FAMILIES: PlantFamily[] = [AMMONIA, METHANOL, HYDROGEN, SULPHUR, GENERAL];
+export const FAMILIES: PlantFamily[] = [AMMONIA, METHANOL, HYDROGEN, SULPHUR, DISTILLATION, GENERAL];
 
 const BY_ID = new Map(FAMILIES.map((f) => [f.id, f]));
 

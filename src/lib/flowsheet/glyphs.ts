@@ -1,17 +1,14 @@
 /**
  * Engine-kind → equipment-glyph map.
  *
- * The reference workspace's Diagram draws every unit as a real PFD symbol
- * (Symbols.tsx — one grammar, distinct silhouettes); the builder canvas used
- * to draw generic rectangles, so a plant "changed shape" the moment it
- * entered the builder or a remix. This map lets ANY canvas render engine
- * units with the same symbol vocabulary: one line per registry type, and a
- * sensible vessel default for types added later.
+ * Maps all 35 engine unit types onto the textbook ISO 10628 / Turton symbol
+ * library (`Symbols.tsx`) and tracks exact ink-edge insets for `BuildCanvas`
+ * stream termination.
  */
 
 import type { UnitKind, UnitNode } from './layout';
 
-const KIND_TO_GLYPH: Record<string, UnitKind> = {
+export const KIND_TO_GLYPH: Record<string, UnitKind> = {
   // feeds
   'ng-source': 'source',
   'steam-source': 'source',
@@ -33,21 +30,21 @@ const KIND_TO_GLYPH: Record<string, UnitKind> = {
   converter: 'converter',
   'meoh-converter': 'converter',
   'claus-converter': 'reactor',
-  psa: 'reactor', // adsorber beds — vessel with a bed, reads right
-  // heat exchange
+  psa: 'reactor',
+  // heat exchange (textbook separation: process exchangers vs utilities)
   'whb-cooler': 'hex',
-  intercooler: 'hex',
+  intercooler: 'condenser',
   'feed-preheater': 'hex',
-  chiller: 'hex',
-  'feed-heater': 'hex',
-  'condensation-train': 'hex',
-  'sulphur-condenser': 'hex',
+  chiller: 'chiller',
+  'feed-heater': 'heater',
+  'condensation-train': 'condenser',
+  'sulphur-condenser': 'condenser',
   // vessels
   'ko-drum-shift': 'drum',
   'ko-drum-meth': 'drum',
-  'nh3-separator': 'drum',
-  'meoh-separator': 'drum',
-  'flash-drum': 'drum',
+  'nh3-separator': 'vdrum',
+  'meoh-separator': 'vdrum',
+  'flash-drum': 'vdrum',
   // columns
   'co2-removal': 'column',
   'distillation-column': 'dcolumn',
@@ -61,26 +58,29 @@ export function glyphFor(type: string): UnitKind {
   return KIND_TO_GLYPH[type] ?? 'reactor';
 }
 
-/** how far each symbol's INK sits inside its 96×52 glyph box, per side —
- *  [leftInset, rightInset] in glyph-box units. Streams terminate at the
- *  INK edge, not the box edge, so lines visibly touch the equipment: a
- *  mixer's triangle tip ends at 58% of the box, a source's circle at ~74%,
- *  while a furnace fills the box almost edge to edge. Derived from the
- *  symbol geometry in Symbols.tsx — keep the two in sync. */
-export const INK_INSET: Record<string, [number, number]> = {
-  mixer: [3, 40], // triangle points right; tip at 0.58w
-  splitter: [40, 3], // mirror of the mixer
-  furnace: [4, 4],
-  secondary: [25, 25], // shell spans 0.26w..0.74w
-  hex: [2, 4],
-  reactor: [10, 10], // vessel spans 0.1w..0.9w
-  column: [4, 4],
-  drum: [2, 4],
-  vdrum: [2, 4],
+/**
+ * How far each symbol's INK sits inside its 96×52 glyph box, per side —
+ * [leftInset, rightInset] in glyph-box units. Kept in exact lockstep with
+ * `Symbols.tsx` so BuildCanvas streams terminate flush on symbol ink edges.
+ */
+export const INK_INSET: Record<UnitKind, [number, number]> = {
+  mixer: [29, 29], // centered circular junction r = 0.36h
+  splitter: [29, 29],
+  furnace: [6, 6],
+  secondary: [23, 23],
+  hex: [2, 2], // circular exchanger shell with side process nozzle stubs
+  condenser: [2, 2],
+  chiller: [2, 2],
+  heater: [2, 2],
+  reboiler: [3, 3], // kettle shell 3..w-3
+  reactor: [10, 10],
+  column: [6, 6],
+  dcolumn: [6, 6],
+  drum: [2, 2],
+  vdrum: [2, 2],
   compressor: [3, 3],
-  converter: [8, 8], // vessel spans 0.08w..0.92w
-  source: [25, 25], // sphere r=23 centered in the 96-wide box
-  dcolumn: [5, 10],
+  converter: [8, 8],
+  source: [26, 26], // centered sphere r = min(w,h)/2 - 4
 };
 
 /** insets for an engine unit TYPE (vessel default). */

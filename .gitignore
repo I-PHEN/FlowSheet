@@ -91,3 +91,9 @@ scripts/strip-artifacts.sh
 scripts/scrub-history.sh
 scripts/t69_*
 scripts/assets/t69_*
+
+# local sqlite database (Wave A durable server storage)
+db/*.db
+db/*.db-journal
+db/*.db-wal
+db/*.db-shm

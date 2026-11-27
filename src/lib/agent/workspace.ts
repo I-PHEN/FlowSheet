@@ -26,6 +26,243 @@ import { graphDigest } from './catalog';
 const STREAM_CLASSES: StreamClass[] = ['feed', 'syngas', 'loopgas', 'product', 'water', 'co2', 'purge'];
 const ID_RE = /^[A-Za-z][A-Za-z0-9_-]{0,15}$/;
 
+const STREAM_CLASS_ALIASES: Record<string, StreamClass> = {
+  feed: 'feed',
+  raw: 'feed',
+  air: 'feed',
+  syngas: 'syngas',
+  gas: 'syngas',
+  vapor: 'syngas',
+  process: 'syngas',
+  effluent: 'syngas',
+  loopgas: 'loopgas',
+  loop: 'loopgas',
+  recycle: 'loopgas',
+  product: 'product',
+  liquid: 'product',
+  distillate: 'product',
+  bottoms: 'product',
+  overhead: 'product',
+  crude: 'product',
+  water: 'water',
+  steam: 'water',
+  condensate: 'water',
+  bfw: 'water',
+  co2: 'co2',
+  offgas: 'co2',
+  purge: 'purge',
+  tailgas: 'purge',
+  fuel: 'purge',
+  flare: 'purge',
+  flash: 'purge',
+};
+
+/** Normalize arbitrary LLM stream class strings into valid FlowGraph StreamClass. */
+export function coerceStreamClass(raw: unknown, fallback: StreamClass = 'syngas'): StreamClass {
+  if (typeof raw !== 'string') return fallback;
+  const norm = raw.trim().toLowerCase().replace(/[\s-]+/g, '_');
+  if (STREAM_CLASSES.includes(norm as StreamClass)) return norm as StreamClass;
+  return STREAM_CLASS_ALIASES[norm] ?? fallback;
+}
+
+const PORT_ALIASES: Record<string, string[]> = {
+  vapor: ['vapor', 'gas'],
+  vap: ['vapor', 'gas'],
+  gas: ['gas', 'vapor'],
+  top: ['distillate', 'vapor', 'gas'],
+  overhead: ['distillate', 'vapor', 'gas'],
+  dist: ['distillate'],
+  distillate: ['distillate'],
+  light: ['distillate'],
+  liquid: ['liquid', 'bottoms'],
+  liq: ['liquid', 'bottoms'],
+  condensate: ['liquid'],
+  bot: ['bottoms', 'liquid'],
+  bottom: ['bottoms', 'liquid'],
+  bottoms: ['bottoms', 'liquid'],
+  heavy: ['bottoms'],
+  prod: ['product'],
+  product: ['product'],
+  crude: ['product'],
+  h2: ['product'],
+  tail: ['tailgas', 'purge', 'offgas'],
+  tailgas: ['tailgas', 'purge'],
+  purge: ['purge', 'tailgas'],
+  fuel: ['tailgas', 'purge'],
+  offgas: ['offgas', 'co2'],
+  co2: ['offgas'],
+  inlet: ['in', 'feed'],
+  in1: ['in', 'feed'],
+  feed: ['feed', 'in'],
+  stream: ['in', 'feed'],
+  outlet: ['out'],
+  out1: ['out'],
+  exit: ['out'],
+};
+
+/** Resolve an exact, single-port, case-insensitive, or aliased port key for a unit type. */
+export function resolvePortFuzzy(
+  unitType: string,
+  direction: 'in' | 'out',
+  requested: string,
+): string | null {
+  const def = getUnitType(unitType);
+  if (!def) return null;
+  const ports = direction === 'in' ? def.ports.in : def.ports.out;
+  if (ports.length === 0) return null;
+
+  const req = requested.trim();
+  if (ports.some((p) => p.key === req)) return req;
+  if (ports.length === 1) return ports[0].key;
+
+  const lower = req.toLowerCase();
+  const ci = ports.find((p) => p.key.toLowerCase() === lower);
+  if (ci) return ci.key;
+
+  const candidates = PORT_ALIASES[lower];
+  if (candidates) {
+    for (const c of candidates) {
+      const hit = ports.find((p) => p.key === c);
+      if (hit) return hit.key;
+    }
+  }
+  return null;
+}
+
+/** Generate deterministic structural repairs for unwired outlets, separator self-loops, or missing general products. */
+export function autoRepairActions(graph: FlowGraph): ToolCall[] {
+  const actions: ToolCall[] = [];
+  const usedStreamIds = new Set(graph.streams.map((s) => s.id));
+  let autoIdx = 1;
+  const nextAutoId = (): string => {
+    while (usedStreamIds.has(`S_AUTO_${autoIdx}`)) autoIdx++;
+    const id = `S_AUTO_${autoIdx}`;
+    usedStreamIds.add(id);
+    return id;
+  };
+
+  const outWired = new Set(graph.streams.map((s) => `${s.from.unit}.${s.from.port}`));
+  const inWired = new Set(
+    graph.streams.filter((s) => s.to).map((s) => `${s.to!.unit}.${s.to!.port}`),
+  );
+
+  // 1 — Wire separator self-loops (sepLiquid -> letdownIn) & flash -> purge-split.flash
+  for (const u of graph.units) {
+    const def = getUnitType(u.type);
+    if (!def) continue;
+    const hasSepLiquid = def.ports.out.some((p) => p.key === 'sepLiquid');
+    const hasLetdownIn = def.ports.in.some((p) => p.key === 'letdownIn');
+    if (
+      hasSepLiquid &&
+      hasLetdownIn &&
+      !outWired.has(`${u.id}.sepLiquid`) &&
+      !inWired.has(`${u.id}.letdownIn`)
+    ) {
+      outWired.add(`${u.id}.sepLiquid`);
+      inWired.add(`${u.id}.letdownIn`);
+      actions.push({
+        tool: 'connect',
+        args: {
+          id: nextAutoId(),
+          name: 'Separator liquid',
+          cls: 'product',
+          from: `${u.id}.sepLiquid`,
+          to: `${u.id}.letdownIn`,
+        },
+      });
+    }
+
+    if (def.ports.out.some((p) => p.key === 'flash') && !outWired.has(`${u.id}.flash`)) {
+      const splitter = graph.units.find(
+        (cand) =>
+          getUnitType(cand.type)?.ports.in.some((p) => p.key === 'flash') &&
+          !inWired.has(`${cand.id}.flash`),
+      );
+      if (splitter) {
+        outWired.add(`${u.id}.flash`);
+        inWired.add(`${splitter.id}.flash`);
+        actions.push({
+          tool: 'connect',
+          args: {
+            id: nextAutoId(),
+            name: 'Letdown flash vapor',
+            cls: 'purge',
+            from: `${u.id}.flash`,
+            to: `${splitter.id}.flash`,
+            implicit: true,
+          },
+        });
+      }
+    }
+  }
+
+  // 2 — Route any remaining dangling outlet ports to environment sinks
+  const addedSinks: Array<{ id: string; cls: StreamClass; unitType: string }> = [];
+  for (const u of graph.units) {
+    const def = getUnitType(u.type);
+    if (!def) continue;
+    for (const p of def.ports.out) {
+      const key = `${u.id}.${p.key}`;
+      if (outWired.has(key)) continue;
+      outWired.add(key);
+      const cls: StreamClass = ['product', 'distillate', 'bottoms'].includes(p.key)
+        ? 'product'
+        : ['purge', 'tailgas', 'flash'].includes(p.key)
+          ? 'purge'
+          : p.key === 'offgas'
+            ? 'co2'
+            : p.key === 'liquid'
+              ? 'water'
+              : 'syngas';
+      const sid = nextAutoId();
+      addedSinks.push({ id: sid, cls, unitType: u.type });
+      actions.push({
+        tool: 'connect',
+        args: {
+          id: sid,
+          name: `${u.id} ${p.key}`,
+          cls,
+          from: key,
+          to: null,
+        },
+      });
+    }
+  }
+
+  // 3 — Ensure general builds declare a product if an obvious sink exists
+  if (graph.family === 'general' && !graph.product) {
+    const existingSinks = graph.streams.filter((s) => !s.to && !s.implicit);
+    const bestExisting =
+      existingSinks.find((s) => s.cls === 'product') ??
+      [...existingSinks].reverse().find((s) => s.cls !== 'water');
+    const bestAdded =
+      addedSinks.find((s) => s.cls === 'product') ??
+      [...addedSinks].reverse().find((s) => s.cls !== 'water');
+    const productStream = bestExisting?.id ?? bestAdded?.id;
+    if (productStream) {
+      const unitTypes = new Set(graph.units.map((u) => u.type));
+      const species =
+        unitTypes.has('distillation-column') || unitTypes.has('column-feed')
+          ? 'C6H6'
+          : unitTypes.has('converter') || unitTypes.has('nh3-separator')
+            ? 'NH3'
+            : unitTypes.has('meoh-converter') || unitTypes.has('meoh-separator')
+              ? 'CH3OH'
+              : unitTypes.has('psa')
+                ? 'H2'
+                : unitTypes.has('claus-converter') || unitTypes.has('sulphur-condenser')
+                  ? 'S2'
+                  : 'H2';
+      actions.push({
+        tool: 'declare_product',
+        args: { stream: productStream, species },
+      });
+    }
+  }
+
+  return actions;
+}
+
 const ok = (summary: string, data?: Record<string, unknown>): ToolResult => ({ ok: true, summary, data });
 const fail = (summary: string, data?: Record<string, unknown>): ToolResult => ({ ok: false, summary, data });
 

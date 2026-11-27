@@ -26,12 +26,12 @@
 // ── the palettes (must match globals.css exactly) ───────────────────────────
 
 const LIGHT = {
-  canvas: '#FAFBFC', band: '#F2F4F7', bandLine: '#E2E7EC', sheet: '#FFFFFF',
-  paper: '#FFFFFF', halo: '#F0F3F5',
-  ink: '#1D242C', inkSoft: '#414D59', inkFaint: '#5C6873',
-  accent: '#FFFFFF', onAccent: '#1D242C', accentLine: '#C6CDD4',
-  feed: '#8F5A12', gas: '#33639C', nh3: '#1B7246', sulfur: '#82630D',
-  utility: '#56656F', warn: '#8F5410', fail: '#B03E20',
+  canvas: '#E9ECF1', band: '#F1F4F7', bandLine: '#CBD5E1', sheet: '#FFFFFF',
+  paper: '#FFFFFF', halo: '#E6F4EC',
+  ink: '#0F172A', inkSoft: '#3B4859', inkFaint: '#4B5563',
+  accent: '#FFFFFF', onAccent: '#0F172A', accentLine: '#CBD5E1',
+  feed: '#8F5A12', gas: '#28568C', nh3: '#166534', sulfur: '#82630D',
+  utility: '#475569', warn: '#8F5410', fail: '#B03E20',
 } as const;
 
 const DARK = {
@@ -120,6 +120,112 @@ function run(name: string, p: Palette) {
 
 run('LIGHT · "Cool Gray Studio"', LIGHT);
 run('DARK · "Charcoal"', DARK);
+
+// ── Refined Glass Design System WCAG AA checks ──────────────────────────────
+
+function blend(fgHex: string, alpha: number, bgHex: string): string {
+  const parse = (h: string) => [
+    parseInt(h.slice(1, 3), 16),
+    parseInt(h.slice(3, 5), 16),
+    parseInt(h.slice(5, 7), 16),
+  ];
+  const [r1, g1, b1] = parse(fgHex);
+  const [r2, g2, b2] = parse(bgHex);
+  const mix = (a: number, b: number) => Math.round(a * alpha + b * (1 - alpha));
+  return `#${[mix(r1, r2), mix(g1, g2), mix(b1, b2)]
+    .map((v) => v.toString(16).padStart(2, '0'))
+    .join('')
+    .toUpperCase()}`;
+}
+
+interface GlassThemeAudit {
+  name: string;
+  bgBase: string;
+  bgElevated: string;
+  glassComposite: string;
+  glassStrongComposite: string;
+  textPrimary: string;
+  textSecondary: string;
+  textMuted: string;
+  accentPrimary: string;
+  onAccentPrimary: string;
+  accentSecondary: string;
+  statusRunning: string;
+  statusSuccess: string;
+  statusWarning: string;
+  statusError: string;
+}
+
+// Compute effective glass backdrop composite assuming a worst-case 20% blue/green blob over bgBase
+const GLASS_LIGHT: GlassThemeAudit = {
+  name: 'GLASS SYSTEM · LIGHT',
+  bgBase: '#E9ECF1',
+  bgElevated: '#FFFFFF',
+  glassComposite: '#FFFFFF',
+  glassStrongComposite: blend('#FFFFFF', 0.94, '#E9ECF1'),
+  textPrimary: '#0F172A',
+  textSecondary: '#3B4859',
+  textMuted: '#4B5563',
+  accentPrimary: '#166534',
+  onAccentPrimary: '#FFFFFF',
+  accentSecondary: '#334155',
+  statusRunning: '#2A5C94',
+  statusSuccess: '#166534',
+  statusWarning: '#9E530A',
+  statusError: '#B52B2B',
+};
+
+const GLASS_DARK: GlassThemeAudit = {
+  name: 'GLASS SYSTEM · DARK',
+  bgBase: '#060607',
+  bgElevated: '#161618',
+  glassComposite: blend('#141417', 0.74, blend('#FFFFFF', 0.04, '#060607')),
+  glassStrongComposite: blend('#0E0E11', 0.84, blend('#FFFFFF', 0.04, '#060607')),
+  textPrimary: '#ECECEE',
+  textSecondary: '#B0B1B5',
+  textMuted: '#8A8B90',
+  accentPrimary: '#3CC47C',
+  onAccentPrimary: '#061A0E',
+  accentSecondary: '#A7A8AC',
+  statusRunning: '#A7A8AC',
+  statusSuccess: '#3CC47C',
+  statusWarning: '#E0943A',
+  statusError: '#E05A5A',
+};
+
+function runGlassAudit(t: GlassThemeAudit) {
+  console.log(`\n── ${t.name} ─────────────────────────────────────────`);
+  const bgs = [t.bgBase, t.bgElevated, t.glassComposite, t.glassStrongComposite];
+  const pairs: Array<{ label: string; fg: string; bg: string; min: number }> = [];
+  for (const bg of bgs) {
+    pairs.push({ label: 'textPrimary', fg: t.textPrimary, bg, min: 10 });
+    pairs.push({ label: 'textSecondary', fg: t.textSecondary, bg, min: 7 });
+    pairs.push({ label: 'textMuted', fg: t.textMuted, bg, min: 4.5 });
+    pairs.push({ label: 'accentPrimary', fg: t.accentPrimary, bg, min: 4.5 });
+    pairs.push({ label: 'accentSecondary', fg: t.accentSecondary, bg, min: 4.5 });
+    pairs.push({ label: 'statusWarning', fg: t.statusWarning, bg, min: 4.5 });
+    pairs.push({ label: 'statusError', fg: t.statusError, bg, min: 4.5 });
+  }
+  pairs.push({ label: 'onAccentPrimary on accentPrimary', fg: t.onAccentPrimary, bg: t.accentPrimary, min: 4.5 });
+  if (t.name === 'GLASS SYSTEM · LIGHT') {
+    pairs.push({ label: 'chipText on chipBg', fg: '#14532D', bg: '#E6F4EC', min: 4.5 });
+    pairs.push({ label: 'textMuted on stageBg', fg: t.textMuted, bg: '#EEF3F0', min: 4.5 });
+    pairs.push({ label: 'ctaText on ctaBg', fg: '#FFFFFF', bg: '#166534', min: 4.5 });
+  }
+
+  for (const p of pairs) {
+    const r = ratio(p.fg, p.bg);
+    const pass = r >= p.min;
+    if (!pass) failures++;
+    if (r < worst.r) worst = { pair: `${t.name}: ${p.label} (${p.fg} on ${p.bg})`, r };
+    console.log(
+      `  ${pass ? 'PASS' : 'FAIL'}  ${`${p.label} ${p.fg}/${p.bg}`.padEnd(38)} ${`${r.toFixed(2)}:1`.padStart(8)}  (min ${p.min}:1)`,
+    );
+  }
+}
+
+runGlassAudit(GLASS_LIGHT);
+runGlassAudit(GLASS_DARK);
 
 console.log(`\nworst text pair overall: ${worst.pair} = ${worst.r.toFixed(2)}:1`);
 if (failures > 0) {

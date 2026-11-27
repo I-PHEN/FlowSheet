@@ -2,7 +2,7 @@ import { N_SP, SPECIES } from './species';
 import type { Moles } from './species';
 import { SP as SP_DATA } from './species';
 import { enthalpyRate, kMix, total, fracs } from './thermo';
-import { prZ, prFugacity, prEnthalpyDep } from './pr';
+import { prZ, prFugacity, prFugacityBinary, prEnthalpyDep } from './pr';
 import { flashPT } from './flash';
 import { solveSmrWgs, solveNh3Eq, solveMethanator, solveMeohEq, composeMeoh } from './reactions';
 import type { FlashResult } from './flash';
@@ -624,6 +624,10 @@ export interface DistillColumnResult {
   feedStageOptimal: number;
   /** true when R < Rmin — the column refuses to fake a separation */
   pinched: boolean;
+  /** stage-by-stage profiles, stage 1 (top) → stage N (bottoms/reboiler) */
+  stageX: number[];
+  stageY: number[];
+  stageT: number[];
 }
 
 const spAt = (i: number) => SP_DATA[SPECIES[i]];
@@ -637,9 +641,7 @@ function wilsonKPair(iLight: number, iHeavy: number, T: number, P: number): [num
 
 /**
  * PR-refined K-values of the binary pair for a liquid composition x at T, P.
- * Starts from Wilson and refines fugacities on both phases — the same
- * machinery the PT flash uses, evaluated directly so the bubble/dew searches
- * stay cheap.
+ * Uses the zero-allocation binary PR path starting from Wilson K-values.
  */
 function kPairPR(
   iLight: number,
@@ -648,23 +650,19 @@ function kPairPR(
   T: number,
   P: number,
 ): [number, number] {
-  const z = new Array(N_SP).fill(0);
-  z[iLight] = xLight;
-  z[iHeavy] = 1 - xLight;
+  const xH = 1 - xLight;
   let [kL, kH] = wilsonKPair(iLight, iHeavy, T, P);
-  for (let it = 0; it < 12; it++) {
-    const y = new Array(N_SP).fill(0);
-    y[iLight] = kL * xLight;
-    y[iHeavy] = kH * (1 - xLight);
-    const sy = y[iLight] + y[iHeavy];
+  for (let it = 0; it < 10; it++) {
+    const yL = kL * xLight;
+    const yH = kH * xH;
+    const sy = yL + yH;
     if (sy <= 1e-12) break;
-    y[iLight] /= sy;
-    y[iHeavy] /= sy;
-    const fv = prFugacity(y, T, P, 'vapor');
-    const fl = prFugacity(z, T, P, 'liquid');
-    const kLn = Math.exp(fl.lnPhi[iLight] - fv.lnPhi[iLight]);
-    const kHn = Math.exp(fl.lnPhi[iHeavy] - fv.lnPhi[iHeavy]);
-    const done = Math.abs(kLn / kL - 1) < 1e-10 && Math.abs(kHn / kH - 1) < 1e-10;
+    const yFracL = yL / sy;
+    const [fvL, fvH] = prFugacityBinary(iLight, iHeavy, yFracL, T, P, 'vapor');
+    const [flL, flH] = prFugacityBinary(iLight, iHeavy, xLight, T, P, 'liquid');
+    const kLn = Math.exp(flL - fvL);
+    const kHn = Math.exp(flH - fvH);
+    const done = Math.abs(kLn / kL - 1) < 1e-9 && Math.abs(kHn / kH - 1) < 1e-9;
     kL = kLn;
     kH = kHn;
     if (done) break;
@@ -672,29 +670,122 @@ function kPairPR(
   return [kL, kH];
 }
 
-/** bubble point of the binary at P (ΣK·x = 1), K from PR with Wilson seed */
-function bubbleTPair(iLight: number, iHeavy: number, xLight: number, P: number): number {
+/** Fast analytic Wilson bubble-point seed (Newton-Raphson in ~4–6 iters). */
+function wilsonBubbleT(iLight: number, iHeavy: number, xLight: number, P: number): number {
+  const sL = spAt(iLight);
+  const sH = spAt(iHeavy);
+  const cL = 5.373 * (1 + sL.omega);
+  const cH = 5.373 * (1 + sH.omega);
+  let T = 360;
+  for (let it = 0; it < 6; it++) {
+    const kL = (sL.pc / P) * Math.exp(cL * (1 - sL.tc / T));
+    const kH = (sH.pc / P) * Math.exp(cH * (1 - sH.tc / T));
+    const s = xLight * kL + (1 - xLight) * kH;
+    const invT2 = 1 / (T * T);
+    const ds = xLight * kL * cL * sL.tc * invT2 + (1 - xLight) * kH * cH * sH.tc * invT2;
+    if (!(ds > 1e-12) || !(s > 1e-30)) break;
+    const dT = Math.log(s) / (ds / s);
+    T = Math.max(180, Math.min(720, T - Math.max(-40, Math.min(40, dT))));
+    if (Math.abs(dT) < 1e-4) break;
+  }
+  return T;
+}
+
+/** Fast analytic Wilson dew-point seed (Newton-Raphson in ~4–6 iters). */
+function wilsonDewT(iLight: number, iHeavy: number, yLight: number, P: number): number {
+  const sL = spAt(iLight);
+  const sH = spAt(iHeavy);
+  const cL = 5.373 * (1 + sL.omega);
+  const cH = 5.373 * (1 + sH.omega);
+  let T = 370;
+  for (let it = 0; it < 6; it++) {
+    const kL = (sL.pc / P) * Math.exp(cL * (1 - sL.tc / T));
+    const kH = (sH.pc / P) * Math.exp(cH * (1 - sH.tc / T));
+    const s = yLight / kL + (1 - yLight) / kH;
+    const invT2 = 1 / (T * T);
+    const ds = -(yLight / kL) * cL * sL.tc * invT2 - ((1 - yLight) / kH) * cH * sH.tc * invT2;
+    if (!(ds < -1e-12) || !(s > 1e-30)) break;
+    const dT = Math.log(s) / (ds / s);
+    T = Math.max(180, Math.min(720, T - Math.max(-40, Math.min(40, dT))));
+    if (Math.abs(dT) < 1e-4) break;
+  }
+  return T;
+}
+
+/** bubble point of the binary at P (ΣK·x = 1), log-space secant with Wilson/prior seed + bisection fallback */
+function bubbleTPair(
+  iLight: number,
+  iHeavy: number,
+  xLight: number,
+  P: number,
+  TGuess?: number,
+): number {
+  const fBubble = (T: number) => {
+    const [kL, kH] = kPairPR(iLight, iHeavy, xLight, T, P);
+    return Math.log(Math.max(1e-30, kL * xLight + kH * (1 - xLight)));
+  };
+  let T0 = TGuess ?? wilsonBubbleT(iLight, iHeavy, xLight, P);
+  let T1 = T0 < 735 ? T0 + 1.5 : T0 - 1.5;
+  let f0 = fBubble(T0);
+  let f1 = fBubble(T1);
+  for (let k = 0; k < 10; k++) {
+    if (Math.abs(f1) < 1e-8 || Math.abs(T1 - T0) < 1e-6) return T1;
+    const df = f1 - f0;
+    if (Math.abs(df) < 1e-14) break;
+    const step = Math.max(-25, Math.min(25, (-f1 * (T1 - T0)) / df));
+    const T2 = Math.max(180, Math.min(720, T1 + step));
+    T0 = T1;
+    f0 = f1;
+    T1 = T2;
+    f1 = fBubble(T1);
+  }
+  if (Math.abs(f1) < 1e-6) return T1;
+
+  // Safe bisection fallback
   let lo = 200;
   let hi = 700;
-  for (let k = 0; k < 60; k++) {
+  for (let k = 0; k < 48; k++) {
     const mid = 0.5 * (lo + hi);
-    const [kL, kH] = kPairPR(iLight, iHeavy, xLight, mid, P);
-    // ΣK·x rises with T; bubble is where it crosses 1 from below
-    if (kL * xLight + kH * (1 - xLight) > 1) hi = mid;
+    if (fBubble(mid) > 0) hi = mid;
     else lo = mid;
   }
   return 0.5 * (lo + hi);
 }
 
-/** dew point of the binary at P (Σy/K = 1) */
-function dewTPair(iLight: number, iHeavy: number, yLight: number, P: number): number {
+/** dew point of the binary at P (Σy/K = 1), log-space secant with Wilson/prior seed + bisection fallback */
+function dewTPair(
+  iLight: number,
+  iHeavy: number,
+  yLight: number,
+  P: number,
+  TGuess?: number,
+): number {
+  const fDew = (T: number) => {
+    const [kL, kH] = kPairPR(iLight, iHeavy, yLight, T, P);
+    return Math.log(Math.max(1e-30, yLight / kL + (1 - yLight) / kH));
+  };
+  let T0 = TGuess ?? wilsonDewT(iLight, iHeavy, yLight, P);
+  let T1 = T0 < 735 ? T0 + 1.5 : T0 - 1.5;
+  let f0 = fDew(T0);
+  let f1 = fDew(T1);
+  for (let k = 0; k < 10; k++) {
+    if (Math.abs(f1) < 1e-8 || Math.abs(T1 - T0) < 1e-6) return T1;
+    const df = f1 - f0;
+    if (Math.abs(df) < 1e-14) break;
+    const step = Math.max(-25, Math.min(25, (-f1 * (T1 - T0)) / df));
+    const T2 = Math.max(180, Math.min(720, T1 + step));
+    T0 = T1;
+    f0 = f1;
+    T1 = T2;
+    f1 = fDew(T1);
+  }
+  if (Math.abs(f1) < 1e-6) return T1;
+
   let lo = 200;
   let hi = 700;
-  for (let k = 0; k < 60; k++) {
+  for (let k = 0; k < 48; k++) {
     const mid = 0.5 * (lo + hi);
-    const [kL, kH] = kPairPR(iLight, iHeavy, yLight, mid, P);
-    // Σy/K falls with T; dew is where it crosses 1 from above
-    if (yLight / kL + (1 - yLight) / kH > 1) lo = mid;
+    if (fDew(mid) > 0) lo = mid;
     else hi = mid;
   }
   return 0.5 * (lo + hi);
@@ -737,6 +828,9 @@ function cpPair(iLight: number, iHeavy: number, xLight: number): number {
  * @param N      equilibrium stages including the reboiler
  * @param nf     feed tray counted from the top (1 = top tray)
  */
+const DISTILL_CACHE_MAX = 24;
+const distillCache = new Map<string, DistillColumnResult>();
+
 export function distillationColumn(
   nFeed: Moles,
   TFeed: number,
@@ -749,6 +843,10 @@ export function distillationColumn(
   N: number,
   nf: number,
 ): DistillColumnResult {
+  const cacheKey = `${nFeed[iLight]}|${nFeed[iHeavy]}|${TFeed}|${Ptop}|${Pbot}|${iLight}|${iHeavy}|${xD}|${R}|${N}|${nf}`;
+  const cached = distillCache.get(cacheKey);
+  if (cached) return cached;
+
   const F = nFeed[iLight] + nFeed[iHeavy];
   const zF = F > 0 ? nFeed[iLight] / F : 0.5;
 
@@ -858,11 +956,12 @@ export function distillationColumn(
     if (lo < 0 || hi < 0) return NaN;
     let a = lo;
     let b = hi;
-    for (let k = 0; k < 70; k++) {
+    for (let k = 0; k < 54; k++) {
       const mid = 0.5 * (a + b);
       const xN = stepToReboiler(mid, nfCand);
       if (!Number.isFinite(xN) || xN - mid <= 0) b = mid;
       else a = mid;
+      if (b - a <= 1e-13 * Math.max(1e-6, b)) break;
     }
     return 0.5 * (a + b);
   };
@@ -913,8 +1012,8 @@ export function distillationColumn(
     ? fl.beta * hMol(fl.vapor, TFeed, Ptop, 'vapor') +
       (1 - fl.beta) * hMol(fl.liquid, TFeed, Ptop, 'liquid')
     : hMol(nFeed, TFeed, Ptop, fl.beta === 0 ? 'liquid' : 'vapor');
-  const QcKJh = (V * (hVtop - hD)) / 1000; // kmol/h × J/mol = kJ/h
-  const QrKJh = (D * hD + B * hB + QcKJh * 1000 - F * hFeed) / 1000;
+  const QcKJh = V * (hVtop - hD); // kmol/h × J/mol = kJ/h (1 kmol·J/mol = 1000 J = 1 kJ)
+  const QrKJh = D * hD + B * hB + QcKJh - F * hFeed;
 
   // --- Fenske minimum stages for the achieved split ---
   const Nmin =
@@ -922,7 +1021,45 @@ export function distillationColumn(
       ? Math.log((xD / (1 - xD)) * ((1 - xBFinal) / xBFinal)) / Math.log(alpha)
       : 0;
 
-  return {
+  // --- Stage-by-stage liquid/vapor composition & temperature profile (1 = top → N = bottom) ---
+  const stageX: number[] = [];
+  const stageY: number[] = [];
+  const stageT: number[] = [];
+  if (!pinched && D > 1e-9 && B > 1e-9) {
+    const Lc = R * D;
+    const Vc = (R + 1) * D;
+    const Lbc = Lc + q * F;
+    const Vbc = Math.max(1e-9, Vc - (1 - q) * F);
+    const mR = R / (R + 1);
+    const bR = xD / (R + 1);
+    const mS = Lbc / Vbc;
+    const bS = -(B / Vbc) * xBFinal;
+    let yCur = xD;
+    for (let s = 1; s <= N; s++) {
+      const yClamped = Math.max(0, Math.min(1, yCur));
+      const xStage = Math.max(0, Math.min(1, xEq(yClamped)));
+      const Ps = N > 1 ? Ptop + ((s - 1) / (N - 1)) * (Pbot - Ptop) : Ptop;
+      stageY.push(yClamped);
+      stageX.push(xStage);
+      stageT.push(bubbleTPair(iLight, iHeavy, xStage, Ps, s === 1 ? Ttop : stageT[s - 2]));
+      if (s < N) {
+        const yNext = s <= nf ? mR * xStage + bR : mS * xStage + bS;
+        yCur = Number.isFinite(yNext) ? Math.max(0, Math.min(1, yNext)) : xBFinal;
+      }
+    }
+  } else {
+    for (let s = 1; s <= N; s++) {
+      const frac = N > 1 ? (s - 1) / (N - 1) : 1;
+      const xStage = Math.max(0, Math.min(1, xD + (xBFinal - xD) * frac));
+      const yStage = Math.max(0, Math.min(1, yEq(xStage)));
+      const Ps = N > 1 ? Ptop + frac * (Pbot - Ptop) : Ptop;
+      stageX.push(xStage);
+      stageY.push(yStage);
+      stageT.push(bubbleTPair(iLight, iHeavy, xStage, Ps, s === 1 ? Ttop : stageT[s - 2]));
+    }
+  }
+
+  const out: DistillColumnResult = {
     D,
     B,
     xD,
@@ -945,7 +1082,16 @@ export function distillationColumn(
     Nmin,
     feedStageOptimal,
     pinched,
+    stageX,
+    stageY,
+    stageT,
   };
+  if (distillCache.size >= DISTILL_CACHE_MAX) {
+    const oldest = distillCache.keys().next().value;
+    if (oldest !== undefined) distillCache.delete(oldest);
+  }
+  distillCache.set(cacheKey, out);
+  return out;
 }
 
 export { zeroN };

@@ -10,15 +10,21 @@ import { narrator } from '../src/lib/audio/narration';
 import { documentarySeconds, seekTimeline } from '../src/lib/narrative/timeline';
 import * as choreography from '../src/lib/narrative/choreography';
 import * as captions from '../src/lib/ui/useSyncedCaption';
-import { baseCase, run } from '../src/lib/engine';
+import { baseCase, executeGraph, run } from '../src/lib/engine';
 import { REFERENCE_LAYOUT } from '../src/lib/flowsheet/layout';
 import { FLASH_LAYOUT } from '../src/lib/flowsheet/flashLayout';
+import { compileGraphToPlantLayout } from '../src/lib/flowsheet/graphLayout';
 import { openSide, resolveAnchorBox, resolveStreamPath } from '../src/lib/flowsheet/explanationGeometry';
 import { ExplanationLayer } from '../src/components/learn/explanations/ExplanationLayer';
 import { ExplanationBoundary } from '../src/components/learn/explanations/ExplanationBoundary';
 import * as canvasCamera from '../src/components/flowsheet/Canvas';
 import { formatMetricAtProgress } from '../src/components/learn/explanations/MetricCallout';
 import { makeReferenceNarrative } from '../src/lib/narrative/reference';
+import { makeFlashNarrative } from '../src/lib/narrative/flash';
+import { compilePlantDocumentary } from '../src/lib/narrative/generalize';
+import { FAMILIES } from '../src/lib/families';
+import { PLANT_SCHEMA_VERSION, type PlantRecord } from '../src/lib/projects/record';
+import { FLASH_BASE, solveFlash } from '../src/lib/plants/flash';
 import { validateNarrative } from '../src/lib/narrative/validate';
 import { expandExplanation, SUPPORTED_PRESETS } from '../src/lib/narrative/visuals/presets';
 import type { DomainPreset, ExplanationInstruction } from '../src/lib/narrative/visuals/types';
@@ -139,9 +145,35 @@ check('music start uses cue-scaled listener level',
 check('reference walkthrough launches the authored documentary',
   /makeReferenceNarrative\(result\)/.test(workspaceSource) &&
   /director\.start\(t\.id === 'walkthrough' \? documentary : t\)/.test(workspaceSource));
-check('flash and distillation keep explanation props absent',
-  !/\bexplanation(?:Progress|Metrics)?=/.test(flashWorkspaceSource) &&
-  !/\bexplanation(?:Progress|Metrics)?=/.test(distillationWorkspaceSource));
+check('flash walkthrough launches the authored documentary',
+  /makeFlashNarrative\(result\)/.test(flashWorkspaceSource) &&
+  /director\.start\(t\.id === 'flash-walkthrough' \? documentary : t\)/.test(flashWorkspaceSource));
+check('flash passes synchronized explanation state',
+  /explanation=\{director\.activeExplanation\}/.test(flashWorkspaceSource) &&
+  /explanationProgress=\{director\.explanationProgress\}/.test(flashWorkspaceSource) &&
+  /explanationMetrics=\{director\.activeMetrics\}/.test(flashWorkspaceSource) &&
+  /documentarySeconds=\{director\.documentarySeconds\}/.test(flashWorkspaceSource));
+
+const buildCanvasSource = source('src/components/builder/BuildCanvas.tsx');
+const projectPageSource = source('src/app/plant/p/[id]/page.tsx');
+check('BuildCanvas shares Diagram, FlowLayer, and ExplanationLayer on viewBox effView',
+  /<Diagram\b[\s\S]*?\/>/.test(buildCanvasSource) &&
+  /<FlowLayer[\s\S]*?view=\{effView\}/.test(buildCanvasSource) &&
+  /<ExplanationLayer[\s\S]*?view=\{effView\}/.test(buildCanvasSource));
+check('saved plants compile generalized documentaries and synchronize explanations',
+  /compilePlantDocumentary\(/.test(projectPageSource) &&
+  /explanation=\{director\.activeExplanation\}/.test(projectPageSource) &&
+  /explanationProgress=\{director\.explanationProgress\}/.test(projectPageSource) &&
+  /explanationMetrics=\{director\.activeMetrics\}/.test(projectPageSource) &&
+  /documentarySeconds=\{director\.documentarySeconds\}/.test(projectPageSource));
+check('distillation walkthrough launches the authored documentary',
+  /makeDistillationNarrative\(result\)/.test(distillationWorkspaceSource) &&
+  /director\.start\(t\.id === 'distillation-walkthrough' \? documentary : t\)/.test(distillationWorkspaceSource));
+check('distillation passes synchronized explanation state',
+  /explanation=\{director\.activeExplanation\}/.test(distillationWorkspaceSource) &&
+  /explanationProgress=\{director\.explanationProgress\}/.test(distillationWorkspaceSource) &&
+  /explanationMetrics=\{director\.activeMetrics\}/.test(distillationWorkspaceSource) &&
+  /documentarySeconds=\{director\.documentarySeconds\}/.test(distillationWorkspaceSource));
 check('canvas flow preference is separate from reduced-motion updates',
   /const \[flowOn, setFlowOn\]/.test(canvasSource) &&
   /const \[reducedMotion, setReducedMotion\]/.test(canvasSource) &&
@@ -313,12 +345,12 @@ const plantResult = run(baseCase());
 const flashNarrative = makeReferenceNarrative(plantResult);
 const expectedBeatScenes: Record<string, Array<[number, DomainPreset]>> = {
   promise: [[1, 'process-overview'], [3, 'process-overview']],
-  'feed-contract': [[2, 'mixing-ratio']],
-  'make-hydrogen': [[2, 'heated-reaction'], [3, 'metric-payoff'], [4, 'heated-reaction']],
-  'protect-the-catalyst': [[2, 'selective-removal'], [3, 'selective-removal'], [4, 'selective-removal'], [5, 'selective-removal'], [6, 'selective-removal']],
-  'buy-pressure': [[2, 'compression']],
+  'feed-contract': [[1, 'mixing-ratio'], [2, 'heated-reaction'], [3, 'process-overview']],
+  'make-hydrogen': [[1, 'heated-reaction'], [2, 'metric-payoff'], [3, 'process-overview']],
+  'protect-the-catalyst': [[1, 'selective-removal'], [2, 'selective-removal'], [3, 'selective-removal']],
+  'buy-pressure': [[2, 'compression'], [3, 'process-overview']],
   'equilibrium-bargain': [[1, 'catalyst-beds'], [3, 'catalyst-beds']],
-  'patience-made-visible': [[2, 'phase-separation'], [3, 'recycle-purge'], [5, 'recycle-purge']],
+  'patience-made-visible': [[1, 'phase-separation'], [2, 'recycle-purge'], [3, 'recycle-purge']],
   payoff: [[1, 'metric-payoff'], [2, 'metric-payoff'], [3, 'process-overview']],
 };
 check('all eight reference beats have the intended explanation sequence',
@@ -334,35 +366,22 @@ check('reference explanation metrics are bound to the beat that speaks them',
 check('every reference explanation validates against the actual layout and solved metrics',
   validateNarrative(flashNarrative, plantResult, REFERENCE_LAYOUT).ok);
 const airStream = Object.values(plantResult.streams).find((stream) => stream.name === 'Process air');
-const feedBeat = flashNarrative.steps.find((beat) => beat.purpose === 'feed');
-const airCues = feedBeat?.cues.filter((cue) => cue.explanation?.refs?.some(
+const secondaryBeat = flashNarrative.steps.find((beat) => beat.purpose === 'transformation');
+const airCues = secondaryBeat?.cues.filter((cue) => cue.explanation?.refs?.some(
   (ref) => ref.type === 'stream' && ref.id === airStream?.id,
 )) ?? [];
-check('process air path appears in the cue that narrates process air',
-  Boolean(airStream && feedBeat && airCues.length === 1 &&
-    airCues[0] === feedBeat.cues[1] && /process air/i.test(airCues[0].text)));
+check('process air path appears in the secondary-reformer cue that names it',
+  Boolean(airStream && secondaryBeat && airCues.length === 1 &&
+    airCues[0] === secondaryBeat.cues[0] && /process air/i.test(airCues[0].text)));
 const purificationBeat = flashNarrative.steps.find((beat) => beat.purpose === 'purification');
-const purificationOperations = [
-  { unitName: 'High-temp shift', cueIndex: 1, spoken: /high-temperature shift/i },
-  { unitName: 'Low-temp shift', cueIndex: 2, spoken: /low-temperature shift/i },
-  { unitName: 'Knockout drum 1', cueIndex: 3, spoken: /knockout drum/i },
-  { unitName: 'CO2 removal', cueIndex: 4, spoken: /amine system/i },
-  { unitName: 'Methanator', cueIndex: 5, spoken: /methanator/i },
-];
-const purificationUnits = purificationOperations.map(({ unitName }) =>
-  Object.values(plantResult.units).find((unit) => unit.name === unitName));
-check('purification has distinct cutaway anchors through shift, knockout, amine, and methanator',
-  purificationUnits.every(Boolean) && isDeepStrictEqual(
+check('focused purification uses three representative cleanup stages',
+  isDeepStrictEqual(
     purificationBeat?.cues.flatMap((cue) => cue.explanation?.anchor.type === 'unit'
       ? [cue.explanation.anchor.id] : []),
-    purificationUnits.map((unit) => unit?.id),
+    ['R3', 'A1', 'R5'],
   ));
-check('every purification cutaway coincides with narration naming its operation',
-  purificationOperations.every(({ cueIndex, spoken }, index) => {
-    const cue = purificationBeat?.cues[cueIndex];
-    return Boolean(cue && cue.explanation?.anchor.type === 'unit' &&
-      cue.explanation.anchor.id === purificationUnits[index]?.id && spoken.test(cue.text));
-  }));
+check('focused purification narration states its job and next handoff',
+  Boolean(purificationBeat && /removes carbon oxides/i.test(purificationBeat.text) && /syngas compressor/i.test(purificationBeat.text)));
 const phaseCue = flashNarrative.steps.find((beat) => beat.purpose === 'recycle')?.cues.find(
   (cue) => cue.explanation?.preset === 'phase-separation');
 const phaseSvg = renderToStaticMarkup(createElement(ExplanationLayer, {
@@ -705,6 +724,55 @@ const cameraEase = (canvasCamera as typeof canvasCamera & {
 check('camera tween cannot extrapolate a negative view width before its first frame',
   cameraEase?.(900, 1000, 520) === 0 && cameraEase(1260, 1000, 520) === 0.875 &&
   cameraEase(1600, 1000, 520) === 1);
+
+const flashLiveNarrative = makeFlashNarrative(solveFlash(FLASH_BASE));
+check('flash documentary validates cleanly against FLASH_LAYOUT',
+  validateNarrative(flashLiveNarrative, solveFlash(FLASH_BASE), FLASH_LAYOUT).ok);
+
+for (const fam of FAMILIES) {
+  const graph = fam.referenceGraph();
+  const solved = executeGraph(graph);
+  const layout = compileGraphToPlantLayout(graph, { title: `${fam.name} Test` });
+  const layoutValid =
+    layout.canvas.w > 0 &&
+    layout.canvas.h > 0 &&
+    layout.units.length === graph.units.length &&
+    layout.streams.every((s) => s.pts.length >= 2) &&
+    Boolean(layout.titleBlock.title);
+  check(`common layout ground truth compiles valid sheet for ${fam.id}`, layoutValid);
+
+  const rec: PlantRecord = {
+    id: `test-${fam.id}`,
+    name: `${fam.name} Test Plant`,
+    brief: `Test ${fam.name} plant`,
+    createdAt: '2026-01-01T00:00:00Z',
+    updatedAt: '2026-01-01T00:00:00Z',
+    schemaVersion: PLANT_SCHEMA_VERSION,
+    ownerId: 'test',
+    graph,
+    kpis: solved.kpis,
+    verdict: null,
+    productionTpd: solved.kpis.productionTpd,
+    source: 'user',
+    family: fam.id,
+  };
+  const generalizedDoc = compilePlantDocumentary(rec, solved, layout);
+  const genValidation = validateNarrative(generalizedDoc, solved, layout);
+  const sampleExpCue = generalizedDoc.steps.flatMap((b) => b.cues).find((c) => c.explanation);
+  const renderedGenSvg = sampleExpCue?.explanation
+    ? renderToStaticMarkup(createElement(ExplanationLayer, {
+        view: { x: 0, y: 0, w: layout.canvas.w, h: layout.canvas.h },
+        viewportPx: { width: 1200, height: 680 },
+        layout,
+        scene: expandExplanation(sampleExpCue.explanation),
+        metrics: generalizedDoc.steps[0]?.metrics ?? [],
+        progress: 0.65,
+        reducedMotion: false,
+      }))
+    : '';
+  check(`generalized documentary + explanation renders cleanly for ${fam.id}`,
+    genValidation.ok && renderedGenSvg.includes('<svg'));
+}
 
 console.log(`\nChoreography gate: ${passed} passed, ${failed} failed`);
 if (failed > 0) process.exit(1);

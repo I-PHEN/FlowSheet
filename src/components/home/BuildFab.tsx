@@ -77,7 +77,7 @@ export function BuildFab() {
     >
       <span
         className="flex h-6 w-6 items-center justify-center rounded-full text-[11px] font-extrabold"
-        style={{ background: C.onAccent, color: C.accent }}
+        style={{ background: C.band, color: C.ink }}
         aria-hidden="true"
       >
         ✦

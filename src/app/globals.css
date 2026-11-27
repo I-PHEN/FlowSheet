@@ -44,75 +44,114 @@
 }
 
 :root {
-  /* ── flowsheet tokens · light — "the white desk on a blue-gray studio floor" ─
-     Light law (owner round 62 + reviewer round 66): the PAGE is a soft
-     BLUE-GRAY (never the same neutral as the cards — the diagram panel
-     must read as a WHITE card floating on it), the sheet/cards are
-     PURE-WHITE — the brightest surfaces on screen — and hairlines + soft
-     shadows carry every boundary (the Linear/Notion light law). Deep
-     saturated stream hues hold ≥3:1 as thin lines on the white sheet,
-     white cards with ink text, WHITE action buttons with dark text. NO
-     green in the chrome — green lives only on the flowsheet canvas as
-     chemistry (streams, verdicts) plus the one hero payoff line. Pairs
-     are WCAG-proven by scripts/task43-contrast-audit.ts. */
-  --fs-canvas: #E9EEF4;
-  --fs-band: #F2F4F7;
-  --fs-band-line: #E2E7EC;
+  /* ── flowsheet tokens · light — crisp studio surfaces & high contrast ─ */
+  --surface-0: #E9ECF1;
+  --surface-1: #FFFFFF;
+  --surface-2: rgba(255, 255, 255, 0.94);
+
+  --fs-canvas: #E9ECF1;
+  --fs-band: #F1F4F7;
+  --fs-band-line: #CBD5E1;
   --fs-sheet: #FFFFFF;
   --fs-paper: #FFFFFF;
   --fs-paper-a95: rgba(255, 255, 255, 0.95);
-  --fs-ink: #1D242C;
-  --fs-ink-soft: #414D59;
-  --fs-ink-faint: #5C6873;
-  --fs-halo: #F0F3F5;
-  --fs-tip-shadow: 0 2px 10px rgba(29, 36, 44, 0.08);
-  --fs-card-shadow: 0 6px 28px rgba(29, 36, 44, 0.10);
-  /* the blueprint desk (round 68): the builder canvas's faint dot grid
-     extended across the whole page at barely-there opacity, a soft lift
-     behind the hero, and the frosted top bar floating over both.
-     Round 70: the lift became a FULL-PAGE radial — the center of the desk
-     sits 2-4% lighter and falls off toward the edges/bottom, so the page
-     reads as a lit surface, not one flat hex value. */
-  --fs-grid-dot: rgba(29, 36, 44, 0.05);
-  --fs-page-lift: rgba(255, 255, 255, 0.5);
-  --fs-page-glow: rgba(255, 255, 255, 0.5);
-  --fs-glass: rgba(255, 255, 255, 0.62);
-  --fs-glass-line: rgba(29, 36, 44, 0.08);
-  --fs-glass-shadow: 0 1px 16px rgba(29, 36, 44, 0.08);
-  /* action surface: white button, dark text, hairline border */
+  --fs-ink: #0F172A;
+  --fs-ink-soft: #3B4859;
+  --fs-ink-faint: #4B5563;
+  --fs-halo: #E6F4EC;
+  --fs-tip-shadow: 0 2px 10px rgba(15, 23, 42, 0.09);
+  --fs-card-shadow: 0 1px 2px rgba(15, 23, 42, 0.08), 0 8px 24px rgba(15, 23, 42, 0.08);
+  --fs-grid-dot: rgba(15, 23, 42, 0.11);
+  --fs-page-lift: rgba(255, 255, 255, 0.35);
+  --fs-page-glow: rgba(255, 255, 255, 0.35);
+  --fs-glass: rgba(255, 255, 255, 0.94);
+  --fs-glass-line: rgba(15, 23, 42, 0.12);
+  --fs-glass-shadow: 0 2px 4px rgba(15, 23, 42, 0.08), 0 12px 32px rgba(15, 23, 42, 0.12);
+  /* neutral secondary action surface: crisp white button, dark text, slate border */
   --fs-accent: #FFFFFF;
-  --fs-on-accent: #1D242C;
-  --fs-accent-line: #C6CDD4;
+  --fs-on-accent: #0F172A;
+  --fs-accent-line: rgba(15, 23, 42, 0.16);
   --fs-feed: #8F5A12;
-  --fs-gas: #33639C;
-  --fs-nh3: #1B7246;
+  --fs-gas: #28568C;
+  --fs-nh3: #166534;
   --fs-sulfur: #82630D;
-  --fs-utility: #56656F;
+  --fs-utility: #475569;
   --fs-warn: #8F5410;
   --fs-fail: #B03E20;
+  --fs-cw: #1D6FA5;
+  --fs-refrig: #0E8799;
+  --fs-energy: #B45309;
+  --fs-energy-bg: #FEF3C7;
+
+  /* ── Refined Glass Design System · Light ─────────────────────────────── */
+  --bg-base: var(--surface-0);
+  --bg-elevated: var(--surface-1);
+  --glass-bg: var(--surface-1);
+  --glass-bg-strong: var(--surface-2);
+  --glass-sheen: none;
+  --glass-border: rgba(15, 23, 42, 0.10);
+  --glass-outer-ring: rgba(15, 23, 42, 0.04);
+  --glass-highlight: rgba(255, 255, 255, 0.98);
+  --glass-highlight-side: rgba(255, 255, 255, 0.85);
+  --glass-shadow: 0 1px 2px rgba(15, 23, 42, 0.08), 0 8px 24px rgba(15, 23, 42, 0.08);
+  --nav-bg: rgba(255, 255, 255, 0.94);
+  --nav-border: rgba(15, 23, 42, 0.12);
+  --nav-shadow: 0 2px 4px rgba(15, 23, 42, 0.08), 0 12px 32px rgba(15, 23, 42, 0.12);
+  --card-stage-bg: #EEF3F0;
+  --card-stage-border: rgba(15, 23, 42, 0.10);
+  --diagram-well-bg: #F1F4F7;
+  --diagram-well-border: rgba(15, 23, 42, 0.12);
+  --orion-stage-bg: linear-gradient(180deg, #E2ECE6 0%, #D5E2DA 100%);
+  --chip-bg: #E6F4EC;
+  --chip-text: #14532D;
+  --chip-border: rgba(20, 83, 45, 0.22);
+  --cta-bg: #166534;
+  --cta-text: #FFFFFF;
+  --cta-border: #14532D;
+  --cta-shadow: 0 1px 2px rgba(15, 23, 42, 0.12), 0 4px 12px rgba(22, 101, 52, 0.22);
+  --sheet-glass-fill: rgba(255, 255, 255, 0.78);
+  --sheet-mask: #FFFFFF;
+  --blur-sm: 10px;
+  --blur-md: 20px;
+  --blur-lg: 26px;
+  --text-primary: #0F172A;
+  --text-secondary: #3B4859;
+  --text-muted: #4B5563;
+  --accent-primary: #166534;
+  --on-accent-primary: #FFFFFF;
+  --accent-secondary: #334155;
+  --accent-glow: rgba(22, 101, 52, 0.22);
+  --status-running: #2A5C94;
+  --status-success: #166534;
+  --status-warning: #9E530A;
+  --status-error: #B52B2B;
+  --radius-10: 10px;
+  --radius-14: 14px;
+  --radius-20: 20px;
+  --radius-28: 28px;
+  --ambient-blob-1: rgba(22, 101, 52, 0.045);
+  --ambient-blob-2: rgba(15, 23, 42, 0.03);
+  --ambient-blob-3: rgba(22, 101, 52, 0.03);
 
   --radius: 0.625rem;
-  /* shadcn surfaces live in the SAME family as the fs tokens — one
-     temperature, so toasts/dialogs/charts never clash with the chrome.
-     --primary is the action surface: white button + dark text in light. */
-  --background: #E9EEF4;
-  --foreground: #1D242C;
+  --background: #E9ECF1;
+  --foreground: #0F172A;
   --card: #FFFFFF;
-  --card-foreground: #1D242C;
+  --card-foreground: #0F172A;
   --popover: #FFFFFF;
-  --popover-foreground: #1D242C;
-  --primary: #FFFFFF;
-  --primary-foreground: #1D242C;
-  --secondary: #F2F4F7;
-  --secondary-foreground: #1D242C;
-  --muted: #F2F4F7;
-  --muted-foreground: #414D59;
-  --accent: #F2F4F7;
-  --accent-foreground: #1D242C;
+  --popover-foreground: #0F172A;
+  --primary: #166534;
+  --primary-foreground: #FFFFFF;
+  --secondary: #F1F4F7;
+  --secondary-foreground: #0F172A;
+  --muted: #F1F4F7;
+  --muted-foreground: #475569;
+  --accent: #F1F4F7;
+  --accent-foreground: #0F172A;
   --destructive: #B03E20;
-  --border: #E2E7EC;
-  --input: #E2E7EC;
-  --ring: #1D242C;
+  --border: rgba(15, 23, 42, 0.12);
+  --input: rgba(15, 23, 42, 0.16);
+  --ring: #166534;
   /* charts speak the stream language: gas · feed · sulfur · utility · fail */
   --chart-1: #33639C;
   --chart-2: #8F5A12;
@@ -170,6 +209,63 @@
   --fs-utility: #8A8991;
   --fs-warn: #D89B5C;
   --fs-fail: #E0785F;
+  --fs-cw: #5AB0E8;
+  --fs-refrig: #4CC6D6;
+  --fs-energy: #F0A346;
+  --fs-energy-bg: rgba(240, 163, 70, 0.14);
+
+  /* ── Refined Glass Design System · Dark (unchanged) ──────────────────── */
+  --surface-0: #060607;
+  --surface-1: #161618;
+  --surface-2: rgba(14, 14, 17, 0.84);
+  --bg-base: #060607;
+  --bg-elevated: #161618;
+  --glass-bg: rgba(20, 20, 23, 0.74);
+  --glass-bg-strong: rgba(14, 14, 17, 0.84);
+  --glass-sheen: linear-gradient(135deg, rgba(255, 255, 255, 0.065) 0%, rgba(255, 255, 255, 0.015) 50%, rgba(255, 255, 255, 0.035) 100%);
+  --glass-border: rgba(255, 255, 255, 0.12);
+  --glass-outer-ring: rgba(0, 0, 0, 0.65);
+  --glass-highlight: rgba(255, 255, 255, 0.22);
+  --glass-highlight-side: rgba(255, 255, 255, 0.08);
+  --glass-shadow: 0 20px 48px -12px rgba(0, 0, 0, 0.78), 0 4px 16px rgba(0, 0, 0, 0.52);
+  --nav-bg: rgba(20, 20, 23, 0.74);
+  --nav-border: rgba(255, 255, 255, 0.12);
+  --nav-shadow: 0 20px 48px -12px rgba(0, 0, 0, 0.78), 0 4px 16px rgba(0, 0, 0, 0.52);
+  --card-stage-bg: var(--fs-band);
+  --card-stage-border: rgba(255, 255, 255, 0.12);
+  --diagram-well-bg: #060607;
+  --diagram-well-border: rgba(255, 255, 255, 0.12);
+  --orion-stage-bg: var(--fs-band);
+  --chip-bg: #060607;
+  --chip-text: #B0B1B5;
+  --chip-border: rgba(255, 255, 255, 0.12);
+  --cta-bg: #28282C;
+  --cta-text: #F2F2F4;
+  --cta-border: #3E3E42;
+  --cta-shadow: none;
+  --sheet-glass-fill: rgba(20, 20, 23, 0.58);
+  --sheet-mask: #121214;
+  --blur-sm: 10px;
+  --blur-md: 22px;
+  --blur-lg: 30px;
+  --text-primary: #ECECEE;
+  --text-secondary: #B0B1B5;
+  --text-muted: #8A8B90;
+  --accent-primary: #3CC47C;
+  --on-accent-primary: #061A0E;
+  --accent-secondary: #A7A8AC;
+  --accent-glow: rgba(255, 255, 255, 0.08);
+  --status-running: #A7A8AC;
+  --status-success: #3CC47C;
+  --status-warning: #E0943A;
+  --status-error: #E05A5A;
+  --radius-10: 10px;
+  --radius-14: 14px;
+  --radius-20: 20px;
+  --radius-28: 28px;
+  --ambient-blob-1: rgba(255, 255, 255, 0.04);
+  --ambient-blob-2: rgba(255, 255, 255, 0.03);
+  --ambient-blob-3: rgba(255, 255, 255, 0.025);
 
   /* shadcn surfaces — the same NEUTRAL charcoal ramp on the true-black
      void. --primary is the action surface: dark charcoal button + light
@@ -748,5 +844,184 @@
     stroke-dasharray: none;
     stroke-dashoffset: 0;
     opacity: 0.55;
+  }
+}
+
+/* ═══════════════════════════════════════════════════════════════════════════
+   MAGIC BORDER BEAM (hero spotlight cards)
+   ═══════════════════════════════════════════════════════════════════════════ */
+@keyframes fs-border-beam-kf {
+  0% {
+    offset-distance: 0%;
+  }
+  100% {
+    offset-distance: 100%;
+  }
+}
+.fs-border-beam-mask {
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  padding: 1.25px;
+  pointer-events: none;
+  -webkit-mask: linear-gradient(#fff 0 0) content-box, linear-gradient(#fff 0 0);
+  -webkit-mask-composite: xor;
+  mask: linear-gradient(#fff 0 0) content-box, linear-gradient(#fff 0 0);
+  mask-composite: exclude;
+}
+.fs-border-beam {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 148px;
+  aspect-ratio: 1;
+  offset-path: rect(0 auto auto 0 round 16px);
+  animation: fs-border-beam-kf 7.5s linear infinite;
+}
+@media (prefers-reduced-motion: reduce) {
+  .fs-border-beam {
+    animation: none;
+    display: none;
+  }
+}
+
+/* ═══════════════════════════════════════════════════════════════════════════
+   REFINED GLASS DESIGN SYSTEM UTILITIES & AMBIENT LAYER
+   ═══════════════════════════════════════════════════════════════════════════ */
+
+.glass {
+  background-color: var(--glass-bg);
+  background-image: var(--glass-sheen);
+  -webkit-backdrop-filter: blur(var(--blur-md)) saturate(190%);
+  backdrop-filter: blur(var(--blur-md)) saturate(190%);
+  border: 1px solid var(--glass-border);
+  box-shadow:
+    inset 0 1px 0 0 var(--glass-highlight),
+    inset 1px 0 0 0 var(--glass-highlight-side),
+    0 0 0 1px var(--glass-outer-ring),
+    var(--glass-shadow);
+}
+
+.glass-strong {
+  background-color: var(--glass-bg-strong);
+  background-image: var(--glass-sheen);
+  -webkit-backdrop-filter: blur(var(--blur-lg)) saturate(200%);
+  backdrop-filter: blur(var(--blur-lg)) saturate(200%);
+  border: 1px solid var(--glass-border);
+  box-shadow:
+    inset 0 1px 0 0 var(--glass-highlight),
+    inset 1px 0 0 0 var(--glass-highlight-side),
+    0 0 0 1px var(--glass-outer-ring),
+    var(--glass-shadow);
+}
+
+/* Lightweight pill surface (no backdrop-filter blur pass on repeated small chips) */
+.glass-pill {
+  background-color: var(--glass-bg);
+  background-image: var(--glass-sheen);
+  border: 1px solid var(--glass-border);
+  box-shadow:
+    inset 0 1px 0 0 var(--glass-highlight),
+    0 0 0 1px var(--glass-outer-ring);
+}
+
+.focus-ring:focus-visible {
+  outline: 2px solid var(--accent-primary);
+  outline-offset: 2px;
+}
+
+@supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+  .glass,
+  .glass-strong {
+    background-color: var(--bg-elevated);
+    background-image: none;
+  }
+}
+
+@media (prefers-reduced-transparency: reduce) {
+  .glass,
+  .glass-strong {
+    background-color: var(--bg-elevated);
+    background-image: none;
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+  }
+}
+
+/* Transform-only slow ambient blob drift */
+@keyframes fs-blob-drift-1 {
+  0%,
+  100% {
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+  50% {
+    transform: translate3d(5%, 4%, 0) scale(1.06);
+  }
+}
+@keyframes fs-blob-drift-2 {
+  0%,
+  100% {
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+  50% {
+    transform: translate3d(-6%, 5%, 0) scale(0.95);
+  }
+}
+@keyframes fs-blob-drift-3 {
+  0%,
+  100% {
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+  50% {
+    transform: translate3d(4%, -5%, 0) scale(1.05);
+  }
+}
+.fs-blob-1 {
+  animation: fs-blob-drift-1 42s ease-in-out infinite;
+  will-change: transform;
+}
+.fs-blob-2 {
+  animation: fs-blob-drift-2 52s ease-in-out infinite;
+  will-change: transform;
+}
+.fs-blob-3 {
+  animation: fs-blob-drift-3 46s ease-in-out infinite;
+  will-change: transform;
+}
+
+/* Indeterminate progress shimmer bar for Studio generating states */
+@keyframes fs-indeterminate-kf {
+  0% {
+    transform: translateX(-100%) scaleX(0.45);
+  }
+  50% {
+    transform: translateX(35%) scaleX(0.65);
+  }
+  100% {
+    transform: translateX(130%) scaleX(0.45);
+  }
+}
+.fs-indeterminate {
+  animation: fs-indeterminate-kf 1.55s cubic-bezier(0.4, 0, 0.2, 1) infinite;
+  transform-origin: left center;
+}
+
+/* Ghost PFD skeleton stream draw animation while agents are planning */
+@keyframes fs-ghost-flow-kf {
+  to {
+    stroke-dashoffset: -36;
+  }
+}
+.fs-ghost-flow {
+  animation: fs-ghost-flow-kf 1.8s linear infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .fs-blob-1,
+  .fs-blob-2,
+  .fs-blob-3,
+  .fs-indeterminate,
+  .fs-ghost-flow {
+    animation: none;
   }
 }

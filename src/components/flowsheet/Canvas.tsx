@@ -17,6 +17,7 @@ import {
   useState,
 } from 'react';
 import { C, STREAM_STYLE } from '@/lib/design/tokens';
+import type { ColumnColorMode } from '@/lib/flowsheet/colormaps';
 import { REFERENCE_LAYOUT, type PlantLayout } from '@/lib/flowsheet/layout';
 import { bboxOf, boxToAspect, type Box } from '@/lib/flowsheet/geom';
 import { dotColor, type FlowSpec } from '@/lib/flowsheet/flowAnim';
@@ -27,6 +28,7 @@ import type { ExplanationScene } from '@/lib/narrative/visuals/types';
 import { ExplanationLayer } from '@/components/learn/explanations/ExplanationLayer';
 import { Diagram, type Focus } from './Diagram';
 import { FlowLayer } from './FlowLayer';
+import { LiveBadgeLayer } from './LiveBadgeLayer';
 
 type View = { x: number; y: number; w: number; h: number };
 
@@ -54,6 +56,8 @@ interface CanvasProps {
   explanationProgress?: number;
   explanationMetrics?: NarrativeMetric[];
   documentarySeconds?: number | null;
+  /** Whether the parent workspace is currently in Operate mode (auto-enables on-canvas HUD badges). */
+  operateMode?: boolean;
   onSelect: (f: Focus | null) => void;
 }
 
@@ -99,20 +103,23 @@ function unitTip(result: PlantResult, id: string) {
 
 type TipData = ReturnType<typeof streamTip> | ReturnType<typeof unitTip>;
 
-/** keep a view inside the sheet bounds (some overhang allowed) — pure */
+/** keep a view inside the sheet bounds — never expose the dark void outside */
 function clampView(v: View, L: PlantLayout): View {
-  const maxW = L.canvas.w * 1.35;
   const aspect = L.canvas.w / L.canvas.h;
-  const w = Math.min(maxW, Math.max(260, v.w));
+  const maxW = L.canvas.w;
+  const w = Math.min(maxW, Math.max(380, v.w));
   const h = w / aspect;
-  const x = Math.min(L.canvas.w - w * 0.25, Math.max(-w * 0.75, v.x));
-  const y = Math.min(L.canvas.h - h * 0.25, Math.max(-h * 0.75, v.y));
+  const maxX = Math.max(0, L.canvas.w - w);
+  const maxY = Math.max(0, L.canvas.h - h);
+  const x = Math.max(0, Math.min(maxX, v.x));
+  const y = Math.max(0, Math.min(maxY, v.y));
   return { x, y, w, h };
 }
 
 export const FlowsheetCanvas = forwardRef<CanvasHandle, CanvasProps>(function FlowsheetCanvas(
   { layout, result, selected, spotlight, spotlights = [], cinematic = false,
-    explanation = null, explanationProgress = 0, explanationMetrics = [], documentarySeconds = null, onSelect },
+    explanation = null, explanationProgress = 0, explanationMetrics = [], documentarySeconds = null,
+    operateMode = false, onSelect },
   ref,
 ) {
   const L = layout ?? REFERENCE_LAYOUT;
@@ -124,11 +131,18 @@ export const FlowsheetCanvas = forwardRef<CanvasHandle, CanvasProps>(function Fl
       const cls = STREAM_STYLE[s.cls] ? s.cls : 'syngas';
       if (!seen.includes(cls)) seen.push(cls);
     }
-    return seen.slice(0, 4).map((cls) => ({
+    const items = seen.slice(0, 4).map((cls) => ({
       label: LEGEND_LABEL[cls] ?? cls.toUpperCase(),
       color: (STREAM_STYLE[cls] ?? STREAM_STYLE.syngas).color,
       dash: Boolean(STREAM_STYLE[cls]?.dash),
     }));
+    const hasCondenser = L.units.some((u) => u.kind === 'condenser');
+    const hasChiller = L.units.some((u) => u.kind === 'chiller');
+    const hasHeating = L.units.some((u) => u.kind === 'heater' || u.kind === 'reboiler');
+    if (hasCondenser) items.push({ label: 'COOLING WATER', color: C.cw, dash: false });
+    if (hasChiller) items.push({ label: 'REFRIGERANT', color: C.refrig, dash: false });
+    if (hasHeating) items.push({ label: 'STEAM / DUTY', color: C.energy, dash: false });
+    return items;
   })();
   const wrapRef = useRef<HTMLDivElement>(null);
   const [viewportPx, setViewportPx] = useState({ width: 1, height: 1 });
@@ -157,17 +171,78 @@ export const FlowsheetCanvas = forwardRef<CanvasHandle, CanvasProps>(function Fl
     viewRef.current = view;
   }, [view]);
   const [hover, setHover] = useState<Focus | null>(null);
+  const hoverTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  const lastClientRef = useRef({ x: 0, y: 0 });
+  const draggingRef = useRef(false);
   const [tipPos, setTipPos] = useState({ x: 0, y: 0 });
+
+  const syncTipPosFromLast = useCallback(() => {
+    const r = wrapRef.current?.getBoundingClientRect();
+    if (!r) return;
+    setTipPos({
+      x: Math.min(lastClientRef.current.x - r.left + 16, r.width - 250),
+      y: lastClientRef.current.y - r.top + 14,
+    });
+  }, []);
+
+  const handleUnitEnter = useCallback(
+    (id: string | null) => {
+      if (hoverTimerRef.current) {
+        clearTimeout(hoverTimerRef.current);
+        hoverTimerRef.current = null;
+      }
+      if (id) {
+        syncTipPosFromLast();
+        setHover({ type: 'unit', id });
+      } else {
+        hoverTimerRef.current = setTimeout(() => {
+          setHover((cur) => (cur?.type === 'unit' ? null : cur));
+          hoverTimerRef.current = null;
+        }, 80);
+      }
+    },
+    [syncTipPosFromLast],
+  );
+
+  const handleStreamEnter = useCallback(
+    (id: string | null) => {
+      if (hoverTimerRef.current) {
+        clearTimeout(hoverTimerRef.current);
+        hoverTimerRef.current = null;
+      }
+      if (id) {
+        syncTipPosFromLast();
+        setHover({ type: 'stream', id });
+      } else {
+        hoverTimerRef.current = setTimeout(() => {
+          setHover((cur) => (cur?.type === 'stream' ? null : cur));
+          hoverTimerRef.current = null;
+        }, 80);
+      }
+    },
+    [syncTipPosFromLast],
+  );
+
+  useEffect(() => {
+    return () => {
+      if (hoverTimerRef.current) clearTimeout(hoverTimerRef.current);
+    };
+  }, []);
   const [hinted, setHinted] = useState(true);
   const movedRef = useRef(false);
   const animRef = useRef<number | null>(null);
 
   // material movement — dots on the solved streams (speed/count/size from
   // real molar flows, product tint from the declared product species).
-  // Reduced-motion users start still; anyone can toggle ⌁.
-  const [flowOn, setFlowOn] = useState(() =>
-    typeof window === 'undefined' || !window.matchMedia?.('(prefers-reduced-motion: reduce)').matches,
-  );
+  // Off by default; click ⌁ to animate stream flows.
+  const [flowOn, setFlowOn] = useState(false);
+  const [hudOn, setHudOn] = useState(() => Boolean(operateMode));
+  useEffect(() => {
+    setHudOn(Boolean(operateMode));
+  }, [operateMode]);
+  const hasColumnProfile = Boolean(result.columnProfile);
+  const [colorMode, setColorMode] = useState<ColumnColorMode>('composition');
   const flowSpecs = useMemo<FlowSpec[]>(() => {
     let max = 0;
     const flows = new Map<string, number>();
@@ -323,6 +398,7 @@ export const FlowsheetCanvas = forwardRef<CanvasHandle, CanvasProps>(function Fl
 
     const down = (e: PointerEvent) => {
       pts.set(e.pointerId, { x: e.clientX, y: e.clientY });
+      draggingRef.current = true;
       moved = 0;
       movedRef.current = false;
       lastDist = 0;
@@ -360,6 +436,7 @@ export const FlowsheetCanvas = forwardRef<CanvasHandle, CanvasProps>(function Fl
     };
     const up = (e: PointerEvent) => {
       pts.delete(e.pointerId);
+      if (pts.size === 0) draggingRef.current = false;
       lastDist = 0;
       // allow click right after a suppressed drag ends
       window.setTimeout(() => {
@@ -414,8 +491,10 @@ export const FlowsheetCanvas = forwardRef<CanvasHandle, CanvasProps>(function Fl
       tabIndex={0}
       onKeyDown={onKeyDown}
       className="relative h-full w-full overflow-hidden outline-none"
-      style={{ background: C.canvas, touchAction: 'none', cursor: 'grab' }}
+      style={{ background: 'transparent', touchAction: 'none', cursor: 'grab' }}
       onPointerMove={(e) => {
+        lastClientRef.current = { x: e.clientX, y: e.clientY };
+        if (!hover || draggingRef.current) return;
         const r = wrapRef.current?.getBoundingClientRect();
         if (r) {
           setTipPos({
@@ -428,11 +507,14 @@ export const FlowsheetCanvas = forwardRef<CanvasHandle, CanvasProps>(function Fl
       <Diagram
         layout={L}
         view={view}
+        result={result}
+        colorMode={hasColumnProfile ? colorMode : 'blueprint'}
         focus={focus}
         spotlights={selected ? [] : spotlights}
         hover={hover}
-        onUnitEnter={(id) => setHover(id ? { type: 'unit', id } : null)}
-        onStreamEnter={(id) => setHover(id ? { type: 'stream', id } : null)}
+        transparentBg
+        onUnitEnter={handleUnitEnter}
+        onStreamEnter={handleStreamEnter}
         onUnitClick={(id) => {
           if (!movedRef.current) onSelect({ type: 'unit', id });
         }}
@@ -447,7 +529,9 @@ export const FlowsheetCanvas = forwardRef<CanvasHandle, CanvasProps>(function Fl
       <FlowLayer
         view={view}
         streams={flowSpecs}
-        active={documentarySeconds !== null ? true : flowOn}
+        // Documentary playback owns the picture. Its explanation layer is
+        // the only process motion; ordinary flow dots stay frozen.
+        active={documentarySeconds === null && flowOn}
         documentarySeconds={documentarySeconds}
         reducedMotion={reducedMotion}
         dimExcept={activeStreamIds.length > 0 ? activeStreamIds : null}
@@ -461,16 +545,19 @@ export const FlowsheetCanvas = forwardRef<CanvasHandle, CanvasProps>(function Fl
         progress={explanationProgress}
         reducedMotion={reducedMotion}
       />
+      <LiveBadgeLayer
+        layout={L}
+        result={result}
+        view={view}
+        active={!cinematic && hudOn}
+      />
 
       {/* hover tooltip */}
       {hover && tipData && (
         <div
-          className="pointer-events-none absolute z-20 w-[240px] rounded-lg border px-3 py-2 text-[12px] leading-snug"
+          className="glass-strong pointer-events-none absolute z-20 w-[240px] rounded-[14px] px-3.5 py-2.5 text-[12px] leading-snug"
           style={{
-            background: C.paper,
-            borderColor: C.bandLine,
-            color: C.ink,
-            boxShadow: C.tipShadow,
+            color: C.textPrimary,
             left: tipPos.x,
             top: tipPos.y,
           }}
@@ -478,12 +565,12 @@ export const FlowsheetCanvas = forwardRef<CanvasHandle, CanvasProps>(function Fl
           <div className="mb-1 font-mono text-[11px] font-bold tracking-wide">{tipData.title}</div>
           {tipData.rows.map((r) => (
             <div key={r.k} className="flex justify-between gap-4">
-              <span style={{ color: C.inkSoft }}>{r.k}</span>
-              <span className="font-mono">{r.v}</span>
+              <span style={{ color: C.textSecondary }}>{r.k}</span>
+              <span className="font-mono font-semibold">{r.v}</span>
             </div>
           ))}
           {tipData.foot && (
-            <div className="mt-1 border-t pt-1 font-mono text-[10.5px]" style={{ borderColor: C.bandLine }}>
+            <div className="mt-1 border-t pt-1 font-mono text-[10.5px]" style={{ borderColor: C.glassBorder, color: C.textSecondary }}>
               {tipData.foot}
             </div>
           )}
@@ -493,8 +580,8 @@ export const FlowsheetCanvas = forwardRef<CanvasHandle, CanvasProps>(function Fl
       {/* first-visit hint */}
       {hinted && (
         <div
-          className="pointer-events-none absolute left-1/2 top-3 z-10 -translate-x-1/2 rounded-full border px-3.5 py-1.5 text-[11px] font-medium tracking-wide"
-          style={{ background: C.paper, borderColor: C.bandLine, color: C.inkSoft }}
+          className="glass-pill pointer-events-none absolute left-1/2 top-3 z-10 -translate-x-1/2 rounded-full px-3.5 py-1.5 text-[11px] font-medium tracking-wide"
+          style={{ color: C.textSecondary }}
         >
           Drag to pan · scroll to zoom · click any unit or stream
         </div>
@@ -502,8 +589,8 @@ export const FlowsheetCanvas = forwardRef<CanvasHandle, CanvasProps>(function Fl
 
       {/* legend */}
       <div
-        className="absolute bottom-3 left-3 z-10 flex flex-wrap items-center gap-x-4 gap-y-1 rounded-lg border px-3 py-1.5 text-[10.5px] font-semibold tracking-wide"
-        style={{ background: C.paperA95, borderColor: C.bandLine, color: C.inkSoft }}
+        className={`glass-pill absolute bottom-3 left-3 z-10 flex flex-wrap items-center gap-x-4 gap-y-1 rounded-[12px] px-3 py-1.5 text-[10.5px] font-semibold tracking-wide transition-opacity duration-200 ${cinematic ? 'opacity-0 pointer-events-none' : 'opacity-100'}`}
+        style={{ color: C.textSecondary }}
       >
         {legend.map((e) => (
           <span key={e.label} className="flex items-center gap-1.5">
@@ -516,24 +603,69 @@ export const FlowsheetCanvas = forwardRef<CanvasHandle, CanvasProps>(function Fl
         ))}
       </div>
 
-      {/* zoom + flow controls */}
+      {/* zoom + flow + column color-mode controls */}
       <div
-        className={`absolute right-3 z-10 flex overflow-hidden rounded-lg border transition-[bottom] duration-200 ${cinematic ? 'bottom-[180px] sm:bottom-[72px]' : 'bottom-3'}`}
-        style={{ borderColor: C.bandLine, background: C.paper }}
+        className={`absolute right-3 z-10 flex flex-col items-end gap-1.5 transition-[bottom] duration-200 ${cinematic ? 'bottom-[180px] sm:bottom-[72px]' : 'bottom-3'}`}
       >
-        <button
-          aria-label={flowOn ? 'Hide material flow animation' : 'Show material flow animation'}
-          title={flowOn ? 'Hide material flow' : 'Show material flow (dot speed = real molar flow)'}
-          onClick={() => setFlowOn((v) => !v)}
-          className="hover-band h-8 w-10 text-[11px] font-bold tracking-wider"
-          style={{ color: flowOn ? C.gas : C.inkFaint }}
+        {!cinematic && hasColumnProfile && (
+          <div
+            className="glass hidden overflow-hidden rounded-[12px] sm:flex"
+            role="group"
+            aria-label="Column tray color mode"
+          >
+            {(
+              [
+                ['blueprint', 'Blueprint'],
+                ['composition', 'Composition'],
+                ['temperature', 'Temp'],
+              ] as const
+            ).map(([m, label], idx) => (
+              <button
+                key={m}
+                type="button"
+                onClick={() => setColorMode(m)}
+                aria-pressed={colorMode === m}
+                className={`focus-ring hover-band h-8 px-2.5 font-mono text-[10px] font-bold tracking-wider ${idx > 0 ? 'border-l' : ''}`}
+                style={{
+                  borderColor: C.glassBorder,
+                  background: colorMode === m ? C.bgElevated : 'transparent',
+                  color: colorMode === m ? C.textPrimary : C.textMuted,
+                }}
+              >
+                {label}
+              </button>
+            ))}
+          </div>
+        )}
+        <div
+          className="glass flex overflow-hidden rounded-[12px]"
         >
-          ⌁
-        </button>
+        {!cinematic && (
+          <>
+            <button
+              aria-label={flowOn ? 'Hide material flow animation' : 'Show material flow animation'}
+              title={flowOn ? 'Hide material flow' : 'Show material flow (dot speed = real molar flow)'}
+              onClick={() => setFlowOn((v) => !v)}
+              className="focus-ring hover-band h-8 w-10 text-[11px] font-bold tracking-wider"
+              style={{ color: flowOn ? C.accentSecondary : C.textMuted }}
+            >
+              ⌁
+            </button>
+            <button
+              aria-label={hudOn ? 'Hide live on-canvas badges' : 'Show live on-canvas badges'}
+              title={hudOn ? 'Hide live telemetry badges' : 'Show live telemetry badges on canvas'}
+              onClick={() => setHudOn((v) => !v)}
+              className="focus-ring hover-band h-8 border-l px-2.5 text-[10px] font-bold tracking-wider font-mono"
+              style={{ color: hudOn ? C.accentSecondary : C.textMuted, borderColor: C.glassBorder }}
+            >
+              HUD
+            </button>
+          </>
+        )}
         <button
           aria-label="Zoom out"
-          className="hover-band h-8 w-8 border-l text-sm font-bold"
-          style={{ color: C.ink, borderColor: C.bandLine }}
+          className={`focus-ring hover-band h-8 w-8 text-sm font-bold ${cinematic ? '' : 'border-l'}`}
+          style={{ color: C.textPrimary, borderColor: C.glassBorder }}
           onClick={() => {
             const v = viewRef.current;
             zoomAtWorld(v.x + v.w / 2, v.y + v.h / 2, 1 / 1.2);
@@ -543,8 +675,8 @@ export const FlowsheetCanvas = forwardRef<CanvasHandle, CanvasProps>(function Fl
         </button>
         <button
           aria-label="Zoom in"
-          className="hover-band h-8 w-8 border-l text-sm font-bold"
-          style={{ color: C.ink, borderColor: C.bandLine }}
+          className="focus-ring hover-band h-8 w-8 border-l text-sm font-bold"
+          style={{ color: C.textPrimary, borderColor: C.glassBorder }}
           onClick={() => {
             const v = viewRef.current;
             zoomAtWorld(v.x + v.w / 2, v.y + v.h / 2, 1.2);
@@ -554,12 +686,13 @@ export const FlowsheetCanvas = forwardRef<CanvasHandle, CanvasProps>(function Fl
         </button>
         <button
           aria-label="Fit to screen"
-          className="hover-band h-8 w-10 border-l text-[11px] font-bold tracking-wider"
-          style={{ color: C.ink, borderColor: C.bandLine }}
+          className="focus-ring hover-band h-8 w-10 border-l text-[11px] font-bold tracking-wider"
+          style={{ color: C.textPrimary, borderColor: C.glassBorder }}
           onClick={() => fit()}
         >
           FIT
         </button>
+        </div>
       </div>
     </div>
   );

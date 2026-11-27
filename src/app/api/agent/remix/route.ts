@@ -1,71 +1,82 @@
 /**
  * POST /api/agent/remix — START a remix job, return its id immediately.
  *
- * Same job architecture as POST /api/agent/build (see that route for the
- * why: the preview proxy cuts long responses; the build must survive any
- * single connection). The browser sends the plant's FlowGraph (it lives in
- * IndexedDB, client-side) plus the student's instruction; the workspace is
- * SEEDED with that graph, so the engineer starts from a working plant and
- * makes the smallest edit that honors the request. Events stream from GET
- * /api/agent/build/events?id=… — same protocol, same resumability.
+ * Enforces durable rate limiting, bounded JSON parsing, Zod schema validation,
+ * and global + per-client concurrency limits before launching the orchestrator.
  */
 
 import { NextRequest } from 'next/server';
 import { runAgentRemix } from '@/lib/agent/orchestrator';
-import { CachedLlm, TokenMeter, ZaiLlm } from '@/lib/agent/llm';
-import { createJob, MAX_RUNNING_JOBS, runningJobCount } from '@/lib/agent/jobStore';
-import type { FlowGraph } from '@/lib/engine/graph';
+import { CachedLlm, createSmartLlm, TokenMeter } from '@/lib/agent/llm';
+import {
+  createJob,
+  isJobAborted,
+  MAX_RUNNING_JOBS,
+  MAX_RUNNING_JOBS_PER_CLIENT,
+  runningJobCounts,
+} from '@/lib/agent/jobStore';
+import { checkRateLimitDurable, requestClientKey } from '@/lib/server/rateLimit';
+import {
+  parseValidatedFlowGraph,
+  readJsonWithLimit,
+  remixRequestSchema,
+} from '@/lib/server/validation';
 
 export const runtime = 'nodejs';
 export const maxDuration = 600;
 
-/** minimal structural sanity — the workspace is the real cage */
-function isGraphLike(v: unknown): v is FlowGraph {
-  if (v === null || typeof v !== 'object') return false;
-  const g = v as Record<string, unknown>;
-  return Array.isArray(g.units) && Array.isArray(g.streams) && g.units.length > 0;
-}
-
 export async function POST(req: NextRequest) {
-  let graph: unknown;
-  let instruction: unknown;
-  try {
-    const body = (await req.json()) as { graph?: unknown; instruction?: unknown } | null;
-    graph = body?.graph;
-    instruction = body?.instruction;
-  } catch {
-    graph = null;
+  const clientKey = requestClientKey(req);
+  const quota = await checkRateLimitDurable(`remix:${clientKey}`, 10, 10 * 60_000);
+  if (!quota.allowed) {
+    return Response.json(
+      { error: 'Too many edit requests — please wait a moment and try again.' },
+      { status: 429, headers: { 'Retry-After': String(quota.retryAfterSeconds) } },
+    );
   }
-  if (!isGraphLike(graph)) {
-    return Response.json({ error: 'a "graph" with at least one unit is required' }, { status: 400 });
+
+  const rawBody = await readJsonWithLimit(req, 512_000);
+  if (!rawBody.ok) {
+    return Response.json({ error: rawBody.error }, { status: rawBody.status });
   }
-  if (typeof instruction !== 'string' || instruction.trim().length === 0) {
-    return Response.json({ error: 'a non-empty "instruction" string is required' }, { status: 400 });
+
+  const parsed = remixRequestSchema.safeParse(rawBody.data);
+  if (!parsed.success) {
+    return Response.json(
+      { error: parsed.error.issues[0]?.message ?? 'Invalid remix request payload' },
+      { status: 400 },
+    );
   }
-  if (runningJobCount() >= MAX_RUNNING_JOBS) {
+
+  const counts = await runningJobCounts(clientKey);
+  if (counts.forClient >= MAX_RUNNING_JOBS_PER_CLIENT) {
+    return Response.json(
+      { error: 'You already have active builds running — wait for one to finish or stop it.' },
+      { status: 429 },
+    );
+  }
+  if (counts.total >= MAX_RUNNING_JOBS) {
     return Response.json(
       { error: 'too many builds are running right now — try again in a minute' },
       { status: 429 },
     );
   }
 
-  const trimmed = instruction.trim();
-  const job = createJob(trimmed); // the store keys jobs by id; the brief is descriptive
+  const graph = parseValidatedFlowGraph(parsed.data.graph);
+  const instruction = parsed.data.instruction;
+  const job = await createJob(instruction, { kind: 'remix', clientKey });
 
-  // detached run — buffered + broadcast into the job, connection-independent
   void (async () => {
-    // same economy as /build: metered calls + the zero-token reply cache
     const meter = new TokenMeter();
-    const llm = new CachedLlm(new ZaiLlm(meter), meter);
+    const llm = new CachedLlm(createSmartLlm({ meter, jsonMode: true, timeoutMs: 45_000 }), meter);
     try {
-      await runAgentRemix(graph, trimmed, {
+      await runAgentRemix(graph, instruction, {
         llm,
         emit: (e) => job.emit(e),
         meter,
-        shouldStop: () => job.aborted,
+        shouldStop: () => isJobAborted(job),
       });
     } catch {
-      // runAgentRemix never throws (its own top-level catch emits done)
       job.emit({ type: 'error', message: 'the remix crashed unexpectedly' });
       job.emit({ type: 'done', success: false, graph: null, unitCount: 0, streamCount: 0 });
     }

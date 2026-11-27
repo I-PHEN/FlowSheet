@@ -57,9 +57,9 @@ export interface FlowSpec {
 // ---------------------------------------------------------------------------
 
 /** world-units/second at speed multiplier 1 */
-export const FLOW_SPEED = { min: 26, max: 150 } as const;
+export const FLOW_SPEED = { min: 32, max: 180 } as const;
 /** dot radius range, world units */
-export const FLOW_R = { min: 2.1, max: 3.6 } as const;
+export const FLOW_R = { min: 2.8, max: 4.8 } as const;
 /** global dot budget — the animation must never own the frame */
 export const FLOW_BUDGET = 260;
 
@@ -103,6 +103,7 @@ const PRODUCT_TINT: Record<string, string> = {
   NH3: C.nh3,
   CH3OH: C.nh3,
   S2: C.sulfur,
+  C6H6: C.nh3,
 };
 
 /**

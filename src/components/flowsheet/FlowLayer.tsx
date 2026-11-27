@@ -162,20 +162,39 @@ export function FlowLayer({ view, streams, active, speedMul = 1, dimExcept,
       const n = budgeted[i];
       for (let k = 0; k < n; k++) {
         const g = document.createElementNS(SVG_NS, 'g');
-        const halo = document.createElementNS(SVG_NS, 'circle');
         const r = radiusFor(s.flow, max);
+
+        // 1. Tapered comet tail extending backward along negative X:
+        const trail = document.createElementNS(SVG_NS, 'line');
+        trail.setAttribute('class', 'flow-trail');
+        trail.setAttribute('x1', '0');
+        trail.setAttribute('y1', '0');
+        trail.setAttribute('x2', (-r * 3.6).toFixed(1));
+        trail.setAttribute('y2', '0');
+        trail.setAttribute('stroke', s.color);
+        trail.setAttribute('stroke-width', (r * 1.5).toFixed(1));
+        trail.setAttribute('stroke-linecap', 'round');
+        trail.setAttribute('opacity', '0.45');
+        g.appendChild(trail);
+
+        // 2. Glowing halo circle:
+        const halo = document.createElementNS(SVG_NS, 'circle');
         halo.setAttribute('class', 'flow-halo');
-        halo.setAttribute('r', (r * 2.1).toFixed(2));
-        halo.setAttribute('opacity', '0.22');
+        halo.setAttribute('r', (r * 2.2).toFixed(2));
+        halo.setAttribute('opacity', '0.28');
         // var() colors resolve live — theme switches need no rebuild
         halo.style.fill = s.color;
+        g.appendChild(halo);
+
+        // 3. Bright core head:
         const el = document.createElementNS(SVG_NS, 'circle');
         el.setAttribute('r', r.toFixed(2));
-        el.setAttribute('stroke-width', '1.1');
+        el.setAttribute('stroke-width', '1.2');
         el.style.fill = s.color;
         el.style.stroke = 'var(--fs-paper)';
-        g.appendChild(halo);
         g.appendChild(el);
+
+        // 4. Direction arrow for reduced motion:
         const arrow = document.createElementNS(SVG_NS, 'path');
         arrow.setAttribute('class', 'flow-direction');
         arrow.setAttribute('d', 'M -4 -3 L 1 0 L -4 3');
@@ -236,7 +255,8 @@ export function FlowLayer({ view, streams, active, speedMul = 1, dimExcept,
         const staticDirection = reducedMotionRef.current;
         (el.children[0] as SVGElement).style.display = staticDirection ? 'none' : '';
         (el.children[1] as SVGElement).style.display = staticDirection ? 'none' : '';
-        (el.children[2] as SVGElement).style.display = staticDirection ? '' : 'none';
+        (el.children[2] as SVGElement).style.display = staticDirection ? 'none' : '';
+        (el.children[3] as SVGElement).style.display = staticDirection ? '' : 'none';
         el.style.opacity = o.toFixed(3);
       }
       raf = requestAnimationFrame(tick);

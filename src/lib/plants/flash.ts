@@ -79,7 +79,21 @@ export function flashGraph(spec: FlashSpec): FlowGraph {
 
 /** Solve the flash plant (sequential — no recycle, no controller). */
 export function solveFlash(spec: FlashSpec): PlantResult {
-  return executeGraph(flashGraph(spec));
+  const res = executeGraph(flashGraph(spec));
+  const fk = flashKpis(res);
+  return {
+    ...res,
+    kpis: {
+      ...res.kpis,
+      vaporFraction: fk.vaporFraction,
+      nh3Recovery: fk.nh3Recovery,
+      liquidPurity: fk.liquidPurity,
+      liquidTpd: fk.liquidTpd,
+      chillerDutyMW: fk.chillerDutyMW,
+      family: 'flash',
+      productSpecies: 'NH3',
+    },
+  };
 }
 
 const total = (n: number[]) => n.reduce((a, b) => a + b, 0);

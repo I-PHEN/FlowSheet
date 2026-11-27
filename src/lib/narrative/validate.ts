@@ -113,8 +113,8 @@ export function validateNarrative(
     }
   }
 
-  if (!Number.isFinite(script.estimatedSeconds) || script.estimatedSeconds < 360 || script.estimatedSeconds > 480) {
-    issues.push({ code: 'duration', message: `estimated runtime ${script.estimatedSeconds}s is outside 6-8 minutes` });
+  if (!Number.isFinite(script.estimatedSeconds) || script.estimatedSeconds < 90 || script.estimatedSeconds > 150) {
+    issues.push({ code: 'duration', message: `estimated runtime ${script.estimatedSeconds}s is outside 90-150 seconds` });
   }
   if (
     script.steps[0]?.purpose !== 'promise' ||

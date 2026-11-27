@@ -52,8 +52,8 @@ function indexGraph(graph: FlowGraph): Index {
   return { byId, outEdges, inEdges, order: graph.units.map((u) => u.id) };
 }
 
-/** Tarjan SCC over the unit digraph (self-loops excluded). */
-function detectSccs(graph: FlowGraph, idx: Index): Array<Set<string>> {
+/** Tarjan SCC over the unit digraph (returns ALL SCCs, including singletons). */
+function detectAllSccs(graph: FlowGraph, idx: Index): Array<Set<string>> {
   const adj = new Map<string, string[]>();
   for (const u of graph.units) adj.set(u.id, []);
   for (const s of graph.streams) {
@@ -91,7 +91,55 @@ function detectSccs(graph: FlowGraph, idx: Index): Array<Set<string>> {
     }
   };
   for (const v of idx.order) if (!index.has(v)) strongconnect(v);
-  return sccs.filter((s) => s.size > 1);
+  return sccs;
+}
+
+/** Deterministic topological order over the SCC condensation DAG. */
+function orderCondensationSccs(
+  graph: FlowGraph,
+  idx: Index,
+  sccs: Array<Set<string>>,
+): Array<Set<string>> {
+  const n = sccs.length;
+  if (n <= 1) return sccs;
+  const orderPos = new Map(idx.order.map((id, i) => [id, i]));
+  const compOf = new Map<string, number>();
+  const minPos = new Array<number>(n).fill(Infinity);
+  for (let i = 0; i < n; i++) {
+    for (const u of sccs[i]) {
+      compOf.set(u, i);
+      minPos[i] = Math.min(minPos[i], orderPos.get(u) ?? Infinity);
+    }
+  }
+
+  const adj = Array.from({ length: n }, () => new Set<number>());
+  const indeg = new Array<number>(n).fill(0);
+  for (const s of graph.streams) {
+    if (!s.to || s.to.unit === s.from.unit) continue;
+    const ci = compOf.get(s.from.unit);
+    const cj = compOf.get(s.to.unit);
+    if (ci === undefined || cj === undefined || ci === cj) continue;
+    if (!adj[ci].has(cj)) {
+      adj[ci].add(cj);
+      indeg[cj]++;
+    }
+  }
+
+  const ready: number[] = [];
+  for (let i = 0; i < n; i++) {
+    if (indeg[i] === 0) ready.push(i);
+  }
+  const ordered: Array<Set<string>> = [];
+  while (ready.length > 0) {
+    ready.sort((a, b) => minPos[a] - minPos[b]);
+    const ci = ready.shift()!;
+    ordered.push(sccs[ci]);
+    for (const cj of adj[ci]) {
+      indeg[cj]--;
+      if (indeg[cj] === 0) ready.push(cj);
+    }
+  }
+  return ordered;
 }
 
 /** Choose the tear edge for one recycle cluster. */
@@ -110,33 +158,39 @@ function chooseTear(
   // 2. fall back to the outlet of a unit fed from outside the cluster
   const entry = internal.filter((s) => (idx.inEdges.get(s.from.unit) ?? []).some((e) => !scc.has(e.from.unit)));
   if (entry.length > 0) return entry[0];
-  return null; // unsupported in v1 — the validator reports this before solve
+  return null;
 }
 
-/** Kahn topological order with the torn edges cut. */
-function topoOrder(graph: FlowGraph, idx: Index, cutIds: Set<string>): string[] {
+/** Kahn topological order over a subset of units with torn edges cut. */
+function topoOrderSubgraph(
+  subset: Set<string>,
+  idx: Index,
+  cutIds: Set<string>,
+): string[] {
   const indeg = new Map<string, number>();
-  for (const u of graph.units) indeg.set(u.id, 0);
-  for (const s of graph.streams) {
-    if (!s.to || s.to.unit === s.from.unit || cutIds.has(s.id)) continue;
-    indeg.set(s.to.unit, (indeg.get(s.to.unit) ?? 0) + 1);
+  for (const id of subset) indeg.set(id, 0);
+  for (const u of subset) {
+    for (const s of idx.outEdges.get(u) ?? []) {
+      if (!s.to || s.to.unit === u || !subset.has(s.to.unit) || cutIds.has(s.id)) continue;
+      indeg.set(s.to.unit, (indeg.get(s.to.unit) ?? 0) + 1);
+    }
   }
-  const ready = graph.units.filter((u) => (indeg.get(u.id) ?? 0) === 0).map((u) => u.id);
   const orderPos = new Map(idx.order.map((id, i) => [id, i]));
+  const ready = [...subset].filter((id) => (indeg.get(id) ?? 0) === 0);
   const out: string[] = [];
   while (ready.length > 0) {
-    ready.sort((a, b) => orderPos.get(a)! - orderPos.get(b)!);
+    ready.sort((a, b) => (orderPos.get(a) ?? 0) - (orderPos.get(b) ?? 0));
     const u = ready.shift()!;
     out.push(u);
     for (const s of idx.outEdges.get(u) ?? []) {
-      if (!s.to || s.to.unit === u || cutIds.has(s.id)) continue;
+      if (!s.to || s.to.unit === u || !subset.has(s.to.unit) || cutIds.has(s.id)) continue;
       const d = (indeg.get(s.to.unit) ?? 0) - 1;
       indeg.set(s.to.unit, d);
       if (d === 0) ready.push(s.to.unit);
     }
   }
-  if (out.length !== graph.units.length) {
-    throw new Error('graph is not executable: cycle remains after tear selection (no tearable edge found)');
+  if (out.length !== subset.size) {
+    throw new Error('graph is not executable: nested cycle remains inside SCC after tear selection');
   }
   return out;
 }
@@ -155,20 +209,23 @@ export function executeGraph(graph: FlowGraph): PlantResult {
   const specs: Record<string, Record<string, number | boolean | number[]>> = {};
   for (const u of graph.units) specs[u.id] = resolveSpecs(u);
 
-  // --- recycle detection & tear selection ---
-  const sccs = detectSccs(graph, idx);
-  if (sccs.length > 1) throw new Error('graphs with multiple independent recycle loops are not supported yet');
-  const scc = sccs[0] ?? new Set<string>();
-  const cut = scc.size > 0 ? chooseTear(graph, idx, scc) : null;
-  if (scc.size > 0 && !cut) throw new Error('recycle loop has no tearable edge (add a spec-outlet unit into the loop)');
-  const cutIds = new Set(cut ? [cut.id] : []);
-  const order = topoOrder(graph, idx, cutIds);
+  // --- condensation DAG + per-loop tear selection ---
+  const condensationOrder = orderCondensationSccs(graph, idx, detectAllSccs(graph, idx));
+  const cyclicPlan: Array<{ scc: Set<string>; cut: StreamEdge }> = [];
+  for (const comp of condensationOrder) {
+    if (comp.size <= 1) continue;
+    const cut = chooseTear(graph, idx, comp);
+    if (!cut) throw new Error('recycle loop has no tearable edge (add a spec-outlet unit into the loop)');
+    cyclicPlan.push({ scc: comp, cut });
+  }
+  const tearByComp = new Map<Set<string>, StreamEdge>(cyclicPlan.map((p) => [p.scc, p.cut]));
 
   // mutable solve state
   let states: Record<string, StreamState> = {};
   const unitRecs: Record<string, UnitResult> = {};
+  const feWarns: string[] = [];
   const lateWarns: string[] = [];
-  const cutCtx: { edge: StreamEdge | null; computed: StreamState | null } = { edge: cut, computed: null };
+  const cutCtx: { edge: StreamEdge | null; computed: StreamState | null } = { edge: null, computed: null };
 
   const runUnit = (unitId: string, st: Record<string, StreamState>, ur: Record<string, UnitResult>, ws: string[]) => {
     const unit = graph.units.find((u) => u.id === unitId)!;
@@ -198,8 +255,8 @@ export function executeGraph(graph: FlowGraph): PlantResult {
   // --- phase 1: design controller(s) on the front section ---
   const ctrl = graph.controllers[0];
   let h2n2Err: number | null = null;
-  let feWarns: string[] = [];
   let controlledAir: number | undefined;
+  const executedUnits = new Set<string>();
 
   if (ctrl) {
     // scope = ancestors of the measured stream's producer + the manipulated source
@@ -216,6 +273,7 @@ export function executeGraph(graph: FlowGraph): PlantResult {
         }
       }
     }
+    const scopeOrder = topoOrderSubgraph(scope, idx, new Set());
 
     if (ctrl.auto) {
       const feedFlow = specs['SRC_NG']?.flow as number | undefined;
@@ -225,7 +283,7 @@ export function executeGraph(graph: FlowGraph): PlantResult {
         const ur: Record<string, UnitResult> = {};
         const ws: string[] = [];
         specs[ctrl.manipulate] = { ...specs[ctrl.manipulate], flow: air };
-        for (const u of order) if (scope.has(u)) runUnit(u, st, ur, ws);
+        for (const u of scopeOrder) runUnit(u, st, ur, ws);
         const m = st[ctrl.measure];
         if (!m) throw new Error(`controller ${ctrl.id}: measure stream ${ctrl.measure} not produced`);
         const val = m.n[ctrl.den] > 1e-9 ? m.n[ctrl.num] / m.n[ctrl.den] - ctrl.set : 0;
@@ -234,60 +292,74 @@ export function executeGraph(graph: FlowGraph): PlantResult {
       const best = solveSecant(x0, x1, f);
       states = { ...best.state.st };
       for (const [k, v] of Object.entries(best.state.ur)) unitRecs[k] = v;
-      feWarns = [...best.state.ws];
+      feWarns.push(...best.state.ws);
       specs[ctrl.manipulate] = { ...specs[ctrl.manipulate], flow: best.x };
       controlledAir = best.x;
       h2n2Err = best.err;
     } else {
-      for (const u of order) if (scope.has(u)) runUnit(u, states, unitRecs, feWarns);
+      for (const u of scopeOrder) runUnit(u, states, unitRecs, feWarns);
       h2n2Err = null;
     }
-  } else {
-    // no controller: run everything up to the recycle cluster directly
-    for (const u of order) if (!scc.has(u)) runUnit(u, states, unitRecs, feWarns);
+    for (const u of scopeOrder) executedUnits.add(u);
   }
 
-  // --- phase 2: units between controller scope and the recycle cluster ---
-  if (ctrl) {
-    const scopeDone = new Set(Object.keys(unitRecs));
-    for (const u of order) {
-      if (!scc.has(u) && !scopeDone.has(u)) runUnit(u, states, unitRecs, lateWarns);
-    }
-  }
-
-  // --- phase 3: converge the recycle cluster on the torn stream ---
+  // --- phase 2 & 3: walk condensation DAG topologically (acyclic units + recycle loops) ---
   let converged = true;
   let iterations = 0;
-  let trace: PlantResult['solverTrace'] = [];
-
-  // family hooks: which streams feed the loop, and the loop-gas first guess
+  const trace: PlantResult['solverTrace'] = [];
   const family = getFamily(graph.family);
+  const multiLoop = cyclicPlan.length > 1;
+  let seenCyclic = false;
 
-  if (cut && scc.size > 0) {
+  for (const comp of condensationOrder) {
+    if (comp.size <= 1) {
+      const u = comp.values().next().value as string | undefined;
+      if (!u || executedUnits.has(u)) continue;
+      const bucket = !ctrl && !seenCyclic ? feWarns : lateWarns;
+      runUnit(u, states, unitRecs, bucket);
+      executedUnits.add(u);
+      continue;
+    }
+
+    seenCyclic = true;
+    const cut = tearByComp.get(comp)!;
     const upstreamType = typeOf(cut.from.unit);
     if (!upstreamType.fixedOutlet) throw new Error('tear edge upstream has no fixedOutlet');
     const cutTP = upstreamType.fixedOutlet(specs[cut.from.unit]);
+    const subOrder = topoOrderSubgraph(comp, idx, new Set([cut.id]));
 
-    // family convention ids first; generic fallback: the first stream leaving
-    // any source unit (families without loop conventions still converge)
-    let makeup: Moles | undefined = family.makeupStreamIds
-      .map((id) => states[id]?.n)
-      .find((n) => n !== undefined);
-    if (!makeup) {
-      const srcEdge = graph.streams.find((s) => isSource(s.from.unit) && states[s.id]);
-      makeup = srcEdge ? states[srcEdge.id].n : zeroN();
+    let makeup: Moles | undefined;
+    if (!multiLoop) {
+      makeup = family.makeupStreamIds.map((id) => states[id]?.n).find((n) => n !== undefined);
     }
-    const tear0 = family.tearGuess(makeup);
+    if (!makeup) {
+      const extSum = zeroN();
+      let extCount = 0;
+      for (const s of graph.streams) {
+        if (s.to && comp.has(s.to.unit) && !comp.has(s.from.unit) && states[s.id]) {
+          extCount++;
+          for (let i = 0; i < N_SP; i++) extSum[i] += states[s.id].n[i];
+        }
+      }
+      if (extCount > 0 && total(extSum) > 1e-12) {
+        makeup = extSum;
+      } else {
+        const srcEdge = graph.streams.find((s) => isSource(s.from.unit) && states[s.id]);
+        makeup = srcEdge ? states[srcEdge.id].n : zeroN();
+      }
+    }
+
+    const rawGuess = family.tearGuess(makeup);
+    const tear0 = total(rawGuess) > 1e-9 || !multiLoop ? rawGuess : makeup.map((v) => v * 1.5);
     const resid = makeResid(makeup);
 
     let loopWarns: string[] = [];
+    cutCtx.edge = cut;
     const gFn = (x: Moles): Moles => {
       states[cut.id] = { n: x, T: cutTP.T, P: cutTP.P };
       cutCtx.computed = null;
       const ws: string[] = [];
-      for (const u of order) {
-        if (scc.has(u)) runUnit(u, states, unitRecs, ws);
-      }
+      for (const u of subOrder) runUnit(u, states, unitRecs, ws);
       loopWarns = ws;
       const computed = cutCtx.computed as StreamState | null;
       if (!computed) throw new Error('torn edge upstream unit did not execute');
@@ -296,10 +368,16 @@ export function executeGraph(graph: FlowGraph): PlantResult {
 
     const res = solveTearLoop(gFn, tear0, resid);
     if (res.converged) gFn(res.x); // final pass at the converged point
-    converged = res.converged;
-    iterations = res.iterations;
-    trace = res.trace;
+    cutCtx.edge = null;
+
+    converged = converged && res.converged;
+    const iterOffset = multiLoop ? iterations : 0;
+    for (const row of res.trace) {
+      trace.push({ ...row, iter: row.iter + iterOffset });
+    }
+    iterations += res.iterations;
     lateWarns.push(...loopWarns);
+    for (const u of comp) executedUnits.add(u);
   }
 
   // --- assembly ---
@@ -339,7 +417,13 @@ export function executeGraph(graph: FlowGraph): PlantResult {
   if (h2n2Err !== null && Math.abs(h2n2Err) > 0.01) {
     warnings.push(`H2/N2 controller did not fully converge (residual ${h2n2Err.toFixed(3)})`);
   }
-  if (!converged) warnings.push('Synthesis loop did not converge — results are the last iteration');
+  if (!converged) {
+    warnings.push(
+      multiLoop
+        ? 'One or more recycle loops did not converge — results are the last iteration'
+        : 'Synthesis loop did not converge — results are the last iteration',
+    );
+  }
   warnings.push(...feWarns, ...lateWarns);
 
   // --- KPIs: the family hook (ammonia's is the verbatim legacy block; each
@@ -363,10 +447,16 @@ export function executeGraph(graph: FlowGraph): PlantResult {
   };
 }
 
-/** test/agent introspection: which recycle cluster and tear edge the executor would use */
-export function planTear(graph: FlowGraph): { scc: Set<string>; cut: StreamEdge | null } {
+/** test/agent introspection: all cyclic SCC clusters and tear edges in solve order */
+export function planTears(graph: FlowGraph): Array<{ scc: Set<string>; cut: StreamEdge | null }> {
   const idx = indexGraph(graph);
-  const sccs = detectSccs(graph, idx);
-  const scc = sccs[0] ?? new Set<string>();
-  return { scc, cut: scc.size > 0 ? chooseTear(graph, idx, scc) : null };
+  const ordered = orderCondensationSccs(graph, idx, detectAllSccs(graph, idx));
+  return ordered
+    .filter((comp) => comp.size > 1)
+    .map((scc) => ({ scc, cut: chooseTear(graph, idx, scc) }));
+}
+
+/** test/agent introspection: primary recycle cluster and tear edge */
+export function planTear(graph: FlowGraph): { scc: Set<string>; cut: StreamEdge | null } {
+  return planTears(graph)[0] ?? { scc: new Set<string>(), cut: null };
 }
