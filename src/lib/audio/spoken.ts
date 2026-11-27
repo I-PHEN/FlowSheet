@@ -1,16 +1,13 @@
 /**
- * Spoken-form converter — rewrites flowsheet prose into text a TTS voice can
- * pronounce naturally. Chemistry writing is full of tokens a speech engine
- * mangles: H2, CO2, −20 °C, ~65 MW, 28–30 GJ/t, 3:1, V-103, S/C, → …
+ * Spoken-form sanitizer for ProcessX distillation prose.
  *
- * Pure function, no DOM/Node APIs — used server-side by /api/tts and by
- * tests. Order matters: normalize symbols first, then units, then chemical
- * formulas (which need the digits intact), then equipment tags and ratios.
+ * Pure function (safe on server and client) that strips Markdown/TeX tokens and
+ * translates chemical engineering variables, equipment tags, and units into
+ * natural spoken English before Web Speech or Gemini neural TTS speaks them.
  */
 
 const DIGIT_WORDS = ['zero', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine'];
 
-/** digits inside equipment tags / formulas: 0 reads as "oh" (V one oh three) */
 function digitsAsWords(digits: string, zeroAsOh: boolean): string {
   return digits
     .split('')
@@ -21,93 +18,81 @@ function digitsAsWords(digits: string, zeroAsOh: boolean): string {
     .join(' ');
 }
 
-/**
- * Split a chemical formula into element groups and spell it:
- * "H2O" → "H two O", "CO2" → "C O two", "NH3" → "N H three",
- * "H2" → "H two" (single element + digit is still a formula).
- */
-export function spellFormula(token: string): string | null {
-  // must look like a formula: element groups ([A-Z][a-z]?\d*), at least one digit
-  const groups = token.match(/[A-Z][a-z]?\d*/g);
-  if (!groups || groups.length < 1) return null;
-  const hasDigit = /\d/.test(token);
-  if (!hasDigit) return null;
-  const spelled = groups
-    .map((g) => {
-      const m = g.match(/^([A-Z][a-z]?)(\d*)$/);
-      if (!m) return null;
-      const [, sym, count] = m;
-      return count ? `${sym} ${digitsAsWords(count, false)}` : sym;
-    })
-    .filter(Boolean)
-    .join(' ');
-  return spelled || null;
-}
-
 export function toSpoken(input: string): string {
-  let s = input;
+  let s = input ?? '';
 
-  // 1. typographic normalization
+  // 1. Strip markdown & TeX formatting wrappers
+  s = s
+    .replace(/\r\n/g, '\n')
+    .replace(/^\s{0,3}#{1,6}\s+/gm, '')
+    .replace(/^\s*[-*•]\s+/gm, '')
+    .replace(/\*\*([^*]+)\*\*/g, '$1')
+    .replace(/\*([^*\n]+)\*/g, '$1')
+    .replace(/`([^`]+)`/g, '$1')
+    .replace(/\^\s*\\circ\s*/g, '°')
+    .replace(/\\circ/g, '°')
+    .replace(/\\frac\{([^{}]+)\}\{([^{}]+)\}/g, '$1 divided by $2')
+    .replace(/\\(?:bar|overline)\{([A-Za-z]+)\}/g, '$1 bar ')
+    .replace(/\\text\{([^}]*)\}/g, '$1')
+    .replace(/\$\$/g, '')
+    .replace(/\$(?!\d)/g, '')
+    .replace(/\$(?=$|[\s.,;:!?])/gm, '');
+
+  // 2. Typographic & math operator normalization
   s = s
     .replace(/[\u2018\u2019\u201B]/g, "'")
     .replace(/[\u201C\u201D]/g, '"')
-    .replace(/\u2026/g, ', ') // ellipsis → pause
-    .replace(/\u00D7/g, ' times ')
-    .replace(/\u2264/g, ' at most ')
-    .replace(/\u2265/g, ' at least ')
-    .replace(/\u00B7/g, ', ');
+    .replace(/\u2026/g, ', ')
+    .replace(/\\times|\u00D7/g, ' times ')
+    .replace(/\\cdot|\u00B7/g, ' ')
+    .replace(/\\geq|\\ge|\u2265|>=\s*/g, ' at least ')
+    .replace(/\\leq|\\le|\u2264|<=\s*/g, ' at most ')
+    .replace(/\\approx|\u2248|\\sim|~/g, ' about ')
+    .replace(/\s*(?:\u2192|->)\s*/g, ' to ')
+    .replace(/\u2212\s*(?=\d)/g, ' minus ')
+    .replace(/(\d)\s*\u2013\s*(\d)/g, '$1 to $2')
+    .replace(/\u2013|\u2014/g, ', ');
 
-  // minus sign before a number → "minus"
-  s = s.replace(/\u2212\s*(?=\d)/g, ' minus ');
-  // en-dash between digits is a range → "to" (28–30); any other en dash → space
-  s = s.replace(/(\d)\s*\u2013\s*(\d)/g, '$1 to $2').replace(/\u2013/g, ' ');
-  // em dash → comma pause
-  s = s.replace(/\u2014/g, ', ');
-  // reaction arrow → "yields" (CO + H2O → CO2 + H2)
-  s = s.replace(/\s*\u2192\s*/g, ' yields ');
-  // approximations
-  s = s.replace(/[~\u2248]\s*/g, 'about ');
-
-  // 2. units (before the generic slash rule eats their "/")
+  // 3. ProcessX chemical formulas, engineering variables, & units (order matters)
   s = s
-    .replace(/\bkmol\/h\b/gi, ' kilomoles per hour ')
-    .replace(/\bkg\/h\b/gi, ' kilograms per hour ')
-    .replace(/\bt\/d\b/g, ' tonnes per day ')
-    .replace(/\bGJ\/t\b/g, ' gigajoules per tonne ')
-    .replace(/\bMJ\/kg\b/g, ' megajoules per kilogram ')
-    .replace(/%\s*\+/g, ' percent plus ')
-    .replace(/%/g, ' percent ')
-    .replace(/\u00B0\s*C\b/g, ' degrees Celsius ')
-    .replace(/\u00B0\s*F\b/g, ' degrees Fahrenheit ')
-    .replace(/\bMW\b/g, ' megawatts ')
-    .replace(/\bGJ\b/g, ' gigajoules ')
-    .replace(/\bS\/C\b/g, ' steam-to-carbon ');
+    .replace(/\bC6H6\b/gi, 'benzene')
+    .replace(/\bC7H8\b/gi, 'toluene')
+    .replace(/\bkmol\/h\b/gi, ' kilomoles per hour')
+    .replace(/\bkg\/h\b/gi, ' kilograms per hour')
+    .replace(/\bkUSD\/yr\b|\bk\/yr\b/gi, ' thousand dollars per year')
+    .replace(/\bGJ\/t\b/gi, ' gigajoules per tonne')
+    .replace(/\bL\/D\b/g, ' L over D ')
+    .replace(/\bD\/F\b/g, ' D over F ')
+    .replace(/\u00B0\s*C\b/g, ' degrees Celsius')
+    .replace(/\u00B0\s*F\b/g, ' degrees Fahrenheit')
+    .replace(/\\%|%/g, ' percent')
+    .replace(/\bMW\b/g, ' megawatts')
+    .replace(/\bbar\b/gi, ' bar')
+    .replace(/\\alpha|α/g, ' alpha ')
+    .replace(/\\Delta|Δ/g, ' delta ')
+    .replace(/\\lambda|λ/g, ' lambda ');
 
-  // 3. ratios written with a colon: 3:1 → "3 to 1"
-  s = s.replace(/(\d)\s*:\s*(\d)/g, '$1 to $2');
+  // Distillation symbols
+  s = s
+    .replace(/\bx_?D\b/g, 'x D')
+    .replace(/\bx_?B\b/g, 'x B')
+    .replace(/\bz_?F\b/g, 'z F')
+    .replace(/\bQ_?c\b/g, 'Q c')
+    .replace(/\bQ_?r\b/g, 'Q r')
+    .replace(/\bR_?min\b/g, 'R min')
+    .replace(/\bN_?min\b/g, 'N min')
+    .replace(/\bT_?F\b/g, 'T F')
+    .replace(/\bVbar\b|\bV_bar\b/g, 'V bar')
+    .replace(/\bLbar\b|\bL_bar\b/g, 'L bar')
+    .replace(/\btray_0?(\d{1,2})\b/gi, (_m, n: string) => `tray ${Number(n)}`);
 
-  // 4. chemical formulas: H2O, CO2, NH3, CH4, C6H6 … (letters and digits in
-  //    any order — but never pure numbers or digit-free words)
-  s = s.replace(/\b[A-Za-z][A-Za-z0-9]*\b/g, (token) => {
-    // leave pure numbers ("140", "3.5", "1,000") to the TTS engine
-    if (!/\d/.test(token)) return token;
-    const spelled = spellFormula(token.toUpperCase());
-    return spelled ?? token;
-  });
-  // carbon monoxide / nitric oxide written without digits read as words otherwise
-  s = s.replace(/\bCO\b/g, ' C O ').replace(/\bNO\b/g, ' N O ');
-
-  // 5. slashed ratios between formulas: H2/N2 → "H two to N two"
-  s = s.replace(/\//g, ' to ');
-
-  // 6. equipment tags: V-103 → "V one oh three", E-101 → "E one oh one"
-  s = s.replace(/\b([A-Z])\s?-\s?(\d{1,4})\b/g, (_m, letter: string, num: string) =>
+  // Equipment tags: T-101 -> "T one oh one", E-103 -> "E one oh three"
+  s = s.replace(/\b([A-Z])-(\d{1,4})\b/g, (_m, letter: string, num: string) =>
     ` ${letter} ${digitsAsWords(num, true)} `,
   );
 
-  // 7. tidy: collapse whitespace, keep sentence punctuation
-  s = s.replace(/\s{2,}/g, ' ').replace(/\s+,/g, ',').trim();
-  // strip characters speech engines announce oddly when isolated
-  s = s.replace(/\s*[\u2713\u2714\u2705\u2728]\s*/g, ' ');
-  return s;
+  // Strip isolated decorative check/arrow glyphs
+  s = s.replace(/[\u2713\u2714\u2705\u2717\u2718\u2728]/g, ' ');
+
+  return s.replace(/\n+/g, '. ').replace(/\s{2,}/g, ' ').replace(/\s+([.,;!?])/g, '$1').trim();
 }

@@ -12,6 +12,7 @@
 
 import {
   type ComponentRef,
+  useCallback,
   useEffect,
   useMemo,
   useRef,
@@ -19,20 +20,19 @@ import {
 } from 'react';
 import * as THREE from 'three';
 import { Canvas, useFrame, useThree } from '@react-three/fiber';
-import { Bounds, ContactShadows, Grid, OrbitControls, useGLTF } from '@react-three/drei';
+import { Bounds, ContactShadows, OrbitControls, useGLTF } from '@react-three/drei';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
-import type { ModelEntry } from '@/lib/three/registry';
 import { createStudioFloorMaps } from '@/lib/three/pbr';
-import { useSafeDispose } from '@/lib/three/useDispose';
-import type {
-  CameraPreset,
-  ColorMode3D,
-  Distill3dState,
-  ShellMode,
+import {
+  DEFAULT_OVERLAYS_3D,
+  type CameraPreset,
+  type ColorMode3D,
+  type Distill3dState,
+  type ModelEntry,
+  type ShellMode,
+  type StageOverlays3D,
 } from '@/lib/three/types';
-import { ShellAndTubeModel } from './models/ShellAndTube';
 import { DistillationColumnModel } from './models/DistillationColumn';
-import { OrionGuideAvatar, type OrionGuideMode } from './models/OrionGuideAvatar';
 import { StageLoader } from './StageLoader';
 
 type OrbitHandle = ComponentRef<typeof OrbitControls>;
@@ -84,83 +84,125 @@ function GltfModel({ src }: { src: string }) {
 }
 
 /** RoomEnvironment PMREM + explicit studio background & fog. */
+const _pmremCache = new WeakMap<THREE.WebGLRenderer, THREE.Texture>();
+const NO_RAYCAST = () => null;
+
 function StudioEnvironment({ dark }: { dark: boolean }) {
   const get = useThree((s) => s.get);
 
   useEffect(() => {
     const { gl, scene } = get();
-    const pmrem = new THREE.PMREMGenerator(gl);
-    const room = new RoomEnvironment();
-    const rt = pmrem.fromScene(room, 0.04);
-    scene.environment = rt.texture;
-    scene.environmentIntensity = dark ? 0.95 : 1.15;
+    let envTex = _pmremCache.get(gl);
+    if (!envTex) {
+      const pmrem = new THREE.PMREMGenerator(gl);
+      const room = new RoomEnvironment();
+      const rt = pmrem.fromScene(room, 0.04);
+      envTex = rt.texture;
+      _pmremCache.set(gl, envTex);
+      room.dispose();
+      pmrem.dispose();
+    }
+    scene.environment = envTex;
+    scene.environmentIntensity = dark ? 0.98 : 1.15;
 
     return () => {
       scene.environment = null;
-      rt.dispose();
-      room.dispose();
-      pmrem.dispose();
     };
   }, [get, dark]);
 
-  const bgHex = dark ? '#0B0B0D' : '#EEF1F5';
+  const bgHex = dark ? '#151B23' : '#E6ECF2';
   return (
     <>
       <color attach="background" args={[bgHex]} />
-      <fog attach="fog" args={[bgHex, 18, 48]} />
+      <fog attach="fog" args={[bgHex, 15, 36]} />
     </>
   );
 }
 
-/** Architectural studio pad resting flush under y = 0 (single-frame baked contact shadow). */
-function StudioFloor({
+/** Unit-Ops High-Bay floor, raised containment skid pad, safety perimeter, and architectural backdrop. */
+function PilotBayEnvironment({
   dark,
-  bandLine,
-  inkSoft,
   ink,
+  lowPower = false,
 }: {
   dark: boolean;
-  bandLine: string;
-  inkSoft: string;
   ink: string;
+  lowPower?: boolean;
 }) {
   const floorTex = useMemo(() => createStudioFloorMaps(dark), [dark]);
-  useSafeDispose(floorTex, (t) => t.map.dispose());
+  const padColor = dark ? '#202834' : '#CFD7E2';
+  const wallColor = dark ? '#18202A' : '#DFE6EF';
+  const dadoColor = dark ? '#242F3D' : '#CBD5E1';
+  const pilasterColor = dark ? '#1E2733' : '#D4DCE6';
+  const safetyYellow = '#eab308';
 
   return (
     <group>
-      <mesh position={[0, -0.021, 0]} receiveShadow>
-        <cylinderGeometry args={[10.5, 10.5, 0.04, 64]} />
+      {/* Main unit-ops bay concrete floor below skid */}
+      <mesh position={[0, -0.052, 0]} rotation={[-Math.PI / 2, 0, 0]} receiveShadow raycast={NO_RAYCAST}>
+        <planeGeometry args={[30, 26]} />
         <meshStandardMaterial
           map={floorTex.map}
-          roughness={dark ? 0.85 : 0.78}
-          metalness={0.05}
+          roughness={dark ? 0.88 : 0.8}
+          metalness={0.04}
         />
       </mesh>
-      <ContactShadows
-        key={dark ? 'cs-dark' : 'cs-light'}
-        position={[0, 0.002, 0]}
-        opacity={dark ? 0.44 : 0.36}
-        scale={10}
-        blur={2.4}
-        far={4}
-        frames={1}
-        resolution={512}
-        color={ink}
-      />
-      <Grid
-        position={[0, 0.004, 0]}
-        args={[18, 18]}
-        cellSize={0.5}
-        cellThickness={0.5}
-        cellColor={dark ? bandLine : '#D0D8E2'}
-        sectionSize={2}
-        sectionThickness={1.0}
-        sectionColor={dark ? inkSoft : '#A5B2C0'}
-        fadeDistance={13}
-        fadeStrength={1.5}
-        infiniteGrid
-      />
+
+      {/* Unified concrete containment skid pad (top surface flush at y = 0.000) */}
+      <mesh position={[0.35, -0.025, 0]} receiveShadow raycast={NO_RAYCAST}>
+        <boxGeometry args={[5.6, 0.05, 2.5]} />
+        <meshStandardMaterial color={padColor} roughness={0.78} metalness={0.08} />
+      </mesh>
+
+      {/* OSHA yellow safety perimeter border flush on containment pad edge */}
+      <mesh position={[0.35, 0.002, 1.225]} raycast={NO_RAYCAST}>
+        <boxGeometry args={[5.6, 0.004, 0.05]} />
+        <meshStandardMaterial color={safetyYellow} roughness={0.55} metalness={0.05} />
+      </mesh>
+      <mesh position={[0.35, 0.002, -1.225]} raycast={NO_RAYCAST}>
+        <boxGeometry args={[5.6, 0.004, 0.05]} />
+        <meshStandardMaterial color={safetyYellow} roughness={0.55} metalness={0.05} />
+      </mesh>
+      <mesh position={[-2.425, 0.002, 0]} raycast={NO_RAYCAST}>
+        <boxGeometry args={[0.05, 0.004, 2.4]} />
+        <meshStandardMaterial color={safetyYellow} roughness={0.55} metalness={0.05} />
+      </mesh>
+      <mesh position={[3.125, 0.002, 0]} raycast={NO_RAYCAST}>
+        <boxGeometry args={[0.05, 0.004, 2.4]} />
+        <meshStandardMaterial color={safetyYellow} roughness={0.55} metalness={0.05} />
+      </mesh>
+
+      {/* Subtle high-bay rear wall + pilasters (front-facing only so rear orbit stays clear) */}
+      <group position={[0.35, 0, -8.5]}>
+        <mesh position={[0, 4.4, 0]} raycast={NO_RAYCAST}>
+          <planeGeometry args={[28, 9.2]} />
+          <meshStandardMaterial color={wallColor} roughness={0.94} metalness={0.02} side={THREE.FrontSide} />
+        </mesh>
+        <mesh position={[0, 1.25, 0.02]} raycast={NO_RAYCAST}>
+          <planeGeometry args={[28, 0.14]} />
+          <meshStandardMaterial color={dadoColor} roughness={0.85} metalness={0.05} side={THREE.FrontSide} />
+        </mesh>
+        {[-6, -2, 2, 6].map((px) => (
+          <mesh key={px} position={[px, 4.4, 0.04]} raycast={NO_RAYCAST}>
+            <planeGeometry args={[0.34, 9.2]} />
+            <meshStandardMaterial color={pilasterColor} roughness={0.88} metalness={0.05} side={THREE.FrontSide} />
+          </mesh>
+        ))}
+      </group>
+
+      {!lowPower && (
+        <ContactShadows
+          key={dark ? 'cs-dark' : 'cs-light'}
+          position={[0.35, 0.003, 0]}
+          opacity={dark ? 0.42 : 0.34}
+          scale={11}
+          blur={2.4}
+          far={4}
+          frames={1}
+          resolution={256}
+          color={ink}
+        />
+      )}
     </group>
   );
 }
@@ -221,11 +263,13 @@ function StudioLights({
 function CameraRig({
   presets,
   activePresetId,
+  focusNonce = 0,
   controlsRef,
   onUserInteract,
 }: {
   presets?: CameraPreset[];
   activePresetId?: string;
+  focusNonce?: number;
   controlsRef: React.RefObject<OrbitHandle | null>;
   onUserInteract: () => void;
 }) {
@@ -301,7 +345,7 @@ function CameraRig({
       fromFov: camera instanceof THREE.PerspectiveCamera ? camera.fov : 36,
       toFov,
     };
-  }, [activePresetId, get, controlsRef]);
+  }, [activePresetId, focusNonce, get, controlsRef]);
 
   useFrame(() => {
     const tw = tweenRef.current;
@@ -350,17 +394,15 @@ export interface ModelStageProps {
   shellMode?: ShellMode;
   colorMode?: ColorMode3D;
   distillState?: Distill3dState;
+  overlays?: StageOverlays3D;
+  trayExtractEnabled?: boolean;
+  lowPower?: boolean;
   cameraPresets?: CameraPreset[];
   activePresetId?: string;
+  focusNonce?: number;
   selectedPartId?: string | null;
   highlightedPartId?: string | null;
   onPartSelect?: (partId: string | null) => void;
-  orionGuide?: {
-    visible: boolean;
-    mode: OrionGuideMode;
-    focusPart: string | null;
-    onAvatarClick?: () => void;
-  };
   /** initial turntable — defaults false when presets are active */
   spin?: boolean;
 }
@@ -371,12 +413,15 @@ export default function ModelStage({
   shellMode,
   colorMode = 'realistic',
   distillState,
+  overlays = DEFAULT_OVERLAYS_3D,
+  trayExtractEnabled = true,
+  lowPower = false,
   cameraPresets,
   activePresetId,
+  focusNonce = 0,
   selectedPartId = null,
   highlightedPartId = null,
   onPartSelect,
-  orionGuide,
   spin = false,
 }: ModelStageProps) {
   const theme = useStageTheme();
@@ -386,6 +431,25 @@ export default function ModelStage({
   const [readyModelId, setReadyModelId] = useState<string | null>(null);
   const isReady = readyModelId === model.id;
   const controlsRef = useRef<OrbitHandle | null>(null);
+  const stageContainerRef = useRef<HTMLDivElement>(null);
+  const tooltipRef = useRef<HTMLDivElement>(null);
+
+  const handlePointerMove = useCallback((e: React.PointerEvent<HTMLDivElement>) => {
+    const container = stageContainerRef.current;
+    const tip = tooltipRef.current;
+    if (!container || !tip) return;
+    const rect = container.getBoundingClientRect();
+    const x = Math.min(Math.max(12, e.clientX - rect.left + 16), Math.max(12, rect.width - 230));
+    const y = Math.min(Math.max(12, e.clientY - rect.top - 36), Math.max(12, rect.height - 44));
+    tip.style.transform = `translate3d(${x}px, ${y}px, 0)`;
+  }, []);
+
+  const handlePartSelect = useCallback(
+    (id: string | null) => {
+      onPartSelect?.(id);
+    },
+    [onPartSelect],
+  );
 
   const initialPreset = cameraPresets?.[0];
   const initialCamPos = initialPreset?.position ?? [3.6, 2.3, 4.5];
@@ -393,28 +457,18 @@ export default function ModelStage({
   const hasPresets = Boolean(cameraPresets && cameraPresets.length > 0);
 
   const renderEquipment = () => {
-    if (model.component === 'shell-and-tube') {
-      return (
-        <ShellAndTubeModel
-          shellMode={effectiveShell}
-          dark={theme.dark}
-          selectedPartId={selectedPartId}
-          highlightedPartId={highlightedPartId}
-          onPartSelect={(id) => onPartSelect?.(id)}
-          onPartHover={setHoveredPart}
-        />
-      );
-    }
     if (model.component === 'distillation-column') {
       return (
         <DistillationColumnModel
           shellMode={effectiveShell}
           colorMode={colorMode}
           distillState={distillState}
+          overlays={overlays}
+          trayExtractEnabled={trayExtractEnabled}
           dark={theme.dark}
           selectedPartId={selectedPartId}
           highlightedPartId={highlightedPartId}
-          onPartSelect={(id) => onPartSelect?.(id)}
+          onPartSelect={handlePartSelect}
           onPartHover={setHoveredPart}
         />
       );
@@ -425,6 +479,8 @@ export default function ModelStage({
 
   return (
     <div
+      ref={stageContainerRef}
+      onPointerMove={handlePointerMove}
       className="relative h-full w-full overflow-hidden"
       style={{ cursor: hoveredPart ? 'pointer' : 'grab' }}
     >
@@ -432,20 +488,20 @@ export default function ModelStage({
         className={`h-full w-full transition-opacity duration-300 ${isReady ? 'opacity-100' : 'opacity-0'}`}
       >
         <Canvas
-          shadows="soft"
-          dpr={[1, 1.5]}
+          shadows={lowPower ? false : 'soft'}
+          dpr={lowPower ? 1 : [1, 1.4]}
           camera={{ fov: initialFov, position: initialCamPos, near: 0.05, far: 80 }}
           gl={{
-            antialias: true,
+            antialias: !lowPower,
             preserveDrawingBuffer: false,
-            powerPreference: 'high-performance',
+            powerPreference: lowPower ? 'low-power' : 'high-performance',
             toneMapping: THREE.ACESFilmicToneMapping,
             toneMappingExposure: 0.96,
             outputColorSpace: THREE.SRGBColorSpace,
           }}
           onPointerDown={() => setSpinning(false)}
           onWheel={() => setSpinning(false)}
-          onPointerMissed={() => onPartSelect?.(null)}
+          onPointerMissed={() => handlePartSelect(null)}
         >
           <StudioEnvironment dark={theme.dark} />
           <StudioLights controlsRef={controlsRef} />
@@ -458,25 +514,10 @@ export default function ModelStage({
             </Bounds>
           )}
 
-          {orionGuide &&
-            (model.component === 'distillation-column' || model.component === 'shell-and-tube') && (
-              <OrionGuideAvatar
-                modelId={model.component}
-                visible={orionGuide.visible}
-                mode={orionGuide.mode}
-                focusPart={orionGuide.focusPart}
-                feedStage={distillState?.feedStage}
-                stages={distillState?.stages}
-                dark={theme.dark}
-                onAvatarClick={orionGuide.onAvatarClick}
-              />
-            )}
-
-          <StudioFloor
+          <PilotBayEnvironment
             dark={theme.dark}
-            bandLine={theme.bandLine}
-            inkSoft={theme.inkSoft}
             ink={theme.ink}
+            lowPower={lowPower}
           />
 
           <OrbitControls
@@ -494,6 +535,7 @@ export default function ModelStage({
           <CameraRig
             presets={cameraPresets}
             activePresetId={activePresetId}
+            focusNonce={focusNonce}
             controlsRef={controlsRef}
             onUserInteract={() => setSpinning(false)}
           />
@@ -504,19 +546,21 @@ export default function ModelStage({
 
       <StageLoader visible={!isReady} label="Loading 3D model..." />
 
-      {/* Clean direct-hover identification pill (replaces floating numbered pins) */}
-      {isReady && hoveredPart && (
-        <div
-          className="pointer-events-none absolute left-1/2 top-14 z-20 -translate-x-1/2 whitespace-nowrap rounded-full border px-3 py-1 font-mono text-[10px] font-bold tracking-[0.12em] shadow-sm"
-          style={{
-            background: theme.dark ? 'rgba(20, 23, 28, 0.92)' : 'rgba(255, 255, 255, 0.94)',
-            borderColor: theme.bandLine,
-            color: theme.ink,
-          }}
-        >
-          CLICK TO INSPECT · {hoveredPart.label}
-        </div>
-      )}
+      {/* Cursor-following hover identification tooltip (z-50 clears all UI cards) */}
+      <div
+        ref={tooltipRef}
+        className={`pointer-events-none absolute left-0 top-0 z-50 whitespace-nowrap rounded-full border px-3 py-1 font-mono text-[10px] font-bold tracking-[0.12em] shadow-md transition-opacity duration-75 ${
+          isReady && hoveredPart ? 'opacity-100' : 'opacity-0'
+        }`}
+        style={{
+          background: theme.dark ? 'rgba(18, 24, 33, 0.96)' : 'rgba(255, 255, 255, 0.97)',
+          borderColor: theme.bandLine,
+          color: theme.ink,
+          transform: 'translate3d(16px, 16px, 0)',
+        }}
+      >
+        {hoveredPart ? `CLICK TO INSPECT · ${hoveredPart.label}` : ''}
+      </div>
     </div>
   );
 }

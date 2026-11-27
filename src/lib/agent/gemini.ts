@@ -7,7 +7,18 @@
  * plus optional native JSON output mode.
  */
 
-import type { Llm, LlmMessage, TokenMeter } from './llm';
+export interface LlmMessage {
+  role: 'assistant' | 'user';
+  content: string;
+}
+
+export interface Llm {
+  chat(messages: LlmMessage[], label?: string): Promise<string>;
+}
+
+export interface TokenMeter {
+  record(label: string, promptTokens: number, completionTokens: number): void;
+}
 
 export const GEMINI_PRIMARY_MODEL = 'gemini-3.5-flash';
 export const GEMINI_FAST_MODEL = 'gemini-3.5-flash-lite';

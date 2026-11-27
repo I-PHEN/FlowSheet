@@ -1,13 +1,9 @@
-import { db, ensureDbReady } from '@/lib/db';
-
 interface RateBucket {
   count: number;
   resetAt: number;
 }
 
 const buckets = new Map<string, RateBucket>();
-const SWEEP_INTERVAL_MS = 5 * 60_000;
-let lastSweepAt = 0;
 
 export function checkRateLimit(
   key: string,
@@ -38,52 +34,11 @@ export async function checkRateLimitDurable(
   windowMs: number,
   now = Date.now(),
 ): Promise<{ allowed: boolean; retryAfterSeconds: number }> {
-  try {
-    await ensureDbReady();
-    const res = await db.$transaction(async (tx) => {
-      const existing = await tx.rateLimitRecord.findUnique({ where: { key } });
-      if (!existing || Number(existing.resetAtMs) <= now) {
-        const nextReset = now + windowMs;
-        await tx.rateLimitRecord.upsert({
-          where: { key },
-          create: { key, count: 1, resetAtMs: BigInt(nextReset) },
-          update: { count: 1, resetAtMs: BigInt(nextReset) },
-        });
-        return { count: 1, resetAtMs: nextReset };
-      }
-      const updated = await tx.rateLimitRecord.update({
-        where: { key },
-        data: { count: { increment: 1 } },
-      });
-      return { count: updated.count, resetAtMs: Number(updated.resetAtMs) };
-    });
-
-    if (now - lastSweepAt >= SWEEP_INTERVAL_MS) {
-      lastSweepAt = now;
-      void db.rateLimitRecord
-        .deleteMany({ where: { resetAtMs: { lte: BigInt(now) } } })
-        .catch(() => {
-          /* sweep failures are non-fatal */
-        });
-    }
-
-    return {
-      allowed: res.count <= limit,
-      retryAfterSeconds: Math.max(1, Math.ceil((res.resetAtMs - now) / 1000)),
-    };
-  } catch {
-    return checkRateLimit(key, limit, windowMs, now);
-  }
+  return checkRateLimit(key, limit, windowMs, now);
 }
 
 export async function deleteRateLimitKey(key: string): Promise<void> {
   buckets.delete(key);
-  try {
-    await ensureDbReady();
-    await db.rateLimitRecord.deleteMany({ where: { key } });
-  } catch {
-    // ignore cleanup failures
-  }
 }
 
 export function requestClientKey(req: Request): string {

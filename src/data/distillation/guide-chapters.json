@@ -1,0 +1,101 @@
+{
+  "chapters": [
+    {
+      "id": "ch_01_anatomy",
+      "index": 1,
+      "title": "Anatomy of a Sieve-Tray Column",
+      "subtitle": "Four coupled vessels turn vapor–liquid equilibrium into continuous separation.",
+      "body": "Benzene–toluene feed enters tower T-101 at feed nozzle F-101. Rising boilup vapor from kettle reboiler E-103 bubbles up through perforated sieve trays while cooler liquid reflux from overhead condenser E-102 and reflux drum V-101 cascades downward over alternating outlet weirs and downcomer aprons.",
+      "equation": "F = D + B,   F·z_F = D·x_D + B·x_B",
+      "cameraPreset": "overview",
+      "shellMode": "cutaway",
+      "colorMode": "composition",
+      "overlays": {
+        "flowPath": true,
+        "heatPath": false,
+        "explode": 0
+      },
+      "highlightPart": "tower_shell",
+      "provenanceIds": ["steady_state_adiabatic", "ideal_stages"]
+    },
+    {
+      "id": "ch_02_vle_mccabe",
+      "index": 2,
+      "title": "VLE & Reading McCabe–Thiele",
+      "subtitle": "Each tray executes one equilibrium flash along the staircase between operating lines and the x–y curve.",
+      "body": "Because benzene has a higher vapor pressure than toluene (α ≈ 2.26 at 1.30 bar), vapor rising from each tray is richer in benzene than the liquid pool it leaves. Stepping horizontally to the equilibrium curve and vertically to the operating line tracks every tray from tray_01 down to partial reboiler E-103 (stage 14).",
+      "equation": "y_n = α·x_n / [1 + (α − 1)·x_n]",
+      "cameraPreset": "trays",
+      "shellMode": "cutaway",
+      "colorMode": "composition",
+      "overlays": {
+        "flowPath": true,
+        "heatPath": false,
+        "explode": 0.25
+      },
+      "highlightPart": "tray_07",
+      "provenanceIds": ["vle_const_alpha", "eos_peng_robinson", "ideal_stages"]
+    },
+    {
+      "id": "ch_03_reflux_energy",
+      "index": 3,
+      "title": "Reflux Ratio vs. Energy Duty",
+      "subtitle": "Reflux buys purity by steepening the rectifying line—at a direct steam and cooling-water bill.",
+      "body": "Reflux ratio R = L/D controls how much condensed liquid returns down the tower instead of leaving as distillate product D. Higher R pushes the rectifying line toward the y = x diagonal so 14 fixed stages reach higher purity—but condenser duty Qc and reboiler duty Qr scale linearly with (R + 1).",
+      "equation": "y_rect = [R/(R+1)]·x + x_D/(R+1),   Q_c ≈ (R+1)·D·λ",
+      "cameraPreset": "condenser",
+      "shellMode": "cutaway",
+      "colorMode": "temperature",
+      "overlays": {
+        "flowPath": false,
+        "heatPath": true,
+        "explode": 0
+      },
+      "highlightPart": "reflux_drum",
+      "specOverride": {
+        "refluxRatio": 3.5
+      },
+      "provenanceIds": ["cmo_assumption", "utility_turton", "eos_peng_robinson"]
+    },
+    {
+      "id": "ch_04_feed_quality",
+      "index": 4,
+      "title": "Feed Thermal Quality (q) & Stage Placement",
+      "subtitle": "Where and how hot the feed enters splits load between the rectifying and stripping sections.",
+      "body": "Thermal quality q = (H_V − H_F)/(H_V − H_L) governs the slope of the q-line. Subcooled liquid feed (q > 1) dumps extra cold liquid down the stripping trays, forcing kettle reboiler E-103 to supply extra steam. Feeding on the tray whose composition matches z_F avoids pinching stages.",
+      "equation": "L̄ = L + q·F,   V̄ = V − (1 − q)·F",
+      "cameraPreset": "feed",
+      "shellMode": "glass",
+      "colorMode": "temperature",
+      "overlays": {
+        "flowPath": true,
+        "heatPath": true,
+        "explode": 0
+      },
+      "highlightPart": "feed_nozzle",
+      "specOverride": {
+        "feedTempC": 45,
+        "feedStage": 7
+      },
+      "provenanceIds": ["eos_peng_robinson", "prop_cp_linear", "cmo_assumption"]
+    },
+    {
+      "id": "ch_05_boundaries",
+      "index": 5,
+      "title": "Mass-Balance Ceilings & Model Boundaries",
+      "subtitle": "Before trusting any simulation, check conservation limits and stated physics boundaries.",
+      "body": "Even infinite reflux cannot raise xD above z_F / (D/F) because component mass conservation is inviolable. Equally important: this steady-state CMO/PR-EOS model intentionally omits tray flooding hydraulics, transient dynamics, and polar azeotropes—and Gibbs will explicitly flag those boundaries.",
+      "equation": "x_D,max = min(1,  z_F / (D/F))",
+      "cameraPreset": "reboiler",
+      "shellMode": "cutaway",
+      "colorMode": "composition",
+      "overlays": {
+        "flowPath": false,
+        "heatPath": true,
+        "explode": 0
+      },
+      "highlightPart": "reboiler",
+      "provenanceIds": ["prop_c6h6_critical", "prop_c7h8_critical", "ideal_stages", "steady_state_adiabatic"]
+    }
+  ]
+}

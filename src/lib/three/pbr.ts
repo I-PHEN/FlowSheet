@@ -10,6 +10,23 @@
 
 import * as THREE from 'three';
 
+const _brushedCache = new Map<
+  string,
+  { normalMap: THREE.DataTexture; roughnessMap: THREE.DataTexture }
+>();
+const _castCache = new Map<
+  number,
+  { normalMap: THREE.DataTexture; roughnessMap: THREE.DataTexture }
+>();
+let _sieveCache: { map: THREE.CanvasTexture; normalMap: THREE.DataTexture } | null = null;
+const _gratingCache = new Map<
+  string,
+  { map: THREE.CanvasTexture; alphaMap: THREE.CanvasTexture }
+>();
+const _studioFloorCache: Partial<Record<'dark' | 'light', { map: THREE.CanvasTexture }>> = {};
+const _gaugeDialCache = new Map<string, THREE.CanvasTexture>();
+let _flowStreakCache: THREE.CanvasTexture | null = null;
+
 function mulberry32(seed: number) {
   let a = seed >>> 0;
   return () => {
@@ -95,24 +112,28 @@ function roughnessFromValues(
 }
 
 export function createBrushedSteelMaps(repeatX = 3, repeatY = 3) {
-  const w = 256;
-  const h = 256;
+  const key = `${repeatX}x${repeatY}`;
+  const cached = _brushedCache.get(key);
+  if (cached) return cached;
+
+  const w = 128;
+  const h = 128;
   const rand = mulberry32(4109);
   const heights = new Float32Array(w * h);
   const rough = new Float32Array(w * h);
 
-  // Subtle horizontal rolling-mill bands + 2600 anisotropic micro-streaks
+  // Subtle horizontal rolling-mill bands + 1100 anisotropic micro-streaks
   for (let y = 0; y < h; y++) {
-    const band = Math.sin((y / h) * Math.PI * 16) * 0.08 + (rand() - 0.5) * 0.14;
+    const band = Math.sin((y / h) * Math.PI * 12) * 0.08 + (rand() - 0.5) * 0.14;
     for (let x = 0; x < w; x++) {
       heights[y * w + x] = 0.5 + band;
       rough[y * w + x] = 0.30 + band * 0.18;
     }
   }
-  for (let k = 0; k < 2600; k++) {
+  for (let k = 0; k < 1100; k++) {
     const y = Math.floor(rand() * h);
     const x0 = Math.floor(rand() * w);
-    const len = 18 + Math.floor(rand() * 90);
+    const len = 10 + Math.floor(rand() * 48);
     const amp = (rand() - 0.5) * 0.38;
     for (let dx = 0; dx < len; dx++) {
       const idx = y * w + ((x0 + dx) % w);
@@ -125,10 +146,15 @@ export function createBrushedSteelMaps(repeatX = 3, repeatY = 3) {
   const roughnessMap = roughnessFromValues(rough, w, h);
   normalMap.repeat.set(repeatX, repeatY);
   roughnessMap.repeat.set(repeatX, repeatY);
-  return { normalMap, roughnessMap };
+  const entry = { normalMap, roughnessMap };
+  _brushedCache.set(key, entry);
+  return entry;
 }
 
 export function createCastMetalMaps(repeat = 4) {
+  const cached = _castCache.get(repeat);
+  if (cached) return cached;
+
   const w = 128;
   const h = 128;
   const rand = mulberry32(9917);
@@ -145,11 +171,15 @@ export function createCastMetalMaps(repeat = 4) {
   const roughnessMap = roughnessFromValues(rough, w, h);
   normalMap.repeat.set(repeat, repeat);
   roughnessMap.repeat.set(repeat, repeat);
-  return { normalMap, roughnessMap };
+  const entry = { normalMap, roughnessMap };
+  _castCache.set(repeat, entry);
+  return entry;
 }
 
 export function createSievePlateMaps() {
-  const size = 512;
+  if (_sieveCache) return _sieveCache;
+
+  const size = 128;
   const canvas = document.createElement('canvas');
   canvas.width = size;
   canvas.height = size;
@@ -159,7 +189,7 @@ export function createSievePlateMaps() {
   ctx.fillStyle = '#9ea5ae';
   ctx.fillRect(0, 0, size, size);
   const rand = mulberry32(7331);
-  for (let i = 0; i < 900; i++) {
+  for (let i = 0; i < 240; i++) {
     const y = rand() * size;
     ctx.strokeStyle = rand() > 0.5 ? 'rgba(255,255,255,0.08)' : 'rgba(20,24,30,0.08)';
     ctx.beginPath();
@@ -168,9 +198,9 @@ export function createSievePlateMaps() {
     ctx.stroke();
   }
 
-  // Triangular-pitch sieve tray perforations (22×22 cells)
+  // Triangular-pitch sieve tray perforations (6x6 cells tiled 3.5x3.5 ≈ 21x21 visually)
   const heights = new Float32Array(size * size).fill(0.8);
-  const pitch = size / 22;
+  const pitch = size / 6;
   const rowStep = pitch * 0.866;
   const holeR = pitch * 0.25;
 
@@ -179,7 +209,7 @@ export function createSievePlateMaps() {
   for (let r = 0; r < rows; r++) {
     const y = r * rowStep;
     const xOff = r % 2 === 0 ? 0 : pitch * 0.5;
-    for (let c = -1; c <= 23; c++) {
+    for (let c = -1; c <= 7; c++) {
       const x = c * pitch + xOff;
       holes.push([x, y]);
     }
@@ -215,13 +245,20 @@ export function createSievePlateMaps() {
   map.colorSpace = THREE.SRGBColorSpace;
   map.wrapS = THREE.RepeatWrapping;
   map.wrapT = THREE.RepeatWrapping;
+  map.repeat.set(3.5, 3.5);
   map.anisotropy = 4;
 
   const normalMap = normalFromHeight(heights, size, size, 1.5);
-  return { map, normalMap };
+  normalMap.repeat.set(3.5, 3.5);
+  _sieveCache = { map, normalMap };
+  return _sieveCache;
 }
 
 export function createGratingMaps(repeatX = 14, repeatY = 4) {
+  const key = `${repeatX}x${repeatY}`;
+  const cached = _gratingCache.get(key);
+  if (cached) return cached;
+
   const size = 128;
   const colorCanvas = document.createElement('canvas');
   colorCanvas.width = size;
@@ -265,7 +302,9 @@ export function createGratingMaps(repeatX = 14, repeatY = 4) {
   alphaMap.wrapT = THREE.RepeatWrapping;
   alphaMap.repeat.set(repeatX, repeatY);
 
-  return { map, alphaMap };
+  const entry = { map, alphaMap };
+  _gratingCache.set(key, entry);
+  return entry;
 }
 
 export function createGaugeDialTexture(
@@ -274,6 +313,10 @@ export function createGaugeDialTexture(
   unit: string,
   fraction = 0.52,
 ): THREE.CanvasTexture {
+  const key = `${label}|${valueText}|${unit}|${fraction.toFixed(2)}`;
+  const cached = _gaugeDialCache.get(key);
+  if (cached) return cached;
+
   const size = 256;
   const canvas = document.createElement('canvas');
   canvas.width = size;
@@ -356,50 +399,108 @@ export function createGaugeDialTexture(
   const tex = new THREE.CanvasTexture(canvas);
   tex.colorSpace = THREE.SRGBColorSpace;
   tex.anisotropy = 4;
+  if (_gaugeDialCache.size > 64) {
+    const oldestKey = _gaugeDialCache.keys().next().value;
+    if (oldestKey) _gaugeDialCache.delete(oldestKey);
+  }
+  _gaugeDialCache.set(key, tex);
+  return tex;
+}
+
+export function createFlowStreakTexture(): THREE.CanvasTexture {
+  if (_flowStreakCache) return _flowStreakCache;
+
+  const w = 64;
+  const h = 128;
+  const canvas = document.createElement('canvas');
+  canvas.width = w;
+  canvas.height = h;
+  const ctx = canvas.getContext('2d')!;
+  ctx.clearRect(0, 0, w, h);
+
+  const rand = mulberry32(8421);
+  // Subtle continuous falling film base + seamless vertical rivulet streaks
+  const baseGrad = ctx.createLinearGradient(0, 0, w, 0);
+  baseGrad.addColorStop(0, 'rgba(255,255,255,0.10)');
+  baseGrad.addColorStop(0.5, 'rgba(255,255,255,0.22)');
+  baseGrad.addColorStop(1, 'rgba(255,255,255,0.10)');
+  ctx.fillStyle = baseGrad;
+  ctx.fillRect(0, 0, w, h);
+
+  for (let i = 0; i < 14; i++) {
+    const x = 3 + rand() * (w - 6);
+    const width = 1.6 + rand() * 3.0;
+    const len = 30 + rand() * 54;
+    const y0 = rand() * h;
+    for (const dy of [0, -h]) {
+      const yy = y0 + dy;
+      const g = ctx.createLinearGradient(0, yy, 0, yy + len);
+      g.addColorStop(0, 'rgba(255,255,255,0.0)');
+      g.addColorStop(0.22, 'rgba(255,255,255,0.58)');
+      g.addColorStop(0.65, 'rgba(255,255,255,0.92)');
+      g.addColorStop(1, 'rgba(255,255,255,0.0)');
+      ctx.fillStyle = g;
+      ctx.fillRect(x - width * 0.5, yy, width, len);
+    }
+  }
+
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.wrapS = THREE.RepeatWrapping;
+  tex.wrapT = THREE.RepeatWrapping;
+  tex.repeat.set(1.5, 1.5);
+  _flowStreakCache = tex;
   return tex;
 }
 
 export function createStudioFloorMaps(dark: boolean) {
-  const size = 512;
+  const slot: 'dark' | 'light' = dark ? 'dark' : 'light';
+  const cached = _studioFloorCache[slot];
+  if (cached) return cached;
+
+  const size = 128;
   const canvas = document.createElement('canvas');
   canvas.width = size;
   canvas.height = size;
   const ctx = canvas.getContext('2d')!;
   const rand = mulberry32(dark ? 1123 : 5521);
 
-  ctx.fillStyle = dark ? '#12151a' : '#dde3ea';
+  ctx.fillStyle = dark ? '#1a2029' : '#d8e0e8';
   ctx.fillRect(0, 0, size, size);
 
   // Subtle concrete/epoxy troweled speckle
-  for (let i = 0; i < 3200; i++) {
+  for (let i = 0; i < 700; i++) {
     const x = rand() * size;
     const y = rand() * size;
-    const s = 1 + rand() * 3;
+    const s = 1 + rand() * 2;
     ctx.fillStyle = dark
       ? rand() > 0.5
-        ? 'rgba(255,255,255,0.018)'
+        ? 'rgba(255,255,255,0.024)'
         : 'rgba(0,0,0,0.09)'
       : rand() > 0.5
-        ? 'rgba(255,255,255,0.20)'
-        : 'rgba(29,36,44,0.035)';
+        ? 'rgba(255,255,255,0.22)'
+        : 'rgba(29,36,44,0.04)';
     ctx.fillRect(x, y, s, s);
   }
 
   // Faint architectural expansion joint lines
-  ctx.strokeStyle = dark ? 'rgba(255,255,255,0.04)' : 'rgba(29,36,44,0.06)';
-  ctx.lineWidth = 1.5;
+  ctx.strokeStyle = dark ? 'rgba(255,255,255,0.05)' : 'rgba(29,36,44,0.07)';
+  ctx.lineWidth = 1;
   ctx.strokeRect(0.5, 0.5, size - 1, size - 1);
 
   const map = new THREE.CanvasTexture(canvas);
   map.colorSpace = THREE.SRGBColorSpace;
   map.wrapS = THREE.RepeatWrapping;
   map.wrapT = THREE.RepeatWrapping;
-  map.repeat.set(12, 12);
+  map.repeat.set(14, 14);
   map.anisotropy = 4;
-  return { map };
+  const entry = { map };
+  _studioFloorCache[slot] = entry;
+  return entry;
 }
 
 export interface IndustrialMaterialSet {
+  vesselCladding: THREE.MeshStandardMaterial;
   stainlessShell: THREE.MeshStandardMaterial;
   stainlessCutInner: THREE.MeshStandardMaterial;
   stainlessMachinedRim: THREE.MeshStandardMaterial;
@@ -422,6 +523,8 @@ export interface IndustrialMaterialSet {
   sieveMat: THREE.MeshStandardMaterial;
   castIron: THREE.MeshStandardMaterial;
   chromeBezel: THREE.MeshStandardMaterial;
+  xrayPipeGlass: THREE.MeshPhysicalMaterial;
+  flowStreakTex: THREE.Texture;
   dispose: () => void;
 }
 
@@ -430,17 +533,17 @@ export function createIndustrialMaterialSet(dark: boolean): IndustrialMaterialSe
   const cast = createCastMetalMaps(4);
   const sieve = createSievePlateMaps();
   const grating = createGratingMaps(14, 4);
+  const flowStreakTex = createFlowStreakTexture();
 
-  const textures: THREE.Texture[] = [
-    brushed.normalMap,
-    brushed.roughnessMap,
-    cast.normalMap,
-    cast.roughnessMap,
-    sieve.map,
-    sieve.normalMap,
-    grating.map,
-    grating.alphaMap,
-  ];
+  const vesselCladding = new THREE.MeshStandardMaterial({
+    color: dark ? '#293B4D' : '#2D4052',
+    metalness: 0.56,
+    roughness: 0.36,
+    normalMap: brushed.normalMap,
+    normalScale: new THREE.Vector2(0.16, 0.16),
+    roughnessMap: brushed.roughnessMap,
+    envMapIntensity: 1.3,
+  });
 
   const stainlessShell = new THREE.MeshStandardMaterial({
     color: dark ? '#c4cad2' : '#cfd4dc',
@@ -453,20 +556,20 @@ export function createIndustrialMaterialSet(dark: boolean): IndustrialMaterialSe
   });
 
   const stainlessCutInner = new THREE.MeshStandardMaterial({
-    color: dark ? '#9aa2ad' : '#aeb5bf',
+    color: dark ? '#b0b9c4' : '#c2cad4',
     metalness: 0.84,
-    roughness: 0.36,
+    roughness: 0.32,
     normalMap: brushed.normalMap,
     normalScale: new THREE.Vector2(0.14, 0.14),
     side: THREE.DoubleSide,
-    envMapIntensity: 1.15,
+    envMapIntensity: 1.25,
   });
 
   const stainlessMachinedRim = new THREE.MeshStandardMaterial({
-    color: '#d9dde3',
+    color: '#e5eaf0',
     metalness: 0.92,
-    roughness: 0.18,
-    envMapIntensity: 1.5,
+    roughness: 0.15,
+    envMapIntensity: 1.65,
   });
 
   const carbonSteelDark = new THREE.MeshStandardMaterial({
@@ -621,7 +724,20 @@ export function createIndustrialMaterialSet(dark: boolean): IndustrialMaterialSe
     envMapIntensity: 1.6,
   });
 
+  const xrayPipeGlass = new THREE.MeshPhysicalMaterial({
+    color: dark ? '#93c5fd' : '#64748b',
+    transparent: true,
+    opacity: dark ? 0.22 : 0.26,
+    roughness: 0.08,
+    metalness: 0.08,
+    clearcoat: 0.9,
+    clearcoatRoughness: 0.08,
+    envMapIntensity: 1.3,
+    depthWrite: false,
+  });
+
   const mats: THREE.Material[] = [
+    vesselCladding,
     stainlessShell,
     stainlessCutInner,
     stainlessMachinedRim,
@@ -644,9 +760,11 @@ export function createIndustrialMaterialSet(dark: boolean): IndustrialMaterialSe
     sieveMat,
     castIron,
     chromeBezel,
+    xrayPipeGlass,
   ];
 
   return {
+    vesselCladding,
     stainlessShell,
     stainlessCutInner,
     stainlessMachinedRim,
@@ -669,9 +787,10 @@ export function createIndustrialMaterialSet(dark: boolean): IndustrialMaterialSe
     sieveMat,
     castIron,
     chromeBezel,
+    xrayPipeGlass,
+    flowStreakTex,
     dispose: () => {
       mats.forEach((m) => m.dispose());
-      textures.forEach((t) => t.dispose());
     },
   };
 }

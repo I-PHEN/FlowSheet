@@ -1,0 +1,137 @@
+{
+  "modelVersion": "processx-distill-v1.0",
+  "mixture": {
+    "system": "Benzene–Toluene Binary",
+    "lightKey": {
+      "formula": "C6H6",
+      "name": "Benzene",
+      "mw": 78.114
+    },
+    "heavyKey": {
+      "formula": "C7H8",
+      "name": "Toluene",
+      "mw": 92.141
+    }
+  },
+  "stageConvention": {
+    "condenser": "Total overhead condenser E-102 (0 equilibrium stages; overhead vapor leaving tray_01 condenses completely to saturated liquid at distillate composition xD).",
+    "trays": "Perforated sieve trays tray_01 through tray_{N-1} inside tower T-101, numbered top-down (tray_01 is the top tray).",
+    "reboiler": "Partial TEMA-K kettle reboiler E-103 counts as equilibrium stage N; boilup vapor y_N is in phase equilibrium with bottoms liquid xB.",
+    "pressureProfile": "Column top pressure equals feedPressureBar (baseline 1.30 bar) with linear pressure drop ΔP = 0.15 bar across the tray stack (bottom 1.45 bar)."
+  },
+  "entries": [
+    {
+      "id": "prop_c6h6_critical",
+      "label": "Benzene (C6H6) Critical & Standard Properties",
+      "tier": "literature",
+      "valueSummary": "MW = 78.114 kg/kmol · Tc = 562.05 K · Pc = 48.95 bar · ω = 0.212 · ΔHf°(g, 298.15 K) = +82.93 kJ/mol",
+      "source": "Smith, Van Ness & Abbott, Introduction to Chemical Engineering Thermodynamics (8th ed.)",
+      "validityRange": "Pure-component critical constants and standard enthalpy of formation",
+      "notes": "Primary reference constants used directly in Peng–Robinson cubic EOS and energy balances."
+    },
+    {
+      "id": "prop_c7h8_critical",
+      "label": "Toluene (C7H8) Critical & Standard Properties",
+      "tier": "literature",
+      "valueSummary": "MW = 92.141 kg/kmol · Tc = 591.75 K · Pc = 41.08 bar · ω = 0.257 · ΔHf°(g, 298.15 K) = +50.17 kJ/mol",
+      "source": "Smith, Van Ness & Abbott, Introduction to Chemical Engineering Thermodynamics (8th ed.)",
+      "validityRange": "Pure-component critical constants and standard enthalpy of formation",
+      "notes": "Primary reference constants used directly in Peng–Robinson cubic EOS and energy balances."
+    },
+    {
+      "id": "prop_cp_linear",
+      "label": "Ideal-Gas Heat Capacity Linear Fit Cp(T)",
+      "tier": "literature",
+      "valueSummary": "Cp(T) = a + b·T anchored at 300 K and 700 K (C6H6: 82.4→197.7 J/mol·K; C7H8: 103.8→225.6 J/mol·K)",
+      "source": "Anchored to NIST WebBook Shomate / standard textbook tables",
+      "validityRange": "273–700 K (within ±1–3% across the 350–400 K distillation window)",
+      "notes": "Used for sensible enthalpy terms and feed thermal quality q subcooling/superheating corrections."
+    },
+    {
+      "id": "eos_peng_robinson",
+      "label": "Peng–Robinson (1976) Equation of State",
+      "tier": "eos_correlation",
+      "valueSummary": "Cubic EOS with quadratic van der Waals mixing rules (k_ij = 0) for fugacity, K-values, bubble/dew T, and enthalpy departure",
+      "source": "Peng & Robinson (1976), Ind. Eng. Chem. Fundam. 15(1): 59–64",
+      "validityRange": "Non-polar / weakly polar hydrocarbon binaries at low-to-moderate pressure",
+      "notes": "Captures latent heat via PR departure enthalpy and determines feed-bubble-point relative volatility α and feed quality q."
+    },
+    {
+      "id": "vle_const_alpha",
+      "label": "Constant Relative Volatility Stage Equilibrium",
+      "tier": "idealization",
+      "valueSummary": "y_n = α·x_n / [1 + (α − 1)·x_n] with α = K_C6H6 / K_C7H8 evaluated via PR-EOS at feed bubble point",
+      "source": "McCabe–Thiele / Lewis–Sorel constant-α idealization",
+      "validityRange": "Near-ideal aromatic binaries (Benzene–Toluene) without azeotropes",
+      "notes": "Single representative α is computed from PR-EOS at the feed composition and top pressure rather than re-solving rigorous K_i(T, x, y) on each tray."
+    },
+    {
+      "id": "cmo_assumption",
+      "label": "Constant Molar Overflow (CMO)",
+      "tier": "idealization",
+      "valueSummary": "Constant molar liquid and vapor traffic within each section: L, V (rectifying) and L̄ = L + qF, V̄ = V − (1−q)F (stripping)",
+      "source": "McCabe & Thiele (1925) Equimolal Overflow Assumption",
+      "validityRange": "Components with similar molar latent heats of vaporization (~30.8 vs ~33.2 kJ/mol for Benzene/Toluene)",
+      "notes": "Produces straight rectifying and stripping operating lines on the x–y diagram."
+    },
+    {
+      "id": "ideal_stages",
+      "label": "100% Equilibrium Stage Efficiency",
+      "tier": "idealization",
+      "valueSummary": "Murphree vapor efficiency E_MV = 1.0 on all trays (1..N−1) and partial reboiler (stage N)",
+      "source": "Ideal theoretical-stage modeling convention",
+      "validityRange": "Teaching-grade rating and stage-stepping analysis",
+      "notes": "Real industrial sieve trays typically operate at 60–85% stage efficiency; actual tray count would exceed theoretical stages."
+    },
+    {
+      "id": "steady_state_adiabatic",
+      "label": "Steady-State Adiabatic Column & Linear ΔP",
+      "tier": "idealization",
+      "valueSummary": "Zero ambient heat loss; linear pressure gradient of 0.15 bar top-to-bottom; zero tray holdup dynamics",
+      "source": "Steady-state process modeling idealization",
+      "validityRange": "Time-invariant operating points",
+      "notes": "Stage temperatures reflect PR bubble points along the linear pressure gradient and achieved composition profile."
+    },
+    {
+      "id": "utility_turton",
+      "label": "Preliminary Utility Cost Estimation",
+      "tier": "eos_correlation",
+      "valueSummary": "LP/MP Steam ≈ $17.7/GJ (Qr), Cooling Water ≈ $0.38/GJ (Qc), 8,400 operating hours/year",
+      "source": "Turton et al., Analysis, Synthesis, and Design of Chemical Processes (5th ed.)",
+      "validityRange": "Order-of-magnitude Class 4/5 educational economic comparison",
+      "notes": "Used solely to illustrate energy-vs-purity trade-offs when changing reflux ratio or feed preheat."
+    }
+  ],
+  "limitations": [
+    {
+      "id": "no_hydraulics",
+      "phenomenon": "Tray Hydraulics (Flooding, Weeping, Entrainment & ΔP Prediction)",
+      "reason": "The solver treats stages as thermodynamic equilibrium contacts without tray geometry, weir loading, downcomer backup, or vapor velocity limits.",
+      "requiredModel": "Fair flooding correlation, Souders–Brown capacity parameter, and dry/wet tray pressure-drop hydraulics."
+    },
+    {
+      "id": "no_cfd",
+      "phenomenon": "3D Computational Fluid Dynamics & Froth Turbulence",
+      "reason": "Animated 3D vapor bubbles, froth layers, and flow arrows are velocity-scaled illustrative visualizations driven by solver V̄ and R, not Navier–Stokes CFD.",
+      "requiredModel": "Multiphase Euler–Euler CFD simulation of sieve tray hydrodynamics."
+    },
+    {
+      "id": "no_dynamics",
+      "phenomenon": "Dynamic Startup, Tray Holdup & PID Control Loops",
+      "reason": "Steady-state balances solve instantaneously for each operating condition and cannot predict time constants, level surge, or closed-loop transient overshoot.",
+      "requiredModel": "Dynamic DAE/ODE tray-by-tray mass and energy holdup simulator with valve/PID dynamics."
+    },
+    {
+      "id": "no_azeotropes",
+      "phenomenon": "Non-Ideal Liquid Activity & Azeotropes (e.g., Ethanol–Water)",
+      "reason": "Peng–Robinson with k_ij = 0 and constant α cannot represent strong polar hydrogen-bonding deviations or minimum/maximum boiling azeotropes.",
+      "requiredModel": "Activity-coefficient VLE package such as NRTL, Wilson, or UNIQUAC."
+    },
+    {
+      "id": "no_multicomponent",
+      "phenomenon": "Multicomponent Mixtures (>2 Species)",
+      "reason": "McCabe–Thiele x–y graphical stepping is mathematically restricted to binary mixtures of one light key and one heavy key.",
+      "requiredModel": "Rigorous stage-by-stage MESH solver (Naphtali–Sandholm or Inside-Out algorithm)."
+    }
+  ]
+}

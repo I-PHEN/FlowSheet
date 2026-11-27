@@ -21,14 +21,14 @@ export function buildFilletedPipeGeo(
   points: ReadonlyArray<[number, number, number]>,
   radius: number,
   bendRadius = radius * 2.6,
-  tubularSegments = 56,
+  tubularSegments = 28,
 ): THREE.TubeGeometry {
   const vecs = points.map((p) => new THREE.Vector3(p[0], p[1], p[2]));
   const path = new THREE.CurvePath<THREE.Vector3>();
 
   if (vecs.length < 2) {
     path.add(new THREE.LineCurve3(new THREE.Vector3(), new THREE.Vector3(0, 0.01, 0)));
-    return new THREE.TubeGeometry(path, 8, radius, 14, false);
+    return new THREE.TubeGeometry(path, 6, radius, 12, false);
   }
 
   let cursor = vecs[0].clone();
@@ -62,7 +62,7 @@ export function buildFilletedPipeGeo(
     path.add(new THREE.LineCurve3(cursor, end));
   }
 
-  return new THREE.TubeGeometry(path, tubularSegments, radius, 16, false);
+  return new THREE.TubeGeometry(path, tubularSegments, radius, 12, false);
 }
 
 /** Quaternion orienting local +Y axis along an arbitrary direction vector. */
@@ -117,19 +117,19 @@ export function BoltedFlangeRing({
   return (
     <group position={position} quaternion={quat}>
       {/* primary flange disc */}
-      <mesh material={mats.flangeSteel} castShadow receiveShadow>
-        <cylinderGeometry args={[outerR, outerR, thick, 28]} />
+      <mesh material={mats.flangeSteel} receiveShadow>
+        <cylinderGeometry args={[outerR, outerR, thick, 16]} />
       </mesh>
       {/* tapered weld-neck collar */}
-      <mesh position={[0, -thick * 0.72, 0]} material={mats.flangeSteel} castShadow>
-        <cylinderGeometry args={[pipeRadius * 1.32, pipeRadius * 1.05, thick * 0.7, 24]} />
+      <mesh position={[0, -thick * 0.72, 0]} material={mats.flangeSteel}>
+        <cylinderGeometry args={[pipeRadius * 1.32, pipeRadius * 1.05, thick * 0.7, 14]} />
       </mesh>
       {/* gasket ring */}
       <mesh position={[0, thick * 0.56, 0]} material={mats.gasketDark}>
-        <cylinderGeometry args={[pipeRadius * 1.34, pipeRadius * 1.34, 0.005, 24]} />
+        <cylinderGeometry args={[pipeRadius * 1.34, pipeRadius * 1.34, 0.005, 14]} />
       </mesh>
       {/* instanced hex bolts */}
-      <instancedMesh ref={boltRef} args={[boltGeo, mats.boltSteel, boltCount]} castShadow />
+      <instancedMesh ref={boltRef} args={[boltGeo, mats.boltSteel, boltCount]} />
     </group>
   );
 }
@@ -143,7 +143,8 @@ export function FlangedPipe({
   bendRadius,
   flangeStart = true,
   flangeEnd = true,
-  tubularSegments = 52,
+  tubularSegments = 28,
+  xray = false,
 }: {
   points: ReadonlyArray<[number, number, number]>;
   radius: number;
@@ -153,6 +154,7 @@ export function FlangedPipe({
   flangeStart?: boolean;
   flangeEnd?: boolean;
   tubularSegments?: number;
+  xray?: boolean;
 }) {
   const ptsKey = points
     .map((p) => `${p[0].toFixed(4)},${p[1].toFixed(4)},${p[2].toFixed(4)}`)
@@ -194,11 +196,17 @@ export function FlangedPipe({
     ];
   }, [stablePoints]);
 
-  const pipeMat = material ?? mats.stainlessShell;
+  const pipeMat = xray ? mats.xrayPipeGlass : (material ?? mats.stainlessShell);
 
   return (
     <group>
-      <mesh geometry={geo} material={pipeMat} castShadow receiveShadow />
+      <mesh
+        geometry={geo}
+        material={pipeMat}
+        castShadow={!xray}
+        receiveShadow={!xray}
+        renderOrder={xray ? 6 : 0}
+      />
       {flangeStart && stablePoints.length >= 2 && (
         <BoltedFlangeRing position={stablePoints[0]} direction={startDir} pipeRadius={radius} mats={mats} />
       )}
@@ -258,30 +266,30 @@ export function HandwheelValve({
   return (
     <group position={position} quaternion={basisQuat}>
       {/* inline valve barrel + central gate body */}
-      <mesh rotation={[0, 0, Math.PI / 2]} material={mats.castIron} castShadow receiveShadow>
-        <cylinderGeometry args={[pipeRadius * 1.3, pipeRadius * 1.3, bodyLen, 20]} />
+      <mesh rotation={[0, 0, Math.PI / 2]} material={mats.castIron} receiveShadow>
+        <cylinderGeometry args={[pipeRadius * 1.3, pipeRadius * 1.3, bodyLen, 14]} />
       </mesh>
-      <mesh material={mats.castIron} castShadow>
+      <mesh material={mats.castIron}>
         <boxGeometry args={[pipeRadius * 2.4, pipeRadius * 2.7, pipeRadius * 2.3]} />
       </mesh>
       {/* end flanges */}
       <BoltedFlangeRing position={[-bodyLen / 2, 0, 0]} direction={[1, 0, 0]} pipeRadius={pipeRadius} boltCount={6} mats={mats} />
       <BoltedFlangeRing position={[bodyLen / 2, 0, 0]} direction={[1, 0, 0]} pipeRadius={pipeRadius} boltCount={6} mats={mats} />
       {/* bonnet + gland nut */}
-      <mesh position={[0, pipeRadius * 1.85, 0]} material={mats.flangeSteel} castShadow>
-        <cylinderGeometry args={[pipeRadius * 1.1, pipeRadius * 1.25, pipeRadius * 1.1, 18]} />
+      <mesh position={[0, pipeRadius * 1.85, 0]} material={mats.flangeSteel}>
+        <cylinderGeometry args={[pipeRadius * 1.1, pipeRadius * 1.25, pipeRadius * 1.1, 14]} />
       </mesh>
       <mesh position={[0, pipeRadius * 2.5, 0]} material={mats.brass}>
         <cylinderGeometry args={[pipeRadius * 0.55, pipeRadius * 0.55, pipeRadius * 0.45, 6]} />
       </mesh>
       {/* rising stem */}
       <mesh position={[0, pipeRadius * 1.8 + stemH * 0.5, 0]} material={mats.stainlessMachinedRim}>
-        <cylinderGeometry args={[pipeRadius * 0.22, pipeRadius * 0.22, stemH, 12]} />
+        <cylinderGeometry args={[pipeRadius * 0.22, pipeRadius * 0.22, stemH, 10]} />
       </mesh>
       {/* spoked red handwheel */}
       <group position={[0, pipeRadius * 1.8 + stemH, 0]}>
-        <mesh rotation={[Math.PI / 2, 0, 0]} material={mats.valveRed} castShadow>
-          <torusGeometry args={[wheelR, pipeRadius * 0.22, 12, 28]} />
+        <mesh rotation={[Math.PI / 2, 0, 0]} material={mats.valveRed}>
+          <torusGeometry args={[wheelR, pipeRadius * 0.22, 10, 20]} />
         </mesh>
         {[0, Math.PI / 2].map((a, idx) => (
           <mesh key={idx} rotation={[0, a, Math.PI / 2]} material={mats.valveRed}>
@@ -328,7 +336,7 @@ export function SightGlass({
       {/* top & bottom forged isolation blocks */}
       {[-height / 2, height / 2].map((y, idx) => (
         <group key={idx} position={[0, y, 0]}>
-          <mesh material={mats.castIron} castShadow>
+          <mesh material={mats.castIron}>
             <boxGeometry args={[0.044, 0.036, 0.056]} />
           </mesh>
           <mesh position={[-0.042, 0, 0]} rotation={[0, 0, Math.PI / 2]} material={mats.flangeSteel}>
@@ -382,24 +390,23 @@ export function PressureGauge({
     () => createGaugeDialTexture(label, valueText, unit, fraction),
     [label, valueText, unit, fraction],
   );
-  useEffect(() => () => dialTex.dispose(), [dialTex]);
 
   return (
     <group position={position} rotation={rotation}>
       {/* brass stem + hex nut */}
       <mesh position={[0, -radius - 0.03, 0]} material={mats.brass}>
-        <cylinderGeometry args={[0.009, 0.009, 0.07, 12]} />
+        <cylinderGeometry args={[0.009, 0.009, 0.07, 10]} />
       </mesh>
       <mesh position={[0, -radius - 0.015, 0]} material={mats.brass}>
         <cylinderGeometry args={[0.016, 0.016, 0.018, 6]} />
       </mesh>
       {/* chrome bezel housing */}
-      <mesh rotation={[Math.PI / 2, 0, 0]} material={mats.chromeBezel} castShadow>
-        <cylinderGeometry args={[radius, radius, 0.036, 28]} />
+      <mesh rotation={[Math.PI / 2, 0, 0]} material={mats.chromeBezel}>
+        <cylinderGeometry args={[radius, radius, 0.036, 18]} />
       </mesh>
       {/* glass-covered dial face */}
       <mesh position={[0, 0, 0.019]}>
-        <circleGeometry args={[radius * 0.9, 28]} />
+        <circleGeometry args={[radius * 0.9, 18]} />
         <meshStandardMaterial map={dialTex} roughness={0.22} metalness={0.04} />
       </mesh>
     </group>

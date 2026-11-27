@@ -1,0 +1,80 @@
+{
+  "components": [
+    {
+      "id": "tower_shell",
+      "tag": "T-101 · VESSEL",
+      "title": "Fractionating Column Shell & Skirt",
+      "summary": "Stainless pressure-vessel shell, dished heads, bolted girth flanges, and skirt operating across 1.30–1.45 bar.",
+      "detail": "Houses the sieve tray stack between the bottom vapor return nozzle and overhead vapor line. Axial pressure drop makes the bottom reboiler (~121 °C) noticeably hotter than the overhead condenser (~89 °C).",
+      "equation": "N_min = ln[(x_D / (1 − x_D)) · ((1 − x_B) / x_B)] / ln(α)",
+      "presetId": "overview",
+      "linkedTelemetry": ["stages", "alpha", "Nmin", "feedPressureBar"],
+      "provenanceIds": ["steady_state_adiabatic", "ideal_stages", "vle_const_alpha"]
+    },
+    {
+      "id": "feed_preheater",
+      "tag": "P-101 / E-101 · FEED SKID",
+      "title": "Centrifugal Feed Pump & Inline Preheater",
+      "summary": "Pressurizes benzene–toluene feed up to column pressure and trims feed enthalpy (T_F, q) ahead of nozzle F-101.",
+      "detail": "Centrifugal pump P-101 boosts cold storage feed above column operating pressure, then inline heater E-101 adjusts T_F before entering tower T-101. Colder feed (q > 1) shifts duty downstream onto reboiler E-103; hot vaporized feed (q < 1) unloads the stripping section.",
+      "equation": "Q_preheat ≈ F · C_p · (T_F − T_amb),   q = (H_V − H_F) / λ_avg",
+      "presetId": "feed",
+      "linkedTelemetry": ["feedFlow", "feedTempC", "feedPressureBar", "q", "zFeed"],
+      "provenanceIds": ["eos_peng_robinson", "prop_cp_linear"]
+    },
+    {
+      "id": "feed_nozzle",
+      "tag": "F-101 · FEED NOZZLE",
+      "title": "Preheated Feed Sparger & Thermal Quality (q)",
+      "summary": "Delivers preheated benzene–toluene feed at z_F and thermal quality q onto the selected feed stage.",
+      "detail": "Thermal quality q = (H_V − H_F)/(H_V − H_L) determines the slope of the McCabe–Thiele q-line and splits feed between downward stripping liquid (qF) and upward rectifying vapor ((1−q)F). Subcooled feed (q > 1) forces the reboiler to supply extra sensible heat.",
+      "equation": "y_q = [q / (q − 1)]·x − z_F / (q − 1)",
+      "presetId": "feed",
+      "linkedTelemetry": ["feedFlow", "zFeed", "feedTempC", "q", "feedStage", "optimalFeedStage"],
+      "provenanceIds": ["eos_peng_robinson", "prop_cp_linear", "vle_const_alpha"]
+    },
+    {
+      "id": "condenser",
+      "tag": "E-102 · CONDENSER",
+      "title": "Total Overhead Condenser",
+      "summary": "Cooling water inside the copper tube bundle removes latent heat Q_c to condense all overhead vapor V.",
+      "detail": "Assumed to act as a total condenser (0 equilibrium stages): overhead vapor leaving tray_01 at composition y_1 = x_D is condensed completely to saturated liquid entering reflux drum V-101.",
+      "equation": "Q_c = V · (h_V,top − h_L,top),   V = (R + 1)·D",
+      "presetId": "condenser",
+      "linkedTelemetry": ["QcMW", "V", "TtopC", "TdewTopC"],
+      "provenanceIds": ["eos_peng_robinson", "utility_turton", "steady_state_adiabatic"]
+    },
+    {
+      "id": "reflux_drum",
+      "tag": "V-101 · REFLUX DRUM",
+      "title": "Reflux Drum & Distillate Splitter",
+      "summary": "Collects condensed overhead liquid and splits it between distillate product D and liquid reflux L = R·D.",
+      "detail": "Raising reflux ratio R = L/D pushes the rectifying operating line closer to the y = x diagonal, reducing stages required for a given split at the expense of higher condenser and reboiler duties.",
+      "equation": "y_rect(x) = [R / (R + 1)]·x + x_D / (R + 1)",
+      "presetId": "condenser",
+      "linkedTelemetry": ["refluxRatio", "Rmin", "D", "L", "xD"],
+      "provenanceIds": ["cmo_assumption", "ideal_stages"]
+    },
+    {
+      "id": "reboiler",
+      "tag": "E-103 · REBOILER",
+      "title": "TEMA-K Partial Kettle Reboiler (Stage N)",
+      "summary": "Steam inside the copper U-tube bundle supplies duty Q_r to boil up stripping vapor V̄ in equilibrium with bottoms x_B.",
+      "detail": "Counts as the final equilibrium stage (stage N). Liquid arriving from tray_{N-1} splits into purified bottoms toluene product B (composition x_B) and rising boilup vapor V̄ (composition y_N = y_eq(x_B)).",
+      "equation": "Q_r = D·h_D + B·h_B + Q_c − F·h_F,   y_strip(x) = (L̄/V̄)·x − (B/V̄)·x_B",
+      "presetId": "reboiler",
+      "linkedTelemetry": ["QrMW", "Vbar", "Lbar", "B", "xB", "TbotC"],
+      "provenanceIds": ["eos_peng_robinson", "ideal_stages", "utility_turton"]
+    }
+  ],
+  "trayTemplate": {
+    "tagPrefix": "T-101 · TRAY",
+    "titleFormat": "Perforated Sieve Tray {index}",
+    "summary": "Ideal equilibrium contacting stage {index} ({section} section) separating rising benzene-enriched vapor from descending toluene-enriched liquid.",
+    "detail": "Liquid flows across the perforated deck over the outlet weir into the downcomer apron to {nextIndex}, while rising vapor bubbles strip volatile benzene toward the top of the tower.",
+    "equation": "y_n = α·x_n / [1 + (α − 1)·x_n]",
+    "presetId": "trays",
+    "linkedTelemetry": ["stageX", "stageY", "stageTempC", "stagePressureBar"],
+    "provenanceIds": ["vle_const_alpha", "cmo_assumption", "ideal_stages", "prop_c6h6_critical", "prop_c7h8_critical"]
+  }
+}

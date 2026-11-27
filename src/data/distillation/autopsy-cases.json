@@ -1,0 +1,236 @@
+{
+  "baseline": {
+    "feedFlow": 500,
+    "zFeed": 0.45,
+    "feedTempC": 103,
+    "feedPressureBar": 1.3,
+    "distillateFrac": 0.455,
+    "refluxRatio": 2.5,
+    "stages": 14,
+    "feedStage": 7
+  },
+  "spec": {
+    "minXD": 0.95,
+    "maxXB": 0.05
+  },
+  "cases": [
+    {
+      "id": "case_01_reflux_collapse",
+      "number": "01",
+      "title": "Overhead Purity Collapse",
+      "severity": "critical",
+      "tagline": "Distillate benzene plummeted from 95.5% to 84.3% — condenser and reboiler duties fell together.",
+      "plantBrief": "Operators on shift report that overhead product purity dropped far below the 95.0% specification while steam flow to reboiler E-103 and cooling water demand at E-102 both dropped unexpectedly.",
+      "faultyInput": {
+        "feedFlow": 500,
+        "zFeed": 0.45,
+        "feedTempC": 103,
+        "feedPressureBar": 1.3,
+        "distillateFrac": 0.455,
+        "refluxRatio": 1.15,
+        "stages": 14,
+        "feedStage": 7
+      },
+      "hiddenFaultField": "refluxRatio",
+      "faultLabel": "Reflux return control valve slipped (R: 2.50 → 1.15)",
+      "faultDiagnosis": "Low reflux ratio R = 1.15 flattened the rectifying operating line slope R/(R+1) from 0.714 down to 0.535, pinching the top section near the feed and spilling toluene overhead.",
+      "recoveryTarget": {
+        "minXD": 0.95,
+        "maxXB": 0.05,
+        "note": "Restore distillate purity xD ≥ 95.0% and bottoms impurity xB ≤ 5.0%."
+      },
+      "clues": [
+        {
+          "step": 1,
+          "label": "Inspect Reflux Drum V-101",
+          "focusPart": "reflux_drum",
+          "presetId": "condenser",
+          "clueText": "Reflux liquid flow L dropped from 568.8 kmol/h down to 261.6 kmol/h even though distillate draw D stayed at 227.5 kmol/h."
+        },
+        {
+          "step": 2,
+          "label": "Check McCabe–Thiele Rectifying Slope",
+          "focusPart": "tray_03",
+          "presetId": "trays",
+          "clueText": "The upper operating line tilted away from the y = x diagonal toward the equilibrium curve, squeezing rectifying stages into a pinch."
+        },
+        {
+          "step": 3,
+          "label": "Compare Utility Duties",
+          "focusPart": "condenser",
+          "presetId": "condenser",
+          "clueText": "Both Qc (6.69 → 4.19 MW) and Qr (6.31 → 3.77 MW) dropped by ~38%—a classic signature of reduced internal vapor/liquid recycle."
+        }
+      ],
+      "recommendedFix": {
+        "refluxRatio": 2.5
+      },
+      "postMortem": "Raising reflux ratio R back to 2.50 restores liquid traffic down the rectifying trays, lifting the rectifying operating line back toward y = x so 14 theoretical stages achieve xD = 95.5% and xB = 2.8%.",
+      "provenanceIds": ["cmo_assumption", "vle_const_alpha", "eos_peng_robinson"]
+    },
+    {
+      "id": "case_02_cold_feed_shock",
+      "number": "02",
+      "title": "Cold Feed Shock",
+      "severity": "warning",
+      "tagline": "Product analyzers still pass spec, yet reboiler steam duty jumped +31% from 6.31 MW to 8.29 MW.",
+      "plantBrief": "The column is still meeting overhead purity (96.3%), but utility steam consumption in kettle reboiler E-103 surged by nearly 2 MW (+$126/h). Diagnose why thermal load spiked.",
+      "faultyInput": {
+        "feedFlow": 500,
+        "zFeed": 0.45,
+        "feedTempC": 30,
+        "feedPressureBar": 1.3,
+        "distillateFrac": 0.455,
+        "refluxRatio": 2.5,
+        "stages": 14,
+        "feedStage": 7
+      },
+      "hiddenFaultField": "feedTempC",
+      "faultLabel": "Feed preheater tripped (feedTempC: 103 °C → 30 °C, subcooled q = 1.25)",
+      "faultDiagnosis": "Unheated 30 °C liquid feed enters well below its 100.5 °C bubble point (q = 1.25 vs 0.88), forcing the column to condense rising stripping vapor on the feed tray and dump the entire heating burden onto E-103.",
+      "recoveryTarget": {
+        "minXD": 0.95,
+        "maxXB": 0.05,
+        "maxQrMW": 6.8,
+        "note": "Keep xD ≥ 95.0% and xB ≤ 5.0% while cutting reboiler steam duty back below 6.80 MW."
+      },
+      "clues": [
+        {
+          "step": 1,
+          "label": "Inspect Feed Nozzle F-101",
+          "focusPart": "feed_nozzle",
+          "presetId": "feed",
+          "clueText": "Feed enters heavily subcooled with thermal quality q = 1.25, adding 1.25× feed flow to downward stripping liquid L̄."
+        },
+        {
+          "step": 2,
+          "label": "Check Kettle Reboiler E-103",
+          "focusPart": "reboiler",
+          "presetId": "reboiler",
+          "clueText": "Boilup vapor V̄ climbed from 510 to 694 kmol/h and Qr jumped +1.98 MW while condenser duty Qc stayed nearly flat at 6.68 MW."
+        },
+        {
+          "step": 3,
+          "label": "Trace the q-Line Tilt",
+          "focusPart": "tray_07",
+          "presetId": "trays",
+          "clueText": "On McCabe–Thiele, q > 1 tilts the q-line rightward (positive slope), raising stripping traffic and steam demand."
+        }
+      ],
+      "recommendedFix": {
+        "feedTempC": 103
+      },
+      "postMortem": "Restoring feed preheat to 103 °C returns q from 1.25 to 0.88 and cuts reboiler duty from 8.29 MW back to 6.31 MW, saving over $1.0M/yr in high-grade steam.",
+      "provenanceIds": ["eos_peng_robinson", "prop_cp_linear", "utility_turton"]
+    },
+    {
+      "id": "case_03_misplaced_feed",
+      "number": "03",
+      "title": "Misplaced Feed Nozzle",
+      "severity": "critical",
+      "tagline": "Purity crashed to 85.6% even though reflux R = 2.50, feed, and duties all look normal.",
+      "plantBrief": "Both distillate (85.6%) and bottoms (11.1% benzene) failed spec after maintenance switched feed header valves. Reflux ratio, feed composition, and energy duties match baseline—find the hydraulic/staging mistake.",
+      "faultyInput": {
+        "feedFlow": 500,
+        "zFeed": 0.45,
+        "feedTempC": 103,
+        "feedPressureBar": 1.3,
+        "distillateFrac": 0.455,
+        "refluxRatio": 2.5,
+        "stages": 14,
+        "feedStage": 2
+      },
+      "hiddenFaultField": "feedStage",
+      "faultLabel": "Feed diverted to upper header (feedStage: 7 → 2)",
+      "faultDiagnosis": "Feeding 45% benzene onto tray 2 starves the rectifying section of stages and creates a severe pinch just below tray 2, wasting most of the lower trays on unnecessary remixing.",
+      "recoveryTarget": {
+        "minXD": 0.95,
+        "maxXB": 0.05,
+        "note": "Restore xD ≥ 95.0% and xB ≤ 5.0% without wasting excess steam."
+      },
+      "clues": [
+        {
+          "step": 1,
+          "label": "Inspect Upper Tower & Feed Pipe",
+          "focusPart": "feed_nozzle",
+          "presetId": "feed",
+          "clueText": "Compare the feed tray liquid composition against zF = 45.0%: right now feed enters high up where liquid is already enriched."
+        },
+        {
+          "step": 2,
+          "label": "Locate the McCabe–Thiele Pinch",
+          "focusPart": "tray_02",
+          "presetId": "trays",
+          "clueText": "Only 1 stage is stepped on the rectifying line before switching prematurely onto the stripping line, bunching steps near the top."
+        },
+        {
+          "step": 3,
+          "label": "Check Optimal Stage Telemetry",
+          "focusPart": "tower_shell",
+          "presetId": "overview",
+          "clueText": "The solver flags SUBOPTIMAL_FEED_STAGE and identifies stage 7 as the optimal feed transition tray."
+        }
+      ],
+      "recommendedFix": {
+        "feedStage": 7
+      },
+      "postMortem": "Switching feed back to tray 7 aligns the transition between rectifying and stripping operating lines with their q-line intersection, restoring xD = 95.5% and xB = 2.8% at zero extra energy cost.",
+      "provenanceIds": ["vle_const_alpha", "cmo_assumption", "ideal_stages"]
+    },
+    {
+      "id": "case_04_lean_feed_balance",
+      "number": "04",
+      "title": "Lean Upstream Feed",
+      "severity": "critical",
+      "tagline": "xD collapsed to 69.7%—and cranking reflux ratio all the way to R = 8.0 refuses to cross 70.3%!",
+      "plantBrief": "Upstream feed benzene composition fell while the distillate flow controller kept taking 45.5% of the feed overhead. Operators tried maximizing reflux, but purity hit a brick wall near 70%. Why?",
+      "faultyInput": {
+        "feedFlow": 500,
+        "zFeed": 0.32,
+        "feedTempC": 103,
+        "feedPressureBar": 1.3,
+        "distillateFrac": 0.455,
+        "refluxRatio": 2.5,
+        "stages": 14,
+        "feedStage": 7
+      },
+      "hiddenFaultField": "zFeed",
+      "faultLabel": "Upstream feed turned lean (zFeed: 0.45 → 0.32 while D/F remained 0.455)",
+      "faultDiagnosis": "With zF = 0.32 and D/F = 0.455, total benzene entering is only 160 kmol/h while D = 227.5 kmol/h. Even pure recovery (xB = 0) caps distillate purity at zF / (D/F) = 70.33%!",
+      "recoveryTarget": {
+        "minXD": 0.95,
+        "maxXB": 0.05,
+        "note": "Adjust operating split D/F and reflux (assuming upstream feed stays at zF = 0.32) to restore xD ≥ 95.0% and xB ≤ 5.0%."
+      },
+      "clues": [
+        {
+          "step": 1,
+          "label": "Check Overall Benzene Balance",
+          "focusPart": "feed_nozzle",
+          "presetId": "feed",
+          "clueText": "Benzene entering in feed = 500 × 0.32 = 160 kmol/h. Trying to draw D = 227.5 kmol/h forces toluene into the distillate."
+        },
+        {
+          "step": 2,
+          "label": "Inspect Bottoms Purity xB",
+          "focusPart": "reboiler",
+          "presetId": "reboiler",
+          "clueText": "Bottoms benzene is already near zero (xB = 0.54%). Almost every drop of benzene is already going overhead—the bottleneck is excess D/F!"
+        },
+        {
+          "step": 3,
+          "label": "Read the Mass-Balance Ceiling",
+          "focusPart": "reflux_drum",
+          "presetId": "condenser",
+          "clueText": "To make 95% benzene from 32% feed, D/F cannot exceed ~0.32/0.95 = 0.337 (around D/F = 0.31 with R ≈ 3.4)."
+        }
+      ],
+      "recommendedFix": {
+        "distillateFrac": 0.31,
+        "refluxRatio": 3.4
+      },
+      "postMortem": "Reflux alone cannot violate F·zF = D·xD + B·xB. Reducing distillate split D/F from 0.455 to 0.310 (and raising R to 3.40 for the leaner feed) restores xD = 95.3% and xB = 3.6%.",
+      "provenanceIds": ["prop_c6h6_critical", "prop_c7h8_critical", "cmo_assumption"]
+    }
+  ]
+}
