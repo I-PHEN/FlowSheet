@@ -1,6 +1,6 @@
 'use client';
 
-import { useMemo, useState } from 'react';
+import { startTransition, useEffect, useMemo, useRef, useState } from 'react';
 import dynamic from 'next/dynamic';
 import Link from 'next/link';
 import { motion, useReducedMotion } from 'framer-motion';
@@ -12,6 +12,8 @@ import {
   FlaskConical,
   Glasses,
   Layers,
+  Mic,
+  Sparkles,
   Wrench,
 } from 'lucide-react';
 import { ProcessXMark } from '@/components/brand/ProcessXMark';
@@ -25,6 +27,7 @@ import { C } from '@/lib/design/tokens';
 import { resultTo3dState } from '@/lib/distillation/knowledge';
 import { BASELINE_INPUT } from '@/lib/distillation/schema';
 import { solveDistillation } from '@/lib/distillation/solver';
+import { prewarmIndustrialTextures } from '@/lib/three/pbr';
 import { DISTILLATION_MODEL_ENTRY } from '@/lib/three/types';
 
 const ModelStage = dynamic(() => import('@/components/three/ModelStage'), {
@@ -35,7 +38,11 @@ const ModelStage = dynamic(() => import('@/components/three/ModelStage'), {
 const HERO_EASE = [0.22, 1, 0.36, 1] as const;
 
 export function ProcessXCover() {
+  const [mountStage, setMountStage] = useState(false);
   const [stageReady, setStageReady] = useState(false);
+  const [stageInView, setStageInView] = useState(true);
+  const [tabVisible, setTabVisible] = useState(true);
+  const stageBoxRef = useRef<HTMLDivElement>(null);
   const reducedMotion = useReducedMotion();
 
   const baseline = useMemo(() => solveDistillation(BASELINE_INPUT), []);
@@ -44,6 +51,69 @@ export function ProcessXCover() {
     () => [getDistillationPresets(BASELINE_INPUT.feedStage, BASELINE_INPUT.stages)[0]],
     [],
   );
+
+  // Idle-deferred, macrotask-yielded 3D boot so first paint & page scroll stay fluid
+  useEffect(() => {
+    let cancelled = false;
+    let idleId: number | null = null;
+    let timeoutId: number | null = null;
+
+    const kick = async () => {
+      const isDark = document.documentElement.classList.contains('dark');
+      await prewarmIndustrialTextures(isDark);
+      if (cancelled) return;
+      startTransition(() => setMountStage(true));
+    };
+
+    const win = window as Window & {
+      requestIdleCallback?: (cb: () => void, opts?: { timeout: number }) => number;
+      cancelIdleCallback?: (id: number) => void;
+    };
+
+    if (typeof win.requestIdleCallback === 'function') {
+      idleId = win.requestIdleCallback(
+        () => {
+          void kick();
+        },
+        { timeout: 450 },
+      );
+    } else {
+      timeoutId = window.setTimeout(() => {
+        void kick();
+      }, 260);
+    }
+
+    return () => {
+      cancelled = true;
+      if (idleId !== null && typeof win.cancelIdleCallback === 'function') {
+        win.cancelIdleCallback(idleId);
+      }
+      if (timeoutId !== null) {
+        window.clearTimeout(timeoutId);
+      }
+    };
+  }, []);
+
+  // Pause 3D render loop when scrolled off-screen or tab is backgrounded
+  useEffect(() => {
+    const el = stageBoxRef.current;
+    if (!el || typeof IntersectionObserver === 'undefined') return;
+    const obs = new IntersectionObserver(
+      (entries) => {
+        const entry = entries[0];
+        if (entry) setStageInView(entry.isIntersecting);
+      },
+      { threshold: 0.05 },
+    );
+    obs.observe(el);
+    return () => obs.disconnect();
+  }, []);
+
+  useEffect(() => {
+    const onVis = () => setTabVisible(document.visibilityState !== 'hidden');
+    document.addEventListener('visibilitychange', onVis);
+    return () => document.removeEventListener('visibilitychange', onVis);
+  }, []);
 
   const reveal = (delay: number) =>
     reducedMotion
@@ -122,7 +192,8 @@ export function ProcessXCover() {
               style={{ color: C.textSecondary }}
             >
               Cutaway 3D unit operations driven by first-principles solvers, real fault
-              autopsies, and Gibbs—built to expand from distillation to spatial VR.
+              autopsies, and Gibbs—your live voice &amp; chat AI engineering assistant—built to
+              expand from distillation to spatial VR.
             </motion.p>
 
             {/* Streamlined Inline Provenance Micro-Strip */}
@@ -160,8 +231,46 @@ export function ProcessXCover() {
               </span>
             </motion.div>
 
+            {/* Compact Gibbs AI Assistant Feature Callout */}
+            <motion.div {...reveal(0.125)} className="mt-4 w-full max-w-[490px]">
+              <Link
+                href="/lab"
+                className="glass focus-ring hover-band group flex items-center justify-between gap-3 rounded-[14px] px-3.5 py-2.5 transition-transform hover:-translate-y-0.5"
+              >
+                <div className="flex min-w-0 items-center gap-2.5">
+                  <span
+                    className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full border"
+                    style={{
+                      backgroundColor: C.chipBg,
+                      borderColor: C.chipBorder,
+                      color: C.accentPrimary,
+                    }}
+                  >
+                    <Sparkles className="h-3.5 w-3.5" aria-hidden="true" />
+                  </span>
+                  <div className="min-w-0">
+                    <div
+                      className="flex items-center gap-1.5 font-mono text-[10.5px] font-bold tracking-[0.11em]"
+                      style={{ color: C.textPrimary }}
+                    >
+                      <span>GIBBS AI ASSISTANT</span>
+                      <Mic className="h-3 w-3 shrink-0" style={{ color: C.accentPrimary }} aria-hidden="true" />
+                    </div>
+                    <p className="truncate text-[12px]" style={{ color: C.textSecondary }}>
+                      Live voice &amp; chat copilot wired to real-time 3D telemetry &amp; fault diagnosis
+                    </p>
+                  </div>
+                </div>
+                <ArrowRight
+                  className="h-3.5 w-3.5 shrink-0 transition-transform group-hover:translate-x-0.5"
+                  style={{ color: C.accentPrimary }}
+                  aria-hidden="true"
+                />
+              </Link>
+            </motion.div>
+
             {/* Primary & Secondary CTAs */}
-            <motion.div {...reveal(0.14)} className="mt-6 flex flex-wrap items-center gap-3">
+            <motion.div {...reveal(0.145)} className="mt-5 flex flex-wrap items-center gap-3">
               <Link
                 href="/lab/distillation"
                 className="focus-ring inline-flex items-center gap-2 rounded-full border px-6 py-3 text-[14px] font-bold transition-transform hover:-translate-y-0.5"
@@ -210,6 +319,7 @@ export function ProcessXCover() {
           {/* Right Column: Specular-Framed 3D Atelier Centerpiece */}
           <motion.div {...reveal(0.06)} className="lg:col-span-7">
             <div
+              ref={stageBoxRef}
               className="glass-strong relative h-[410px] w-full overflow-hidden rounded-[26px] sm:h-[495px] lg:h-[545px]"
               aria-label="Interactive 3D distillation column preview"
             >
@@ -226,18 +336,21 @@ export function ProcessXCover() {
               <CoverColumnBackdrop ready={stageReady} />
 
               <div className="relative z-10 h-full w-full">
-                <ModelStage
-                  model={DISTILLATION_MODEL_ENTRY}
-                  preview
-                  hideDefaultLoader
-                  onReady={() => setStageReady(true)}
-                  shellMode="cutaway"
-                  colorMode="composition"
-                  distillState={distillState}
-                  cameraPresets={presets}
-                  activePresetId="overview"
-                  spin
-                />
+                {mountStage && (
+                  <ModelStage
+                    model={DISTILLATION_MODEL_ENTRY}
+                    preview
+                    paused={!stageInView || !tabVisible}
+                    hideDefaultLoader
+                    onReady={() => setStageReady(true)}
+                    shellMode="cutaway"
+                    colorMode="composition"
+                    distillState={distillState}
+                    cameraPresets={presets}
+                    activePresetId="overview"
+                    spin
+                  />
+                )}
               </div>
 
               {/* Top-left floating unit tag */}
@@ -246,7 +359,11 @@ export function ProcessXCover() {
                   className="glass inline-flex items-center gap-2 rounded-full px-3 py-1 font-mono text-[10px] font-bold tracking-[0.14em]"
                   style={{ color: C.textPrimary }}
                 >
-                  <span className="bd-pulse h-1.5 w-1.5 rounded-full bg-emerald-500" aria-hidden="true" />
+                  <span
+                    className="bd-pulse h-1.5 w-1.5 rounded-full"
+                    style={{ backgroundColor: C.accentPrimary }}
+                    aria-hidden="true"
+                  />
                   T-101 · CUTAWAY
                 </div>
               </div>
@@ -291,10 +408,10 @@ export function ProcessXCover() {
                   ? C.statusRunning
                   : C.textMuted;
               const accentRgb = isLive
-                ? '16, 185, 129'
+                ? '245, 158, 11'
                 : isNext
                   ? '56, 189, 248'
-                  : '245, 158, 11';
+                  : '148, 163, 184';
 
               return (
                 <SpotlightCard
@@ -325,7 +442,11 @@ export function ProcessXCover() {
                           }}
                         >
                           {isLive ? (
-                            <span className="h-1.5 w-1.5 rounded-full bg-emerald-500" aria-hidden="true" />
+                            <span
+                              className="h-1.5 w-1.5 rounded-full"
+                              style={{ backgroundColor: C.statusSuccess }}
+                              aria-hidden="true"
+                            />
                           ) : isNext ? (
                             <Layers className="h-2.5 w-2.5" aria-hidden="true" />
                           ) : (

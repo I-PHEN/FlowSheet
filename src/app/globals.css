@@ -103,13 +103,13 @@
   --diagram-well-bg: #E3E9F0;
   --diagram-well-border: rgba(15, 23, 42, 0.13);
   --orion-stage-bg: linear-gradient(180deg, #C7D3E0 0%, #B7C5D6 100%);
-  --chip-bg: #E2EDF7;
-  --chip-text: #0F4C5C;
-  --chip-border: rgba(15, 76, 92, 0.24);
+  --chip-bg: rgba(245, 158, 11, 0.12);
+  --chip-text: #92400E;
+  --chip-border: rgba(180, 83, 9, 0.28);
   --cta-bg: #0F172A;
   --cta-text: #FFFFFF;
   --cta-border: #0F172A;
-  --cta-shadow: 0 2px 6px rgba(15, 23, 42, 0.16), 0 8px 22px rgba(15, 76, 92, 0.22);
+  --cta-shadow: 0 2px 6px rgba(15, 23, 42, 0.16), 0 8px 22px rgba(180, 83, 9, 0.22);
   --sheet-glass-fill: rgba(255, 255, 255, 0.78);
   --sheet-mask: #FFFFFF;
   --blur-sm: 10px;
@@ -118,21 +118,21 @@
   --text-primary: #0F172A;
   --text-secondary: #334155;
   --text-muted: #475569;
-  --accent-primary: #0F766E;
+  --accent-primary: #B45309;
   --on-accent-primary: #FFFFFF;
   --accent-secondary: #334155;
-  --accent-glow: rgba(15, 118, 110, 0.20);
+  --accent-glow: rgba(217, 119, 6, 0.22);
   --status-running: #2A5C94;
-  --status-success: #0F766E;
+  --status-success: #15803D;
   --status-warning: #9E530A;
   --status-error: #B52B2B;
   --radius-10: 10px;
   --radius-14: 14px;
   --radius-20: 20px;
   --radius-28: 28px;
-  --ambient-blob-1: rgba(15, 118, 110, 0.09);
-  --ambient-blob-2: rgba(30, 64, 175, 0.065);
-  --ambient-blob-3: rgba(180, 83, 9, 0.045);
+  --ambient-blob-1: rgba(245, 158, 11, 0.09);
+  --ambient-blob-2: rgba(51, 65, 85, 0.065);
+  --ambient-blob-3: rgba(217, 119, 6, 0.05);
 
   --radius: 0.625rem;
   --background: #DCE3EC;
@@ -141,7 +141,7 @@
   --card-foreground: #0F172A;
   --popover: #F8FAFC;
   --popover-foreground: #0F172A;
-  --primary: #0F766E;
+  --primary: #B45309;
   --primary-foreground: #FFFFFF;
   --secondary: #E4EAF1;
   --secondary-foreground: #0F172A;
@@ -152,7 +152,7 @@
   --destructive: #B03E20;
   --border: rgba(15, 23, 42, 0.13);
   --input: rgba(15, 23, 42, 0.17);
-  --ring: #0F766E;
+  --ring: #B45309;
   /* charts speak the stream language: gas · feed · sulfur · utility · fail */
   --chart-1: #33639C;
   --chart-2: #8F5A12;
@@ -237,9 +237,9 @@
   --diagram-well-bg: #060607;
   --diagram-well-border: rgba(255, 255, 255, 0.12);
   --orion-stage-bg: var(--fs-band);
-  --chip-bg: #060607;
-  --chip-text: #B0B1B5;
-  --chip-border: rgba(255, 255, 255, 0.12);
+  --chip-bg: rgba(245, 158, 11, 0.11);
+  --chip-text: #FBBF24;
+  --chip-border: rgba(245, 158, 11, 0.26);
   --cta-bg: #28282C;
   --cta-text: #F2F2F4;
   --cta-border: #3E3E42;
@@ -264,8 +264,8 @@
   --radius-14: 14px;
   --radius-20: 20px;
   --radius-28: 28px;
-  --ambient-blob-1: rgba(16, 185, 129, 0.075);
-  --ambient-blob-2: rgba(56, 189, 248, 0.055);
+  --ambient-blob-1: rgba(245, 158, 11, 0.08);
+  --ambient-blob-2: rgba(148, 163, 184, 0.055);
   --ambient-blob-3: rgba(245, 158, 11, 0.045);
 
   /* shadcn surfaces — the same NEUTRAL charcoal ramp on the true-black

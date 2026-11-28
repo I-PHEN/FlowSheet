@@ -26,6 +26,7 @@ const _gratingCache = new Map<
 const _studioFloorCache: Partial<Record<'dark' | 'light', { map: THREE.CanvasTexture }>> = {};
 const _gaugeDialCache = new Map<string, THREE.CanvasTexture>();
 let _flowStreakCache: THREE.CanvasTexture | null = null;
+let _softShadowCache: THREE.CanvasTexture | null = null;
 
 function mulberry32(seed: number) {
   let a = seed >>> 0;
@@ -46,31 +47,34 @@ function normalFromHeight(
   strength: number,
 ): THREE.DataTexture {
   const data = new Uint8Array(w * h * 4);
-  const at = (x: number, y: number) => {
-    const wx = ((x % w) + w) % w;
-    const wy = ((y % h) + h) % h;
-    return heights[wy * w + wx];
-  };
+  const isPow2 = (w & (w - 1)) === 0 && (h & (h - 1)) === 0;
+  const wMask = w - 1;
+  const hMask = h - 1;
 
   for (let y = 0; y < h; y++) {
+    const ym = isPow2 ? (y - 1) & hMask : (y - 1 + h) % h;
+    const yp = isPow2 ? (y + 1) & hMask : (y + 1) % h;
+    const rowM = ym * w;
+    const row0 = y * w;
+    const rowP = yp * w;
+
     for (let x = 0; x < w; x++) {
+      const xm = isPow2 ? (x - 1) & wMask : (x - 1 + w) % w;
+      const xp = isPow2 ? (x + 1) & wMask : (x + 1) % w;
+
       const dx =
-        (at(x + 1, y - 1) + 2 * at(x + 1, y) + at(x + 1, y + 1)) -
-        (at(x - 1, y - 1) + 2 * at(x - 1, y) + at(x - 1, y + 1));
+        heights[rowM + xp] + 2 * heights[row0 + xp] + heights[rowP + xp] -
+        (heights[rowM + xm] + 2 * heights[row0 + xm] + heights[rowP + xm]);
       const dy =
-        (at(x - 1, y + 1) + 2 * at(x, y + 1) + at(x + 1, y + 1)) -
-        (at(x - 1, y - 1) + 2 * at(x, y - 1) + at(x + 1, y - 1));
-      let nx = -dx * strength;
-      let ny = -dy * strength;
-      let nz = 1;
-      const inv = 1 / Math.hypot(nx, ny, nz);
-      nx *= inv;
-      ny *= inv;
-      nz *= inv;
-      const idx = (y * w + x) * 4;
-      data[idx] = Math.round((nx * 0.5 + 0.5) * 255);
-      data[idx + 1] = Math.round((ny * 0.5 + 0.5) * 255);
-      data[idx + 2] = Math.round((nz * 0.5 + 0.5) * 255);
+        heights[rowP + xm] + 2 * heights[rowP + x] + heights[rowP + xp] -
+        (heights[rowM + xm] + 2 * heights[rowM + x] + heights[rowM + xp]);
+      const nx = -dx * strength;
+      const ny = -dy * strength;
+      const inv = 1 / Math.sqrt(nx * nx + ny * ny + 1);
+      const idx = (row0 + x) * 4;
+      data[idx] = Math.round((nx * inv * 0.5 + 0.5) * 255);
+      data[idx + 1] = Math.round((ny * inv * 0.5 + 0.5) * 255);
+      data[idx + 2] = Math.round((inv * 0.5 + 0.5) * 255);
       data[idx + 3] = 255;
     }
   }
@@ -116,13 +120,13 @@ export function createBrushedSteelMaps(repeatX = 3, repeatY = 3) {
   const cached = _brushedCache.get(key);
   if (cached) return cached;
 
-  const w = 128;
-  const h = 128;
+  const w = 64;
+  const h = 64;
   const rand = mulberry32(4109);
   const heights = new Float32Array(w * h);
   const rough = new Float32Array(w * h);
 
-  // Subtle horizontal rolling-mill bands + 1100 anisotropic micro-streaks
+  // Subtle horizontal rolling-mill bands + 360 anisotropic micro-streaks
   for (let y = 0; y < h; y++) {
     const band = Math.sin((y / h) * Math.PI * 12) * 0.08 + (rand() - 0.5) * 0.14;
     for (let x = 0; x < w; x++) {
@@ -130,13 +134,13 @@ export function createBrushedSteelMaps(repeatX = 3, repeatY = 3) {
       rough[y * w + x] = 0.30 + band * 0.18;
     }
   }
-  for (let k = 0; k < 1100; k++) {
+  for (let k = 0; k < 360; k++) {
     const y = Math.floor(rand() * h);
     const x0 = Math.floor(rand() * w);
-    const len = 10 + Math.floor(rand() * 48);
+    const len = 6 + Math.floor(rand() * 19);
     const amp = (rand() - 0.5) * 0.38;
     for (let dx = 0; dx < len; dx++) {
-      const idx = y * w + ((x0 + dx) % w);
+      const idx = y * w + ((x0 + dx) & 63);
       heights[idx] += amp;
       rough[idx] -= amp * 0.12;
     }
@@ -155,8 +159,8 @@ export function createCastMetalMaps(repeat = 4) {
   const cached = _castCache.get(repeat);
   if (cached) return cached;
 
-  const w = 128;
-  const h = 128;
+  const w = 64;
+  const h = 64;
   const rand = mulberry32(9917);
   const heights = new Float32Array(w * h);
   const rough = new Float32Array(w * h);
@@ -499,6 +503,60 @@ export function createStudioFloorMaps(dark: boolean) {
   return entry;
 }
 
+export function createSoftShadowTexture(): THREE.CanvasTexture {
+  if (_softShadowCache) return _softShadowCache;
+
+  const size = 64;
+  const canvas = document.createElement('canvas');
+  canvas.width = size;
+  canvas.height = size;
+  const ctx = canvas.getContext('2d')!;
+  const g = ctx.createRadialGradient(size / 2, size / 2, size * 0.08, size / 2, size / 2, size * 0.5);
+  g.addColorStop(0, 'rgba(15, 23, 42, 0.45)');
+  g.addColorStop(0.55, 'rgba(15, 23, 42, 0.18)');
+  g.addColorStop(1, 'rgba(15, 23, 42, 0)');
+  ctx.fillStyle = g;
+  ctx.fillRect(0, 0, size, size);
+
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  _softShadowCache = tex;
+  return tex;
+}
+
+let _prewarmPromise: Promise<void> | null = null;
+let _prewarmedDark: boolean | null = null;
+
+/**
+ * Progressively pre-builds procedural PBR textures across macrotasks
+ * so WebGL initialization never blocks page scroll or first interaction.
+ */
+export function prewarmIndustrialTextures(dark: boolean): Promise<void> {
+  if (typeof document === 'undefined') return Promise.resolve();
+  if (_prewarmPromise && _prewarmedDark === dark) return _prewarmPromise;
+
+  _prewarmedDark = dark;
+  const yieldFrame = () => new Promise<void>((resolve) => setTimeout(resolve, 0));
+
+  _prewarmPromise = (async () => {
+    createBrushedSteelMaps(3, 3);
+    await yieldFrame();
+    createCastMetalMaps(4);
+    await yieldFrame();
+    createSievePlateMaps();
+    await yieldFrame();
+    createGratingMaps(14, 4);
+    await yieldFrame();
+    createFlowStreakTexture();
+    await yieldFrame();
+    createStudioFloorMaps(dark);
+    await yieldFrame();
+    createSoftShadowTexture();
+  })();
+
+  return _prewarmPromise;
+}
+
 export interface IndustrialMaterialSet {
   vesselCladding: THREE.MeshStandardMaterial;
   stainlessShell: THREE.MeshStandardMaterial;
@@ -511,7 +569,7 @@ export interface IndustrialMaterialSet {
   copperTube: THREE.MeshStandardMaterial;
   brass: THREE.MeshStandardMaterial;
   glassShell: THREE.MeshPhysicalMaterial;
-  sightGlass: THREE.MeshPhysicalMaterial;
+  sightGlass: THREE.MeshStandardMaterial;
   insulatedJacket: THREE.MeshStandardMaterial;
   valveRed: THREE.MeshStandardMaterial;
   cwBlue: THREE.MeshStandardMaterial;
@@ -634,14 +692,13 @@ export function createIndustrialMaterialSet(dark: boolean): IndustrialMaterialSe
     depthWrite: false,
   });
 
-  const sightGlass = new THREE.MeshPhysicalMaterial({
+  const sightGlass = new THREE.MeshStandardMaterial({
     color: '#dff0ff',
     transparent: true,
-    opacity: 0.28,
-    roughness: 0.05,
-    metalness: 0.0,
-    clearcoat: 1.0,
-    envMapIntensity: 1.4,
+    opacity: 0.30,
+    roughness: 0.06,
+    metalness: 0.12,
+    envMapIntensity: 1.5,
     depthWrite: false,
   });
 

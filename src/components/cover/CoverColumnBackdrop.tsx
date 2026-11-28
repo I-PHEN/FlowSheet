@@ -17,7 +17,7 @@ export function CoverColumnBackdrop({ ready = false }: CoverColumnBackdropProps)
       aria-hidden="true"
     >
       <div
-        className="pointer-events-none absolute inset-0 bg-[radial-gradient(circle_at_54%_44%,rgba(15,118,110,0.14),transparent_56%)] dark:bg-[radial-gradient(circle_at_54%_44%,rgba(16,185,129,0.13),transparent_56%)]"
+        className="pointer-events-none absolute inset-0 bg-[radial-gradient(circle_at_54%_44%,rgba(217,119,6,0.14),transparent_56%)] dark:bg-[radial-gradient(circle_at_54%_44%,rgba(245,158,11,0.13),transparent_56%)]"
       />
       {/* Blueprint technical dot-grid */}
       <svg className="absolute inset-0 h-full w-full opacity-35" xmlns="http://www.w3.org/2000/svg">
@@ -101,8 +101,8 @@ export function CoverColumnBackdrop({ ready = false }: CoverColumnBackdropProps)
         className="glass absolute right-4 top-4 inline-flex items-center gap-2 rounded-full px-3 py-1 font-mono text-[10px] font-bold tracking-[0.12em]"
         style={{ color: C.textSecondary }}
       >
-        <span className="bd-pulse h-1.5 w-1.5 rounded-full" style={{ backgroundColor: '#10B981' }} />
-        INITIALIZING 3D STAGE...
+        <span className="bd-pulse h-1.5 w-1.5 rounded-full" style={{ backgroundColor: 'var(--accent-primary)' }} />
+        PREPARING 3D STAGE
       </div>
     </div>
   );

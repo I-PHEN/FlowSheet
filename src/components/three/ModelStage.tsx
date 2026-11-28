@@ -24,7 +24,7 @@ import * as THREE from 'three';
 import { Canvas, useFrame, useThree } from '@react-three/fiber';
 import { ContactShadows, OrbitControls } from '@react-three/drei';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
-import { createStudioFloorMaps } from '@/lib/three/pbr';
+import { createSoftShadowTexture, createStudioFloorMaps } from '@/lib/three/pbr';
 import {
   DEFAULT_OVERLAYS_3D,
   type CameraPreset,
@@ -106,12 +106,15 @@ function PilotBayEnvironment({
   dark,
   ink,
   showContactShadows = false,
+  preview = false,
 }: {
   dark: boolean;
   ink: string;
   showContactShadows?: boolean;
+  preview?: boolean;
 }) {
   const floorTex = useMemo(() => createStudioFloorMaps(dark), [dark]);
+  const softShadowTex = useMemo(() => (preview ? createSoftShadowTexture() : null), [preview]);
   const padColor = dark ? '#202834' : '#A9B8CB';
   const wallColor = dark ? '#18202A' : '#C8D4E2';
   const dadoColor = dark ? '#242F3D' : '#93A3B8';
@@ -135,6 +138,19 @@ function PilotBayEnvironment({
         <boxGeometry args={[5.6, 0.05, 2.5]} />
         <meshStandardMaterial color={padColor} roughness={0.78} metalness={0.08} />
       </mesh>
+
+      {/* Lightweight grounded soft shadow quad for preview renders (zero GPU shadow pass) */}
+      {preview && softShadowTex && (
+        <mesh position={[0.35, 0.0025, 0]} rotation={[-Math.PI / 2, 0, 0]} raycast={NO_RAYCAST}>
+          <planeGeometry args={[6.2, 3.2]} />
+          <meshBasicMaterial
+            map={softShadowTex}
+            transparent
+            opacity={dark ? 0.52 : 0.36}
+            depthWrite={false}
+          />
+        </mesh>
+      )}
 
       {/* OSHA yellow safety perimeter border flush on containment pad edge */}
       <mesh position={[0.35, 0.002, 1.225]} raycast={NO_RAYCAST}>
@@ -194,10 +210,12 @@ function StudioLights({
   controlsRef,
   preview = false,
   dark = false,
+  castShadows = true,
 }: {
   controlsRef: React.RefObject<OrbitHandle | null>;
   preview?: boolean;
   dark?: boolean;
+  castShadows?: boolean;
 }) {
   const sunRef = useRef<THREE.DirectionalLight>(null);
   const { camera } = useThree();
@@ -236,7 +254,7 @@ function StudioLights({
         position={[5.5, 9.5, 6.2]}
         intensity={dark ? 1.58 : 1.28}
         color={dark ? '#ffffff' : '#fffaf0'}
-        castShadow
+        castShadow={castShadows}
         shadow-mapSize={preview ? [512, 512] : [1024, 1024]}
         shadow-camera-left={-5.5}
         shadow-camera-right={5.5}
@@ -365,12 +383,18 @@ function CameraRig({
   return null;
 }
 
-function SceneReadyNotifier({ onReady }: { onReady: () => void }) {
+function SceneReadyNotifier({
+  readyToSignal = true,
+  onReady,
+}: {
+  readyToSignal?: boolean;
+  onReady: () => void;
+}) {
   const framesRef = useRef(0);
   const firedRef = useRef(false);
 
   useFrame(() => {
-    if (firedRef.current) return;
+    if (firedRef.current || !readyToSignal) return;
     framesRef.current += 1;
     if (framesRef.current >= 1) {
       firedRef.current = true;
@@ -392,6 +416,7 @@ export interface ModelStageProps {
   trayExtractEnabled?: boolean;
   lowPower?: boolean;
   preview?: boolean;
+  paused?: boolean;
   hideDefaultLoader?: boolean;
   onReady?: () => void;
   cameraPresets?: CameraPreset[];
@@ -414,6 +439,7 @@ export default function ModelStage({
   trayExtractEnabled = true,
   lowPower = false,
   preview = false,
+  paused = false,
   hideDefaultLoader = false,
   onReady,
   cameraPresets,
@@ -429,8 +455,11 @@ export default function ModelStage({
   const [spinning, setSpinning] = useState(spin);
   const [hoveredPart, setHoveredPart] = useState<{ id: string; label: string } | null>(null);
   const [readyModelId, setReadyModelId] = useState<string | null>(null);
+  const [assembliesReadyModelId, setAssembliesReadyModelId] = useState<string | null>(null);
   const [shadowsReady, setShadowsReady] = useState(false);
   const isReady = readyModelId === model.id;
+  const needsDeferredAssemblies = model.component === 'distillation-column';
+  const assembliesReady = !needsDeferredAssemblies || assembliesReadyModelId === model.id;
   const controlsRef = useRef<OrbitHandle | null>(null);
   const stageContainerRef = useRef<HTMLDivElement>(null);
   const tooltipRef = useRef<HTMLDivElement>(null);
@@ -442,6 +471,19 @@ export default function ModelStage({
       window.clearTimeout(timer);
     };
   }, [isReady, lowPower, preview]);
+
+  // Override OrbitControls.connect() setting canvas.style.touchAction = 'none' on preview cards
+  useEffect(() => {
+    const syncTouchAction = () => {
+      const canvas = stageContainerRef.current?.querySelector('canvas');
+      if (canvas) {
+        canvas.style.touchAction = preview ? 'pan-y' : 'none';
+      }
+    };
+    syncTouchAction();
+    const raf = window.requestAnimationFrame(syncTouchAction);
+    return () => window.cancelAnimationFrame(raf);
+  }, [preview, isReady]);
 
   const showContactShadows = !lowPower && !preview && isReady && shadowsReady;
 
@@ -462,6 +504,15 @@ export default function ModelStage({
     [onPartSelect],
   );
 
+  const handleAssembliesReady = useCallback(() => {
+    setAssembliesReadyModelId(model.id);
+  }, [model.id]);
+
+  const handleSceneReady = useCallback(() => {
+    setReadyModelId(model.id);
+    onReady?.();
+  }, [model.id, onReady]);
+
   const initialPreset = cameraPresets?.[0];
   const initialCamPos = initialPreset?.position ?? [3.6, 2.3, 4.5];
   const initialFov = initialPreset?.fov ?? 36;
@@ -476,11 +527,13 @@ export default function ModelStage({
           distillState={distillState}
           overlays={overlays}
           trayExtractEnabled={trayExtractEnabled}
+          preview={preview}
           dark={theme.dark}
           selectedPartId={selectedPartId}
           highlightedPartId={highlightedPartId}
           onPartSelect={handlePartSelect}
           onPartHover={setHoveredPart}
+          onAssembliesReady={handleAssembliesReady}
         />
       );
     }
@@ -499,13 +552,17 @@ export default function ModelStage({
       ref={stageContainerRef}
       onPointerMove={handlePointerMove}
       className="relative h-full w-full overflow-hidden"
-      style={{ cursor: hoveredPart ? 'pointer' : 'grab' }}
+      style={{
+        cursor: hoveredPart ? 'pointer' : 'grab',
+        touchAction: preview ? 'pan-y' : 'none',
+      }}
     >
       <div
         className={`h-full w-full transition-opacity duration-300 ${isReady ? 'opacity-100' : 'opacity-0'}`}
       >
         <Canvas
-          shadows={lowPower ? false : 'soft'}
+          shadows={lowPower || preview ? false : 'soft'}
+          frameloop={paused && isReady ? 'never' : 'always'}
           dpr={lowPower ? 1 : preview ? [1, 1.25] : [1, 1.4]}
           camera={{ fov: initialFov, position: initialCamPos, near: 0.05, far: 80 }}
           gl={{
@@ -516,12 +573,18 @@ export default function ModelStage({
             toneMappingExposure: 0.94,
             outputColorSpace: THREE.SRGBColorSpace,
           }}
+          style={{ touchAction: preview ? 'pan-y' : 'none' }}
           onPointerDown={() => setSpinning(false)}
-          onWheel={() => setSpinning(false)}
+          onWheel={preview ? undefined : () => setSpinning(false)}
           onPointerMissed={() => handlePartSelect(null)}
         >
           <StudioEnvironment dark={theme.dark} />
-          <StudioLights controlsRef={controlsRef} preview={preview} dark={theme.dark} />
+          <StudioLights
+            controlsRef={controlsRef}
+            preview={preview}
+            dark={theme.dark}
+            castShadows={!lowPower && !preview}
+          />
 
           {renderEquipment()}
 
@@ -529,6 +592,7 @@ export default function ModelStage({
             dark={theme.dark}
             ink={theme.ink}
             showContactShadows={showContactShadows}
+            preview={preview}
           />
 
           <OrbitControls
@@ -536,6 +600,8 @@ export default function ModelStage({
             makeDefault
             enableDamping
             dampingFactor={0.08}
+            enableZoom={!preview}
+            enablePan={!preview}
             autoRotate={spinning}
             autoRotateSpeed={0.65}
             minDistance={0.6}
@@ -553,10 +619,8 @@ export default function ModelStage({
 
           <SceneReadyNotifier
             key={model.id}
-            onReady={() => {
-              setReadyModelId(model.id);
-              onReady?.();
-            }}
+            readyToSignal={assembliesReady}
+            onReady={handleSceneReady}
           />
         </Canvas>
       </div>
