@@ -276,12 +276,14 @@ function CameraRig({
   presets,
   activePresetId,
   focusNonce = 0,
+  snapKey = 'default',
   controlsRef,
   onUserInteract,
 }: {
   presets?: CameraPreset[];
   activePresetId?: string;
   focusNonce?: number;
+  snapKey?: string;
   controlsRef: React.RefObject<OrbitHandle | null>;
   onUserInteract: () => void;
 }) {
@@ -309,6 +311,7 @@ function CameraRig({
   }, [controlsRef, onUserInteract]);
 
   const appliedInitialRef = useRef<string | null>(null);
+  const lastSnapKeyRef = useRef<string | null>(null);
   const presetsRef = useRef(presets);
   useEffect(() => {
     presetsRef.current = presets;
@@ -329,9 +332,11 @@ function CameraRig({
     const toPos = new THREE.Vector3(...targetPreset.position);
     const toTarget = new THREE.Vector3(...targetPreset.target);
     const toFov = targetPreset.fov ?? 36;
+    const modeSwitched = lastSnapKeyRef.current !== snapKey;
+    lastSnapKeyRef.current = snapKey;
 
-    // First mount snaps directly to the initial preset without disorienting swoop
-    if (appliedInitialRef.current === null || reduced) {
+    // First mount or route mode switch snaps directly without disorienting swoop
+    if (appliedInitialRef.current === null || modeSwitched || reduced) {
       appliedInitialRef.current = targetPreset.id;
       camera.position.copy(toPos);
       if (camera instanceof THREE.PerspectiveCamera) {
@@ -357,7 +362,7 @@ function CameraRig({
       fromFov: camera instanceof THREE.PerspectiveCamera ? camera.fov : 36,
       toFov,
     };
-  }, [activePresetId, focusNonce, get, controlsRef]);
+  }, [activePresetId, focusNonce, snapKey, get, controlsRef]);
 
   useFrame(() => {
     const tw = tweenRef.current;
@@ -452,7 +457,8 @@ export default function ModelStage({
 }: ModelStageProps) {
   const theme = useStageTheme();
   const effectiveShell: ShellMode = shellMode ?? (cutaway ? 'cutaway' : 'assembled');
-  const [spinning, setSpinning] = useState(spin);
+  const [stoppedInPreview, setStoppedInPreview] = useState(false);
+  const effectiveSpin = spin && !(preview && stoppedInPreview);
   const [hoveredPart, setHoveredPart] = useState<{ id: string; label: string } | null>(null);
   const [readyModelId, setReadyModelId] = useState<string | null>(null);
   const [assembliesReadyModelId, setAssembliesReadyModelId] = useState<string | null>(null);
@@ -472,6 +478,13 @@ export default function ModelStage({
     };
   }, [isReady, lowPower, preview]);
 
+  // Notify new host route immediately when persistent WebGL stage is already live
+  useEffect(() => {
+    if (!isReady || !onReady) return;
+    const raf = window.requestAnimationFrame(() => onReady());
+    return () => window.cancelAnimationFrame(raf);
+  }, [isReady, onReady]);
+
   // Override OrbitControls.connect() setting canvas.style.touchAction = 'none' on preview cards
   useEffect(() => {
     const syncTouchAction = () => {
@@ -486,6 +499,10 @@ export default function ModelStage({
   }, [preview, isReady]);
 
   const showContactShadows = !lowPower && !preview && isReady && shadowsReady;
+
+  const stopPreviewSpin = useCallback(() => {
+    if (preview) setStoppedInPreview(true);
+  }, [preview]);
 
   const handlePointerMove = useCallback((e: React.PointerEvent<HTMLDivElement>) => {
     const container = stageContainerRef.current;
@@ -561,7 +578,7 @@ export default function ModelStage({
         className={`h-full w-full transition-opacity duration-300 ${isReady ? 'opacity-100' : 'opacity-0'}`}
       >
         <Canvas
-          shadows={lowPower || preview ? false : 'soft'}
+          shadows="soft"
           frameloop={paused && isReady ? 'never' : 'always'}
           dpr={lowPower ? 1 : preview ? [1, 1.25] : [1, 1.4]}
           camera={{ fov: initialFov, position: initialCamPos, near: 0.05, far: 80 }}
@@ -574,8 +591,8 @@ export default function ModelStage({
             outputColorSpace: THREE.SRGBColorSpace,
           }}
           style={{ touchAction: preview ? 'pan-y' : 'none' }}
-          onPointerDown={() => setSpinning(false)}
-          onWheel={preview ? undefined : () => setSpinning(false)}
+          onPointerDown={stopPreviewSpin}
+          onWheel={preview ? undefined : stopPreviewSpin}
           onPointerMissed={() => handlePartSelect(null)}
         >
           <StudioEnvironment dark={theme.dark} />
@@ -602,7 +619,7 @@ export default function ModelStage({
             dampingFactor={0.08}
             enableZoom={!preview}
             enablePan={!preview}
-            autoRotate={spinning}
+            autoRotate={effectiveSpin}
             autoRotateSpeed={0.65}
             minDistance={0.6}
             maxDistance={16}
@@ -613,8 +630,9 @@ export default function ModelStage({
             presets={cameraPresets}
             activePresetId={activePresetId}
             focusNonce={focusNonce}
+            snapKey={preview ? 'preview' : 'lab'}
             controlsRef={controlsRef}
-            onUserInteract={() => setSpinning(false)}
+            onUserInteract={stopPreviewSpin}
           />
 
           <SceneReadyNotifier

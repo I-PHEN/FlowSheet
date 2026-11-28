@@ -5,15 +5,16 @@
  *
  * - `buildFilletedPipeGeo`: swept TubeGeometry with true tangential quadratic
  *   corner bends (no awkward overlapping sphere joints).
- * - `<BoltedFlangeRing />`: raised-face weld-neck flange + gasket + InstancedMesh hex bolts.
+ * - `<BoltedFlangeRing />`: cached merged flange disc, gasket, and bolt ring (3 draw calls).
  * - `<FlangedPipe />`: swept pipe run with bolted flanges at endpoints.
- * - `<HandwheelValve />`: flanged cast gate valve with rising stem + spoked handwheel.
- * - `<SightGlass />`: armored industrial level gauge with guard rods & live liquid column.
+ * - `<HandwheelValve />`: cached merged cast gate valve, stem, and spoked handwheel (7 draw calls).
+ * - `<SightGlass />`: cached armored industrial level gauge with live fluid column.
  * - `<PressureGauge />`: brass siphon stem + chrome bezel + canvas Bourdon dial.
  */
 
-import { useEffect, useLayoutEffect, useMemo, useRef } from 'react';
+import { useEffect, useMemo } from 'react';
 import * as THREE from 'three';
+import { mergeStaticParts } from './geometryMerge';
 import { createGaugeDialTexture, type IndustrialMaterialSet } from './pbr';
 
 /** Builds a smooth filleted CurvePath TubeGeometry from 3D waypoints. */
@@ -21,14 +22,14 @@ export function buildFilletedPipeGeo(
   points: ReadonlyArray<[number, number, number]>,
   radius: number,
   bendRadius = radius * 2.6,
-  tubularSegments = 28,
+  tubularSegments = 18,
 ): THREE.TubeGeometry {
   const vecs = points.map((p) => new THREE.Vector3(p[0], p[1], p[2]));
   const path = new THREE.CurvePath<THREE.Vector3>();
 
   if (vecs.length < 2) {
     path.add(new THREE.LineCurve3(new THREE.Vector3(), new THREE.Vector3(0, 0.01, 0)));
-    return new THREE.TubeGeometry(path, 6, radius, 12, false);
+    return new THREE.TubeGeometry(path, 4, radius, 8, false);
   }
 
   let cursor = vecs[0].clone();
@@ -62,7 +63,7 @@ export function buildFilletedPipeGeo(
     path.add(new THREE.LineCurve3(cursor, end));
   }
 
-  return new THREE.TubeGeometry(path, tubularSegments, radius, 12, false);
+  return new THREE.TubeGeometry(path, tubularSegments, radius, 8, false);
 }
 
 /** Quaternion orienting local +Y axis along an arbitrary direction vector. */
@@ -73,7 +74,56 @@ export function quatFromY(dir: [number, number, number]): THREE.Quaternion {
   return new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), v);
 }
 
-/** Raised-face bolted flange ring with instanced hex bolts & spiral gasket. */
+interface FlangeGeometryBundle {
+  flangeSteel: THREE.BufferGeometry;
+  gasket: THREE.BufferGeometry;
+  bolts: THREE.BufferGeometry;
+}
+
+const _flangeCache = new Map<string, FlangeGeometryBundle>();
+
+function getFlangeGeos(pipeRadius: number, boltCount: number): FlangeGeometryBundle {
+  const key = `${pipeRadius.toFixed(4)}|${boltCount}`;
+  const cached = _flangeCache.get(key);
+  if (cached) return cached;
+
+  const outerR = pipeRadius * 1.95;
+  const boltCircleR = pipeRadius * 1.56;
+  const thick = Math.max(0.018, pipeRadius * 0.55);
+  const boltR = Math.max(0.0045, pipeRadius * 0.14);
+
+  const flangeSteel = mergeStaticParts([
+    { geometry: new THREE.CylinderGeometry(outerR, outerR, thick, 14) },
+    {
+      geometry: new THREE.CylinderGeometry(pipeRadius * 1.32, pipeRadius * 1.05, thick * 0.7, 12),
+      position: [0, -thick * 0.72, 0],
+    },
+  ]);
+
+  const gasket = mergeStaticParts([
+    {
+      geometry: new THREE.CylinderGeometry(pipeRadius * 1.34, pipeRadius * 1.34, 0.005, 12),
+      position: [0, thick * 0.56, 0],
+    },
+  ]);
+
+  const boltGeo = new THREE.CylinderGeometry(boltR, boltR, thick * 2.2, 6);
+  const bolts = mergeStaticParts(
+    Array.from({ length: boltCount }, (_, i) => {
+      const a = (i / boltCount) * Math.PI * 2;
+      return {
+        geometry: boltGeo,
+        position: [Math.cos(a) * boltCircleR, 0, Math.sin(a) * boltCircleR] as [number, number, number],
+      };
+    }),
+  );
+
+  const bundle = { flangeSteel, gasket, bolts };
+  _flangeCache.set(key, bundle);
+  return bundle;
+}
+
+/** Raised-face bolted flange ring with pre-merged weld neck, gasket & hex bolts. */
 export function BoltedFlangeRing({
   position = [0, 0, 0],
   direction = [0, 1, 0],
@@ -87,49 +137,15 @@ export function BoltedFlangeRing({
   boltCount?: number;
   mats: IndustrialMaterialSet;
 }) {
-  const boltRef = useRef<THREE.InstancedMesh>(null);
   const [dx, dy, dz] = direction;
   const quat = useMemo(() => quatFromY([dx, dy, dz]), [dx, dy, dz]);
-
-  const outerR = pipeRadius * 1.95;
-  const boltCircleR = pipeRadius * 1.56;
-  const thick = Math.max(0.018, pipeRadius * 0.55);
-  const boltR = Math.max(0.0045, pipeRadius * 0.14);
-
-  const boltGeo = useMemo(
-    () => new THREE.CylinderGeometry(boltR, boltR, thick * 2.2, 6),
-    [boltR, thick],
-  );
-  useEffect(() => () => boltGeo.dispose(), [boltGeo]);
-
-  useLayoutEffect(() => {
-    const m = boltRef.current;
-    if (!m) return;
-    const mat4 = new THREE.Matrix4();
-    for (let i = 0; i < boltCount; i++) {
-      const a = (i / boltCount) * Math.PI * 2;
-      mat4.makeTranslation(Math.cos(a) * boltCircleR, 0, Math.sin(a) * boltCircleR);
-      m.setMatrixAt(i, mat4);
-    }
-    m.instanceMatrix.needsUpdate = true;
-  }, [boltCount, boltCircleR]);
+  const geos = useMemo(() => getFlangeGeos(pipeRadius, boltCount), [pipeRadius, boltCount]);
 
   return (
     <group position={position} quaternion={quat}>
-      {/* primary flange disc */}
-      <mesh material={mats.flangeSteel} receiveShadow>
-        <cylinderGeometry args={[outerR, outerR, thick, 16]} />
-      </mesh>
-      {/* tapered weld-neck collar */}
-      <mesh position={[0, -thick * 0.72, 0]} material={mats.flangeSteel}>
-        <cylinderGeometry args={[pipeRadius * 1.32, pipeRadius * 1.05, thick * 0.7, 14]} />
-      </mesh>
-      {/* gasket ring */}
-      <mesh position={[0, thick * 0.56, 0]} material={mats.gasketDark}>
-        <cylinderGeometry args={[pipeRadius * 1.34, pipeRadius * 1.34, 0.005, 14]} />
-      </mesh>
-      {/* instanced hex bolts */}
-      <instancedMesh ref={boltRef} args={[undefined, undefined, boltCount]} geometry={boltGeo} material={mats.boltSteel} />
+      <mesh geometry={geos.flangeSteel} material={mats.flangeSteel} receiveShadow />
+      <mesh geometry={geos.gasket} material={mats.gasketDark} />
+      <mesh geometry={geos.bolts} material={mats.boltSteel} />
     </group>
   );
 }
@@ -143,7 +159,7 @@ export function FlangedPipe({
   bendRadius,
   flangeStart = true,
   flangeEnd = true,
-  tubularSegments = 28,
+  tubularSegments = 18,
   xray = false,
 }: {
   points: ReadonlyArray<[number, number, number]>;
@@ -222,7 +238,105 @@ export function FlangedPipe({
   );
 }
 
-/** Cast flanged industrial gate valve with bonnet, rising stem & spoked handwheel. */
+interface ValveGeometryBundle {
+  castIron: THREE.BufferGeometry;
+  flangeSteel: THREE.BufferGeometry;
+  gasket: THREE.BufferGeometry;
+  bolts: THREE.BufferGeometry;
+  brass: THREE.BufferGeometry;
+  stem: THREE.BufferGeometry;
+  valveRed: THREE.BufferGeometry;
+}
+
+const _valveCache = new Map<string, ValveGeometryBundle>();
+
+function getValveGeos(pipeRadius: number): ValveGeometryBundle {
+  const key = pipeRadius.toFixed(4);
+  const cached = _valveCache.get(key);
+  if (cached) return cached;
+
+  const bodyLen = pipeRadius * 4.4;
+  const wheelR = Math.max(0.068, pipeRadius * 2.3);
+  const stemH = pipeRadius * 3.8;
+  const wheelY = pipeRadius * 1.8 + stemH;
+  const endQuat = quatFromY([1, 0, 0]);
+  const flangeGeos = getFlangeGeos(pipeRadius, 6);
+
+  const castIron = mergeStaticParts([
+    {
+      geometry: new THREE.CylinderGeometry(pipeRadius * 1.3, pipeRadius * 1.3, bodyLen, 12),
+      rotation: [0, 0, Math.PI / 2],
+    },
+    {
+      geometry: new THREE.BoxGeometry(pipeRadius * 2.4, pipeRadius * 2.7, pipeRadius * 2.3),
+    },
+  ]);
+
+  const bonnetGeo = new THREE.CylinderGeometry(pipeRadius * 1.1, pipeRadius * 1.25, pipeRadius * 1.1, 12);
+  const flangeSteel = mergeStaticParts(
+    [
+      { geometry: bonnetGeo, position: [0, pipeRadius * 1.85, 0] },
+      { geometry: flangeGeos.flangeSteel, position: [-bodyLen / 2, 0, 0], quaternion: endQuat },
+      { geometry: flangeGeos.flangeSteel, position: [bodyLen / 2, 0, 0], quaternion: endQuat },
+    ],
+    false,
+    false,
+  );
+  bonnetGeo.dispose();
+
+  const gasket = mergeStaticParts(
+    [
+      { geometry: flangeGeos.gasket, position: [-bodyLen / 2, 0, 0], quaternion: endQuat },
+      { geometry: flangeGeos.gasket, position: [bodyLen / 2, 0, 0], quaternion: endQuat },
+    ],
+    false,
+    false,
+  );
+
+  const bolts = mergeStaticParts(
+    [
+      { geometry: flangeGeos.bolts, position: [-bodyLen / 2, 0, 0], quaternion: endQuat },
+      { geometry: flangeGeos.bolts, position: [bodyLen / 2, 0, 0], quaternion: endQuat },
+    ],
+    false,
+    false,
+  );
+
+  const brass = mergeStaticParts([
+    {
+      geometry: new THREE.CylinderGeometry(pipeRadius * 0.55, pipeRadius * 0.55, pipeRadius * 0.45, 6),
+      position: [0, pipeRadius * 2.5, 0],
+    },
+    {
+      geometry: new THREE.CylinderGeometry(pipeRadius * 0.42, pipeRadius * 0.42, pipeRadius * 0.4, 10),
+      position: [0, wheelY, 0],
+    },
+  ]);
+
+  const stem = mergeStaticParts([
+    {
+      geometry: new THREE.CylinderGeometry(pipeRadius * 0.22, pipeRadius * 0.22, stemH, 8),
+      position: [0, pipeRadius * 1.8 + stemH * 0.5, 0],
+    },
+  ]);
+
+  const spokeGeo = new THREE.CylinderGeometry(pipeRadius * 0.14, pipeRadius * 0.14, wheelR * 1.9, 6);
+  const valveRed = mergeStaticParts([
+    {
+      geometry: new THREE.TorusGeometry(wheelR, pipeRadius * 0.22, 8, 16),
+      position: [0, wheelY, 0],
+      rotation: [Math.PI / 2, 0, 0],
+    },
+    { geometry: spokeGeo, position: [0, wheelY, 0], rotation: [0, 0, Math.PI / 2] },
+    { geometry: spokeGeo, position: [0, wheelY, 0], rotation: [0, Math.PI / 2, Math.PI / 2] },
+  ]);
+
+  const bundle = { castIron, flangeSteel, gasket, bolts, brass, stem, valveRed };
+  _valveCache.set(key, bundle);
+  return bundle;
+}
+
+/** Cast flanged industrial gate valve with cached merged hardware & spoked handwheel. */
 export function HandwheelValve({
   position,
   flowDir = [1, 0, 0],
@@ -247,7 +361,6 @@ export function HandwheelValve({
     if (yGuess.lengthSq() < 1e-8) yGuess.set(0, 1, 0);
     else yGuess.normalize();
 
-    // guard parallel flowDir and stemDir
     const z = new THREE.Vector3().crossVectors(x, yGuess);
     if (z.lengthSq() < 1e-6) {
       const alt = Math.abs(x.z) < 0.9 ? new THREE.Vector3(0, 0, 1) : new THREE.Vector3(0, 1, 0);
@@ -259,52 +372,64 @@ export function HandwheelValve({
     return new THREE.Quaternion().setFromRotationMatrix(m);
   }, [fx, fy, fz, sx, sy, sz]);
 
-  const bodyLen = pipeRadius * 4.4;
-  const wheelR = Math.max(0.068, pipeRadius * 2.3);
-  const stemH = pipeRadius * 3.8;
+  const geos = useMemo(() => getValveGeos(pipeRadius), [pipeRadius]);
 
   return (
     <group position={position} quaternion={basisQuat}>
-      {/* inline valve barrel + central gate body */}
-      <mesh rotation={[0, 0, Math.PI / 2]} material={mats.castIron} receiveShadow>
-        <cylinderGeometry args={[pipeRadius * 1.3, pipeRadius * 1.3, bodyLen, 14]} />
-      </mesh>
-      <mesh material={mats.castIron}>
-        <boxGeometry args={[pipeRadius * 2.4, pipeRadius * 2.7, pipeRadius * 2.3]} />
-      </mesh>
-      {/* end flanges */}
-      <BoltedFlangeRing position={[-bodyLen / 2, 0, 0]} direction={[1, 0, 0]} pipeRadius={pipeRadius} boltCount={6} mats={mats} />
-      <BoltedFlangeRing position={[bodyLen / 2, 0, 0]} direction={[1, 0, 0]} pipeRadius={pipeRadius} boltCount={6} mats={mats} />
-      {/* bonnet + gland nut */}
-      <mesh position={[0, pipeRadius * 1.85, 0]} material={mats.flangeSteel}>
-        <cylinderGeometry args={[pipeRadius * 1.1, pipeRadius * 1.25, pipeRadius * 1.1, 14]} />
-      </mesh>
-      <mesh position={[0, pipeRadius * 2.5, 0]} material={mats.brass}>
-        <cylinderGeometry args={[pipeRadius * 0.55, pipeRadius * 0.55, pipeRadius * 0.45, 6]} />
-      </mesh>
-      {/* rising stem */}
-      <mesh position={[0, pipeRadius * 1.8 + stemH * 0.5, 0]} material={mats.stainlessMachinedRim}>
-        <cylinderGeometry args={[pipeRadius * 0.22, pipeRadius * 0.22, stemH, 10]} />
-      </mesh>
-      {/* spoked red handwheel */}
-      <group position={[0, pipeRadius * 1.8 + stemH, 0]}>
-        <mesh rotation={[Math.PI / 2, 0, 0]} material={mats.valveRed}>
-          <torusGeometry args={[wheelR, pipeRadius * 0.22, 10, 20]} />
-        </mesh>
-        {[0, Math.PI / 2].map((a, idx) => (
-          <mesh key={idx} rotation={[0, a, Math.PI / 2]} material={mats.valveRed}>
-            <cylinderGeometry args={[pipeRadius * 0.14, pipeRadius * 0.14, wheelR * 1.9, 8]} />
-          </mesh>
-        ))}
-        <mesh material={mats.brass}>
-          <cylinderGeometry args={[pipeRadius * 0.42, pipeRadius * 0.42, pipeRadius * 0.4, 12]} />
-        </mesh>
-      </group>
+      <mesh geometry={geos.castIron} material={mats.castIron} receiveShadow />
+      <mesh geometry={geos.flangeSteel} material={mats.flangeSteel} />
+      <mesh geometry={geos.gasket} material={mats.gasketDark} />
+      <mesh geometry={geos.bolts} material={mats.boltSteel} />
+      <mesh geometry={geos.brass} material={mats.brass} />
+      <mesh geometry={geos.stem} material={mats.stainlessMachinedRim} />
+      <mesh geometry={geos.valveRed} material={mats.valveRed} />
     </group>
   );
 }
 
-/** Armored industrial tubular level sight-glass with guard rods & dynamic fluid level. */
+interface SightGlassBundle {
+  castIron: THREE.BufferGeometry;
+  flangeSteel: THREE.BufferGeometry;
+  rods: THREE.BufferGeometry;
+  liquidUnit: THREE.BufferGeometry;
+  outerTube: THREE.BufferGeometry;
+}
+
+const _sightGlassCache = new Map<string, SightGlassBundle>();
+
+function getSightGlassGeos(height: number): SightGlassBundle {
+  const key = height.toFixed(3);
+  const cached = _sightGlassCache.get(key);
+  if (cached) return cached;
+
+  const tubeH = height - 0.06;
+  const blockGeo = new THREE.BoxGeometry(0.044, 0.036, 0.056);
+  const castIron = mergeStaticParts([
+    { geometry: blockGeo, position: [0, -height / 2, 0] },
+    { geometry: blockGeo, position: [0, height / 2, 0] },
+  ]);
+
+  const stubGeo = new THREE.CylinderGeometry(0.012, 0.012, 0.06, 8);
+  const flangeSteel = mergeStaticParts([
+    { geometry: stubGeo, position: [-0.042, -height / 2, 0], rotation: [0, 0, Math.PI / 2] },
+    { geometry: stubGeo, position: [-0.042, height / 2, 0], rotation: [0, 0, Math.PI / 2] },
+  ]);
+
+  const rodGeo = new THREE.CylinderGeometry(0.004, 0.004, height, 6);
+  const rods = mergeStaticParts([
+    { geometry: rodGeo, position: [0.014, 0, -0.022] },
+    { geometry: rodGeo, position: [0.014, 0, 0.022] },
+  ]);
+
+  const liquidUnit = new THREE.CylinderGeometry(0.012, 0.012, 1, 10);
+  const outerTube = new THREE.CylinderGeometry(0.018, 0.018, tubeH, 12);
+
+  const bundle = { castIron, flangeSteel, rods, liquidUnit, outerTube };
+  _sightGlassCache.set(key, bundle);
+  return bundle;
+}
+
+/** Armored industrial tubular level sight-glass with cached merged body & live liquid column. */
 export function SightGlass({
   position,
   height = 0.42,
@@ -322,6 +447,7 @@ export function SightGlass({
   const tubeH = height - 0.06;
   const liqH = tubeH * clamped;
 
+  const geos = useMemo(() => getSightGlassGeos(height), [height]);
   const liqMat = useMemo(
     () => new THREE.MeshStandardMaterial({ color: '#3282b8', roughness: 0.18, metalness: 0.05 }),
     [],
@@ -333,40 +459,59 @@ export function SightGlass({
 
   return (
     <group position={position}>
-      {/* top & bottom forged isolation blocks */}
-      {[-height / 2, height / 2].map((y, idx) => (
-        <group key={idx} position={[0, y, 0]}>
-          <mesh material={mats.castIron}>
-            <boxGeometry args={[0.044, 0.036, 0.056]} />
-          </mesh>
-          <mesh position={[-0.042, 0, 0]} rotation={[0, 0, Math.PI / 2]} material={mats.flangeSteel}>
-            <cylinderGeometry args={[0.012, 0.012, 0.06, 12]} />
-          </mesh>
-        </group>
-      ))}
-      {/* twin vertical stainless guard rods */}
-      {[-0.022, 0.022].map((dz, idx) => (
-        <mesh key={idx} position={[0.014, 0, dz]} material={mats.stainlessMachinedRim}>
-          <cylinderGeometry args={[0.004, 0.004, height, 8]} />
-        </mesh>
-      ))}
-      {/* live inner liquid column (unit-height cylinder scaled smoothly on Y) */}
+      <mesh geometry={geos.castIron} material={mats.castIron} />
+      <mesh geometry={geos.flangeSteel} material={mats.flangeSteel} />
+      <mesh geometry={geos.rods} material={mats.stainlessMachinedRim} />
       <mesh
         position={[0, -tubeH / 2 + liqH / 2, 0]}
         scale={[1, liqH, 1]}
+        geometry={geos.liquidUnit}
         material={liqMat}
-      >
-        <cylinderGeometry args={[0.012, 0.012, 1, 14]} />
-      </mesh>
-      {/* outer borosilicate glass tube */}
-      <mesh material={mats.sightGlass} renderOrder={4}>
-        <cylinderGeometry args={[0.018, 0.018, tubeH, 16]} />
-      </mesh>
+      />
+      <mesh geometry={geos.outerTube} material={mats.sightGlass} renderOrder={4} />
     </group>
   );
 }
 
-/** Bourdon pressure/temperature dial gauge with brass siphon stem. */
+interface PressureGaugeBundle {
+  brass: THREE.BufferGeometry;
+  bezel: THREE.BufferGeometry;
+  dial: THREE.BufferGeometry;
+}
+
+const _gaugeCache = new Map<string, PressureGaugeBundle>();
+
+function getGaugeGeos(radius: number): PressureGaugeBundle {
+  const key = radius.toFixed(4);
+  const cached = _gaugeCache.get(key);
+  if (cached) return cached;
+
+  const brass = mergeStaticParts([
+    {
+      geometry: new THREE.CylinderGeometry(0.009, 0.009, 0.07, 8),
+      position: [0, -radius - 0.03, 0],
+    },
+    {
+      geometry: new THREE.CylinderGeometry(0.016, 0.016, 0.018, 6),
+      position: [0, -radius - 0.015, 0],
+    },
+  ]);
+
+  const bezel = mergeStaticParts([
+    {
+      geometry: new THREE.CylinderGeometry(radius, radius, 0.036, 16),
+      rotation: [Math.PI / 2, 0, 0],
+    },
+  ]);
+
+  const dial = new THREE.CircleGeometry(radius * 0.9, 16);
+
+  const bundle = { brass, bezel, dial };
+  _gaugeCache.set(key, bundle);
+  return bundle;
+}
+
+/** Bourdon pressure/temperature dial gauge with cached housing & brass stem. */
 export function PressureGauge({
   position,
   rotation = [0, 0, 0],
@@ -386,6 +531,7 @@ export function PressureGauge({
   radius?: number;
   mats: IndustrialMaterialSet;
 }) {
+  const geos = useMemo(() => getGaugeGeos(radius), [radius]);
   const dialTex = useMemo(
     () => createGaugeDialTexture(label, valueText, unit, fraction),
     [label, valueText, unit, fraction],
@@ -393,20 +539,9 @@ export function PressureGauge({
 
   return (
     <group position={position} rotation={rotation}>
-      {/* brass stem + hex nut */}
-      <mesh position={[0, -radius - 0.03, 0]} material={mats.brass}>
-        <cylinderGeometry args={[0.009, 0.009, 0.07, 10]} />
-      </mesh>
-      <mesh position={[0, -radius - 0.015, 0]} material={mats.brass}>
-        <cylinderGeometry args={[0.016, 0.016, 0.018, 6]} />
-      </mesh>
-      {/* chrome bezel housing */}
-      <mesh rotation={[Math.PI / 2, 0, 0]} material={mats.chromeBezel}>
-        <cylinderGeometry args={[radius, radius, 0.036, 18]} />
-      </mesh>
-      {/* glass-covered dial face */}
-      <mesh position={[0, 0, 0.019]}>
-        <circleGeometry args={[radius * 0.9, 18]} />
+      <mesh geometry={geos.brass} material={mats.brass} />
+      <mesh geometry={geos.bezel} material={mats.chromeBezel} />
+      <mesh position={[0, 0, 0.019]} geometry={geos.dial}>
         <meshStandardMaterial map={dialTex} roughness={0.22} metalness={0.04} />
       </mesh>
     </group>

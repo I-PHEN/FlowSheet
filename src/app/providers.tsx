@@ -1,6 +1,7 @@
 'use client';
 
 import { ThemeProvider } from 'next-themes';
+import { PersistentStageProvider } from '@/components/three/PersistentStageProvider';
 
 /**
  * Class-based theming on <html>: "dark" (control room — the default; the
@@ -13,7 +14,7 @@ import { ThemeProvider } from 'next-themes';
 export function Providers({ children }: { children: React.ReactNode }) {
   return (
     <ThemeProvider attribute="class" defaultTheme="dark" disableTransitionOnChange>
-      {children}
+      <PersistentStageProvider>{children}</PersistentStageProvider>
     </ThemeProvider>
   );
 }

@@ -1,9 +1,9 @@
 'use client';
 
 import { useCallback, useDeferredValue, useEffect, useMemo, useRef, useState } from 'react';
-import dynamic from 'next/dynamic';
 import { useSearchParams } from 'next/navigation';
 import { EquipmentArenaShell } from '@/components/arena/EquipmentArenaShell';
+import { FeedbackModal } from '@/components/feedback/FeedbackModal';
 import { ComponentInspector } from '@/components/lab/ComponentInspector';
 import { GibbsVoiceBar, type PendingGibbsPrompt } from '@/components/lab/GibbsVoiceBar';
 import { DistillationTelemetryStrip } from '@/components/lab/LabHeader';
@@ -13,13 +13,17 @@ import {
   DISTILLATION_TEARDOWN_CONFIG,
 } from '@/components/lab/PrincipleAidsBar';
 import { WorkbenchDrawer } from '@/components/lab/WorkbenchDrawer';
-import { getDistillationPresets } from '@/components/three/models/DistillationColumn';
+import {
+  PersistentStageViewport,
+  usePersistentStageReady,
+} from '@/components/three/PersistentStageProvider';
 import { StageLoader } from '@/components/three/StageLoader';
 import autopsyCatalogJson from '@/data/distillation/autopsy-cases.json';
 import guideCatalogJson from '@/data/distillation/guide-chapters.json';
 import quizCatalogJson from '@/data/distillation/quiz-items.json';
 import type { GibbsClientAction, GibbsUiContext } from '@/lib/distillation/gibbs';
 import { getComponentRecord, resultTo3dState } from '@/lib/distillation/knowledge';
+import { getDistillationPresets } from '@/lib/distillation/presets';
 import {
   BASELINE_INPUT,
   type AutopsyCase,
@@ -42,11 +46,6 @@ import {
 const autopsyCatalog = autopsyCatalogJson as AutopsyCasesCatalog;
 const guideCatalog = guideCatalogJson as GuideChaptersCatalog;
 const quizCatalog = quizCatalogJson as QuizItemsCatalog;
-
-const ModelStage = dynamic(() => import('@/components/three/ModelStage'), {
-  ssr: false,
-  loading: () => <StageLoader visible label="Initializing 3D Column..." />,
-});
 
 function parseInitialMode(raw: string | null): LabMode {
   if (raw === 'guide' || raw === 'lab' || raw === 'autopsy' || raw === 'quiz') {
@@ -89,6 +88,19 @@ export function DistillationLabArena() {
   const [aiHighlightedFields, setAiHighlightedFields] = useState<Set<keyof DistillationInput>>(
     () => new Set(),
   );
+  const [feedbackOpen, setFeedbackOpen] = useState<boolean>(false);
+
+  // Auto-prompt for feedback after exploring the 3D lab for 45s (if not dismissed in this session)
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    if (sessionStorage.getItem('processx_feedback_dismissed')) return;
+
+    const timer = setTimeout(() => {
+      setFeedbackOpen(true);
+    }, 45000);
+
+    return () => clearTimeout(timer);
+  }, []);
 
   const inputRef = useRef(input);
   const modeRef = useRef(mode);
@@ -429,28 +441,33 @@ export function DistillationLabArena() {
     ],
   );
 
+  const stageReady = usePersistentStageReady();
   const warningCount = displayedResult.diagnostics.warnings.length;
   const hasBaseline = baselineInput !== null;
   const drawerBadgeText = warningCount > 0 ? String(warningCount) : hasBaseline ? 'Δ' : null;
   const drawerBadgeTone = warningCount > 0 ? 'warning' : 'chip';
 
   return (
-    <EquipmentArenaShell
+    <>
+      <EquipmentArenaShell
       stageSlot={
-        <ModelStage
-          model={DISTILLATION_MODEL_ENTRY}
-          shellMode={shellMode}
-          colorMode={colorMode}
-          distillState={distillState}
-          overlays={overlays}
-          trayExtractEnabled={trayExtractEnabled}
-          lowPower={lowPower}
-          cameraPresets={cameraPresets}
-          activePresetId={activePresetId}
-          focusNonce={focusNonce}
-          selectedPartId={selectedPartId}
-          onPartSelect={handleSelectPart}
-        />
+        <div className="relative h-full w-full">
+          <PersistentStageViewport
+            model={DISTILLATION_MODEL_ENTRY}
+            shellMode={shellMode}
+            colorMode={colorMode}
+            distillState={distillState}
+            overlays={overlays}
+            trayExtractEnabled={trayExtractEnabled}
+            lowPower={lowPower}
+            cameraPresets={cameraPresets}
+            activePresetId={activePresetId}
+            focusNonce={focusNonce}
+            selectedPartId={selectedPartId}
+            onPartSelect={handleSelectPart}
+          />
+          <StageLoader visible={!stageReady} label="Initializing 3D Column..." />
+        </div>
       }
       headerProps={{
         mode,
@@ -468,6 +485,7 @@ export function DistillationLabArena() {
         onToggleLowPower: () => setLowPower((v) => !v),
         drawerBadgeText,
         drawerBadgeTone,
+        onOpenFeedback: () => setFeedbackOpen(true),
       }}
       principleAidsProps={{
         shellMode,
@@ -576,5 +594,11 @@ export function DistillationLabArena() {
         setFocusNonce((n) => n + 1);
       }}
     />
+    <FeedbackModal
+      isOpen={feedbackOpen}
+      onClose={() => setFeedbackOpen(false)}
+      equipmentTag="T-101"
+    />
+  </>
   );
 }

@@ -1,7 +1,6 @@
 'use client';
 
 import { startTransition, useEffect, useMemo, useRef, useState } from 'react';
-import dynamic from 'next/dynamic';
 import Link from 'next/link';
 import { motion, useReducedMotion } from 'framer-motion';
 import {
@@ -12,38 +11,43 @@ import {
   FlaskConical,
   Glasses,
   Layers,
+  MessageSquare,
   Mic,
   Sparkles,
   Wrench,
 } from 'lucide-react';
 import { ProcessXMark } from '@/components/brand/ProcessXMark';
 import { CoverColumnBackdrop } from '@/components/cover/CoverColumnBackdrop';
-import { getDistillationPresets } from '@/components/three/models/DistillationColumn';
+import { FeedbackModal } from '@/components/feedback/FeedbackModal';
 import { ThemeToggle } from '@/components/ThemeToggle';
+import {
+  PersistentStageViewport,
+  usePersistentStageReady,
+} from '@/components/three/PersistentStageProvider';
 import { AmbientBackground } from '@/components/ui/ambient-background';
 import { SpotlightCard } from '@/components/ui/spotlight-card';
 import { EQUIPMENT_REGISTRY } from '@/lib/arena/equipmentRegistry';
 import { C } from '@/lib/design/tokens';
 import { resultTo3dState } from '@/lib/distillation/knowledge';
+import { getDistillationPresets } from '@/lib/distillation/presets';
 import { BASELINE_INPUT } from '@/lib/distillation/schema';
 import { solveDistillation } from '@/lib/distillation/solver';
-import { prewarmIndustrialTextures } from '@/lib/three/pbr';
 import { DISTILLATION_MODEL_ENTRY } from '@/lib/three/types';
-
-const ModelStage = dynamic(() => import('@/components/three/ModelStage'), {
-  ssr: false,
-  loading: () => null,
-});
 
 const HERO_EASE = [0.22, 1, 0.36, 1] as const;
 
 export function ProcessXCover() {
-  const [mountStage, setMountStage] = useState(false);
-  const [stageReady, setStageReady] = useState(false);
+  const persistentReady = usePersistentStageReady();
+  const [mountStage, setMountStage] = useState(() => persistentReady);
+  const [stageReadyLocal, setStageReadyLocal] = useState(() => persistentReady);
+  const [hideHud, setHideHud] = useState(false);
+  const [feedbackOpen, setFeedbackOpen] = useState(false);
   const [stageInView, setStageInView] = useState(true);
   const [tabVisible, setTabVisible] = useState(true);
   const stageBoxRef = useRef<HTMLDivElement>(null);
   const reducedMotion = useReducedMotion();
+
+  const stageReady = stageReadyLocal || persistentReady;
 
   const baseline = useMemo(() => solveDistillation(BASELINE_INPUT), []);
   const distillState = useMemo(() => resultTo3dState(baseline), [baseline]);
@@ -52,46 +56,15 @@ export function ProcessXCover() {
     [],
   );
 
-  // Idle-deferred, macrotask-yielded 3D boot so first paint & page scroll stay fluid
+  // Mount shared 3D stage right after first paint via startTransition (0 artificial wait)
   useEffect(() => {
-    let cancelled = false;
-    let idleId: number | null = null;
-    let timeoutId: number | null = null;
-
-    const kick = async () => {
-      const isDark = document.documentElement.classList.contains('dark');
-      await prewarmIndustrialTextures(isDark);
-      if (cancelled) return;
+    const raf = window.requestAnimationFrame(() => {
+      if (new URLSearchParams(window.location.search).get('hud') === '0') {
+        setHideHud(true);
+      }
       startTransition(() => setMountStage(true));
-    };
-
-    const win = window as Window & {
-      requestIdleCallback?: (cb: () => void, opts?: { timeout: number }) => number;
-      cancelIdleCallback?: (id: number) => void;
-    };
-
-    if (typeof win.requestIdleCallback === 'function') {
-      idleId = win.requestIdleCallback(
-        () => {
-          void kick();
-        },
-        { timeout: 450 },
-      );
-    } else {
-      timeoutId = window.setTimeout(() => {
-        void kick();
-      }, 260);
-    }
-
-    return () => {
-      cancelled = true;
-      if (idleId !== null && typeof win.cancelIdleCallback === 'function') {
-        win.cancelIdleCallback(idleId);
-      }
-      if (timeoutId !== null) {
-        window.clearTimeout(timeoutId);
-      }
-    };
+    });
+    return () => window.cancelAnimationFrame(raf);
   }, []);
 
   // Pause 3D render loop when scrolled off-screen or tab is backgrounded
@@ -147,6 +120,16 @@ export function ProcessXCover() {
         </div>
 
         <div className="flex items-center gap-2.5">
+          <button
+            type="button"
+            onClick={() => setFeedbackOpen(true)}
+            title="Send quick feedback via WhatsApp"
+            className="glass-pill focus-ring hover-band inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 font-mono text-[10.5px] font-bold tracking-wider"
+            style={{ color: '#25D366' }}
+          >
+            <MessageSquare className="h-3.5 w-3.5" aria-hidden="true" />
+            <span className="hidden xs:inline">FEEDBACK</span>
+          </button>
           <Link
             href="/lab"
             className="glass-pill focus-ring hover-band hidden rounded-full px-3.5 py-1.5 font-mono text-[11px] font-bold tracking-wider sm:inline-flex"
@@ -257,7 +240,7 @@ export function ProcessXCover() {
                       <Mic className="h-3 w-3 shrink-0" style={{ color: C.accentPrimary }} aria-hidden="true" />
                     </div>
                     <p className="truncate text-[12px]" style={{ color: C.textSecondary }}>
-                      Live voice &amp; chat copilot wired to real-time 3D telemetry &amp; fault diagnosis
+                      Voice &amp; chat copilot wired to live 3D telemetry &amp; fault diagnosis
                     </p>
                   </div>
                 </div>
@@ -316,7 +299,7 @@ export function ProcessXCover() {
             </motion.div>
           </div>
 
-          {/* Right Column: Specular-Framed 3D Atelier Centerpiece */}
+          {/* Right Column: 0ms Photorealistic Backdrop + Persistent Live WebGL Stage */}
           <motion.div {...reveal(0.06)} className="lg:col-span-7">
             <div
               ref={stageBoxRef}
@@ -337,52 +320,56 @@ export function ProcessXCover() {
 
               <div className="relative z-10 h-full w-full">
                 {mountStage && (
-                  <ModelStage
+                  <PersistentStageViewport
                     model={DISTILLATION_MODEL_ENTRY}
                     preview
                     paused={!stageInView || !tabVisible}
                     hideDefaultLoader
-                    onReady={() => setStageReady(true)}
+                    onReady={() => setStageReadyLocal(true)}
                     shellMode="cutaway"
                     colorMode="composition"
                     distillState={distillState}
                     cameraPresets={presets}
                     activePresetId="overview"
-                    spin
+                    spin={!hideHud}
                   />
                 )}
               </div>
 
-              {/* Top-left floating unit tag */}
-              <div className="pointer-events-none absolute left-4 top-4 z-20">
-                <div
-                  className="glass inline-flex items-center gap-2 rounded-full px-3 py-1 font-mono text-[10px] font-bold tracking-[0.14em]"
-                  style={{ color: C.textPrimary }}
-                >
-                  <span
-                    className="bd-pulse h-1.5 w-1.5 rounded-full"
-                    style={{ backgroundColor: C.accentPrimary }}
-                    aria-hidden="true"
-                  />
-                  T-101 · CUTAWAY
-                </div>
-              </div>
+              {!hideHud && (
+                <>
+                  {/* Top-left floating unit tag */}
+                  <div className="pointer-events-none absolute left-4 top-4 z-20">
+                    <div
+                      className="glass inline-flex items-center gap-2 rounded-full px-3 py-1 font-mono text-[10px] font-bold tracking-[0.14em]"
+                      style={{ color: C.textPrimary }}
+                    >
+                      <span
+                        className="bd-pulse h-1.5 w-1.5 rounded-full"
+                        style={{ backgroundColor: C.accentPrimary }}
+                        aria-hidden="true"
+                      />
+                      T-101 · CUTAWAY
+                    </div>
+                  </div>
 
-              {/* Minimal bottom HUD telemetry bar */}
-              <div className="pointer-events-none absolute inset-x-4 bottom-4 z-20 flex flex-wrap items-center justify-between gap-2">
-                <div
-                  className="glass rounded-full px-3 py-1 font-mono text-[10.5px] font-bold tracking-[0.12em]"
-                  style={{ color: C.textSecondary }}
-                >
-                  FEATURED LIVE UNIT · DRAG TO ORBIT
-                </div>
-                <div
-                  className="glass rounded-full px-3 py-1 font-mono text-[10.5px] font-bold"
-                  style={{ color: C.textPrimary }}
-                >
-                  xD {(baseline.xD * 100).toFixed(1)}% · xB {(baseline.xB * 100).toFixed(2)}%
-                </div>
-              </div>
+                  {/* Minimal bottom HUD telemetry bar */}
+                  <div className="pointer-events-none absolute inset-x-4 bottom-4 z-20 flex flex-wrap items-center justify-between gap-2">
+                    <div
+                      className="glass rounded-full px-3 py-1 font-mono text-[10.5px] font-bold tracking-[0.12em]"
+                      style={{ color: C.textSecondary }}
+                    >
+                      FEATURED LIVE UNIT · DRAG TO ORBIT
+                    </div>
+                    <div
+                      className="glass rounded-full px-3 py-1 font-mono text-[10.5px] font-bold"
+                      style={{ color: C.textPrimary }}
+                    >
+                      xD {(baseline.xD * 100).toFixed(1)}% · xB {(baseline.xB * 100).toFixed(2)}%
+                    </div>
+                  </div>
+                </>
+              )}
             </div>
           </motion.div>
         </div>
@@ -485,6 +472,12 @@ export function ProcessXCover() {
           </div>
         </section>
       </main>
+
+      <FeedbackModal
+        isOpen={feedbackOpen}
+        onClose={() => setFeedbackOpen(false)}
+        equipmentTag="PROCESSX"
+      />
     </div>
   );
 }
