@@ -465,7 +465,7 @@ export function createStudioFloorMaps(dark: boolean) {
   const ctx = canvas.getContext('2d')!;
   const rand = mulberry32(dark ? 1123 : 5521);
 
-  ctx.fillStyle = dark ? '#1a2029' : '#d8e0e8';
+  ctx.fillStyle = dark ? '#1a2029' : '#9EB0C4';
   ctx.fillRect(0, 0, size, size);
 
   // Subtle concrete/epoxy troweled speckle
@@ -478,13 +478,13 @@ export function createStudioFloorMaps(dark: boolean) {
         ? 'rgba(255,255,255,0.024)'
         : 'rgba(0,0,0,0.09)'
       : rand() > 0.5
-        ? 'rgba(255,255,255,0.22)'
-        : 'rgba(29,36,44,0.04)';
+        ? 'rgba(255,255,255,0.16)'
+        : 'rgba(15,23,42,0.08)';
     ctx.fillRect(x, y, s, s);
   }
 
   // Faint architectural expansion joint lines
-  ctx.strokeStyle = dark ? 'rgba(255,255,255,0.05)' : 'rgba(29,36,44,0.07)';
+  ctx.strokeStyle = dark ? 'rgba(255,255,255,0.05)' : 'rgba(15,23,42,0.16)';
   ctx.lineWidth = 1;
   ctx.strokeRect(0.5, 0.5, size - 1, size - 1);
 

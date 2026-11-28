@@ -44,15 +44,15 @@ type OrbitHandle = ComponentRef<typeof OrbitControls>;
 function useStageTheme() {
   const read = () => {
     if (typeof window === 'undefined') {
-      return { canvas: '#EDF1F5', inkSoft: '#414D59', bandLine: '#CBD4DC', ink: '#1D242C', dark: false };
+      return { canvas: '#DCE3EC', inkSoft: '#334155', bandLine: '#BFC9D6', ink: '#0F172A', dark: false };
     }
     const cs = getComputedStyle(document.documentElement);
     const v = (name: string, fallback: string) => cs.getPropertyValue(name).trim() || fallback;
     return {
-      canvas: v('--fs-canvas', '#EDF1F5'),
-      ink: v('--fs-ink', '#1D242C'),
-      inkSoft: v('--fs-ink-soft', '#414D59'),
-      bandLine: v('--fs-band-line', '#CBD4DC'),
+      canvas: v('--fs-canvas', '#DCE3EC'),
+      ink: v('--fs-ink', '#0F172A'),
+      inkSoft: v('--fs-ink-soft', '#334155'),
+      bandLine: v('--fs-band-line', '#BFC9D6'),
       dark: document.documentElement.classList.contains('dark'),
     };
   };
@@ -85,18 +85,18 @@ function StudioEnvironment({ dark }: { dark: boolean }) {
       pmrem.dispose();
     }
     scene.environment = envTex;
-    scene.environmentIntensity = dark ? 0.98 : 1.15;
+    scene.environmentIntensity = dark ? 0.92 : 0.56;
 
     return () => {
       scene.environment = null;
     };
   }, [get, dark]);
 
-  const bgHex = dark ? '#151B23' : '#E6ECF2';
+  const bgHex = dark ? '#131A24' : '#B7C4D4';
   return (
     <>
       <color attach="background" args={[bgHex]} />
-      <fog attach="fog" args={[bgHex, 15, 36]} />
+      <fog attach="fog" args={[bgHex, 16, 38]} />
     </>
   );
 }
@@ -112,10 +112,10 @@ function PilotBayEnvironment({
   showContactShadows?: boolean;
 }) {
   const floorTex = useMemo(() => createStudioFloorMaps(dark), [dark]);
-  const padColor = dark ? '#202834' : '#CFD7E2';
-  const wallColor = dark ? '#18202A' : '#DFE6EF';
-  const dadoColor = dark ? '#242F3D' : '#CBD5E1';
-  const pilasterColor = dark ? '#1E2733' : '#D4DCE6';
+  const padColor = dark ? '#202834' : '#A9B8CB';
+  const wallColor = dark ? '#18202A' : '#C8D4E2';
+  const dadoColor = dark ? '#242F3D' : '#93A3B8';
+  const pilasterColor = dark ? '#1E2733' : '#B5C3D4';
   const safetyYellow = '#eab308';
 
   return (
@@ -125,7 +125,7 @@ function PilotBayEnvironment({
         <planeGeometry args={[30, 26]} />
         <meshStandardMaterial
           map={floorTex.map}
-          roughness={dark ? 0.88 : 0.8}
+          roughness={dark ? 0.88 : 0.9}
           metalness={0.04}
         />
       </mesh>
@@ -176,7 +176,7 @@ function PilotBayEnvironment({
         <ContactShadows
           key={dark ? 'cs-dark' : 'cs-light'}
           position={[0.35, 0.003, 0]}
-          opacity={dark ? 0.42 : 0.34}
+          opacity={dark ? 0.44 : 0.48}
           scale={11}
           blur={2.4}
           far={4}
@@ -193,9 +193,11 @@ function PilotBayEnvironment({
 function StudioLights({
   controlsRef,
   preview = false,
+  dark = false,
 }: {
   controlsRef: React.RefObject<OrbitHandle | null>;
   preview?: boolean;
+  dark?: boolean;
 }) {
   const sunRef = useRef<THREE.DirectionalLight>(null);
   const { camera } = useThree();
@@ -228,11 +230,12 @@ function StudioLights({
 
   return (
     <>
-      <hemisphereLight args={[0xffffff, 0x9aa4b0, 0.88]} />
+      <hemisphereLight args={[dark ? 0xffffff : 0xf4f8fc, dark ? 0x9aa4b0 : 0x4f5d70, dark ? 0.82 : 0.48]} />
       <directionalLight
         ref={sunRef}
         position={[5.5, 9.5, 6.2]}
-        intensity={1.58}
+        intensity={dark ? 1.58 : 1.28}
+        color={dark ? '#ffffff' : '#fffaf0'}
         castShadow
         shadow-mapSize={preview ? [512, 512] : [1024, 1024]}
         shadow-camera-left={-5.5}
@@ -245,7 +248,7 @@ function StudioLights({
         shadow-normalBias={0.025}
         shadow-radius={3}
       />
-      <directionalLight position={[-6, 4.5, -5.5]} intensity={0.65} color="#dcecff" />
+      <directionalLight position={[-6, 4.5, -5.5]} intensity={dark ? 0.65 : 0.38} color="#dcecff" />
     </>
   );
 }
@@ -510,7 +513,7 @@ export default function ModelStage({
             preserveDrawingBuffer: false,
             powerPreference: lowPower ? 'low-power' : 'high-performance',
             toneMapping: THREE.ACESFilmicToneMapping,
-            toneMappingExposure: 0.96,
+            toneMappingExposure: 0.94,
             outputColorSpace: THREE.SRGBColorSpace,
           }}
           onPointerDown={() => setSpinning(false)}
@@ -518,7 +521,7 @@ export default function ModelStage({
           onPointerMissed={() => handlePartSelect(null)}
         >
           <StudioEnvironment dark={theme.dark} />
-          <StudioLights controlsRef={controlsRef} preview={preview} />
+          <StudioLights controlsRef={controlsRef} preview={preview} dark={theme.dark} />
 
           {renderEquipment()}
 

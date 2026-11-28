@@ -129,7 +129,7 @@ export function BoltedFlangeRing({
         <cylinderGeometry args={[pipeRadius * 1.34, pipeRadius * 1.34, 0.005, 14]} />
       </mesh>
       {/* instanced hex bolts */}
-      <instancedMesh ref={boltRef} args={[boltGeo, mats.boltSteel, boltCount]} />
+      <instancedMesh ref={boltRef} args={[undefined, undefined, boltCount]} geometry={boltGeo} material={mats.boltSteel} />
     </group>
   );
 }

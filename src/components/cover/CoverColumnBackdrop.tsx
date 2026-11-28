@@ -11,14 +11,14 @@ export interface CoverColumnBackdropProps {
 export function CoverColumnBackdrop({ ready = false }: CoverColumnBackdropProps) {
   return (
     <div
-      className={`pointer-events-none absolute inset-0 flex items-center justify-center overflow-hidden transition-opacity duration-500 ${
+      className={`pointer-events-none absolute inset-0 flex items-center justify-center overflow-hidden bg-[#B7C4D4] transition-opacity duration-500 dark:bg-[#131A24] ${
         ready ? 'opacity-0' : 'opacity-100'
       }`}
-      style={{
-        background: `radial-gradient(circle at 54% 44%, rgba(16, 185, 129, 0.12), transparent 56%), ${C.canvas}`,
-      }}
       aria-hidden="true"
     >
+      <div
+        className="pointer-events-none absolute inset-0 bg-[radial-gradient(circle_at_54%_44%,rgba(15,118,110,0.14),transparent_56%)] dark:bg-[radial-gradient(circle_at_54%_44%,rgba(16,185,129,0.13),transparent_56%)]"
+      />
       {/* Blueprint technical dot-grid */}
       <svg className="absolute inset-0 h-full w-full opacity-35" xmlns="http://www.w3.org/2000/svg">
         <defs>

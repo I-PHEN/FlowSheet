@@ -365,7 +365,7 @@ const OverheadCondenser = memo(function OverheadCondenser({
           <cylinderGeometry args={[shellR - 0.004, shellR - 0.004, 0.032, 28]} />
         </mesh>
       ))}
-      <instancedMesh ref={tubeRef} args={[tubeGeo, mats.copperTube, tubeCoords.length]} castShadow />
+      <instancedMesh ref={tubeRef} args={[undefined, undefined, tubeCoords.length]} geometry={tubeGeo} material={mats.copperTube} castShadow />
       {[-0.38, -0.19, 0, 0.19, 0.38].map((z, idx) => (
         <mesh
           key={idx}
@@ -2048,7 +2048,7 @@ export const DistillationColumnModel = memo(function DistillationColumnModel({
             </mesh>
           </group>
         ))}
-        <instancedMesh ref={sectionBoltsRef} args={[sectionBoltGeo, mats.boltSteel, FLANGE_YS.length * 20]} castShadow />
+        <instancedMesh ref={sectionBoltsRef} args={[undefined, undefined, FLANGE_YS.length * 20]} geometry={sectionBoltGeo} material={mats.boltSteel} castShadow />
 
         <mesh position={[0, TOWER_TOP_Y, 0]} geometry={dishTop} material={mats.vesselCladding} castShadow />
 

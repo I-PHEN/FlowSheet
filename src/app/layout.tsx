@@ -17,6 +17,7 @@ const geistMono = Geist_Mono({
 const newsreader = Newsreader({
   variable: "--font-display",
   subsets: ["latin"],
+  style: ["normal", "italic"],
 });
 
 export const metadata: Metadata = {
@@ -35,13 +36,6 @@ export const metadata: Metadata = {
     "WebXR",
   ],
   authors: [{ name: "ProcessX" }],
-  icons: {
-    icon: [
-      { url: "/logo.svg", type: "image/svg+xml" },
-      { url: "/favicon-32x32.png", sizes: "32x32", type: "image/png" },
-    ],
-    apple: [{ url: "/apple-touch-icon.png", sizes: "180x180", type: "image/png" }],
-  },
   openGraph: {
     title: "ProcessX — Interactive 3D Process Engineering Lab",
     description:

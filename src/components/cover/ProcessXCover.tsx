@@ -3,6 +3,7 @@
 import { useMemo, useState } from 'react';
 import dynamic from 'next/dynamic';
 import Link from 'next/link';
+import { motion, useReducedMotion } from 'framer-motion';
 import {
   ArrowRight,
   BookOpen,
@@ -18,6 +19,7 @@ import { CoverColumnBackdrop } from '@/components/cover/CoverColumnBackdrop';
 import { getDistillationPresets } from '@/components/three/models/DistillationColumn';
 import { ThemeToggle } from '@/components/ThemeToggle';
 import { AmbientBackground } from '@/components/ui/ambient-background';
+import { SpotlightCard } from '@/components/ui/spotlight-card';
 import { EQUIPMENT_REGISTRY } from '@/lib/arena/equipmentRegistry';
 import { C } from '@/lib/design/tokens';
 import { resultTo3dState } from '@/lib/distillation/knowledge';
@@ -30,8 +32,11 @@ const ModelStage = dynamic(() => import('@/components/three/ModelStage'), {
   loading: () => null,
 });
 
+const HERO_EASE = [0.22, 1, 0.36, 1] as const;
+
 export function ProcessXCover() {
   const [stageReady, setStageReady] = useState(false);
+  const reducedMotion = useReducedMotion();
 
   const baseline = useMemo(() => solveDistillation(BASELINE_INPUT), []);
   const distillState = useMemo(() => resultTo3dState(baseline), [baseline]);
@@ -39,6 +44,15 @@ export function ProcessXCover() {
     () => [getDistillationPresets(BASELINE_INPUT.feedStage, BASELINE_INPUT.stages)[0]],
     [],
   );
+
+  const reveal = (delay: number) =>
+    reducedMotion
+      ? {}
+      : {
+          initial: { opacity: 0.01, y: 10 },
+          animate: { opacity: 1, y: 0 },
+          transition: { duration: 0.36, delay, ease: HERO_EASE },
+        };
 
   return (
     <div
@@ -55,8 +69,8 @@ export function ProcessXCover() {
             ProcessX
           </span>
           <span
-            className="hidden rounded-full border px-2.5 py-0.5 font-mono text-[10.5px] font-bold tracking-[0.14em] sm:inline-flex"
-            style={{ borderColor: C.glassBorder, backgroundColor: C.bgElevated, color: C.textMuted }}
+            className="glass-pill hidden rounded-full px-2.5 py-0.5 font-mono text-[10.5px] font-bold tracking-[0.14em] sm:inline-flex"
+            style={{ color: C.textMuted }}
           >
             3D PROCESS LAB · V1
           </span>
@@ -65,7 +79,7 @@ export function ProcessXCover() {
         <div className="flex items-center gap-2.5">
           <Link
             href="/lab"
-            className="glass focus-ring hover-band hidden rounded-full px-3.5 py-1.5 font-mono text-[11px] font-bold tracking-wider sm:inline-flex"
+            className="glass-pill focus-ring hover-band hidden rounded-full px-3.5 py-1.5 font-mono text-[11px] font-bold tracking-wider sm:inline-flex"
             style={{ color: C.textPrimary }}
           >
             OPEN LAB
@@ -74,11 +88,13 @@ export function ProcessXCover() {
         </div>
       </header>
 
-      {/* Main two-column architectural cover + compact Equipment Bay strip */}
-      <main className="relative z-10 mx-auto flex w-full max-w-[1320px] flex-1 flex-col justify-center gap-8 px-5 pb-10 pt-2 sm:px-8">
+      {/* Elevated Asymmetric Atelier Split + Equipment Bay Strip */}
+      <main className="relative z-10 mx-auto flex w-full max-w-[1320px] flex-1 flex-col justify-center gap-7 px-5 pb-10 pt-2 sm:px-8">
         <div className="grid w-full grid-cols-1 items-center gap-8 lg:grid-cols-12 lg:gap-10">
+          {/* Editorial Left Column */}
           <div className="flex flex-col items-start lg:col-span-5">
-            <div
+            <motion.div
+              {...reveal(0)}
               className="inline-flex items-center gap-2 rounded-full border px-3 py-1 font-mono text-[10.5px] font-bold tracking-[0.16em]"
               style={{
                 backgroundColor: C.chipBg,
@@ -86,62 +102,66 @@ export function ProcessXCover() {
                 borderColor: C.chipBorder,
               }}
             >
-              INTERACTIVE 3D PROCESS ENGINEERING LAB
-            </div>
+              3D UNIT OPERATIONS · XR-READY
+            </motion.div>
 
-            <h1
-              className="font-display mt-5 text-[2.45rem] font-medium leading-[1.06] tracking-[-0.02em] sm:text-[3.3rem]"
+            <motion.h1
+              {...reveal(0.04)}
+              className="font-display mt-5 text-[2.45rem] font-medium leading-[1.04] tracking-[-0.025em] sm:text-[3.25rem] xl:text-[3.55rem]"
               style={{ color: C.textPrimary }}
             >
-              Inspect, dissect, and rescue living process equipment.
-            </h1>
+              Process engineering,{' '}
+              <span className="font-normal italic" style={{ color: C.accentPrimary }}>
+                opened to the core.
+              </span>
+            </motion.h1>
 
-            <p
-              className="mt-4 max-w-[500px] text-[15px] leading-relaxed"
+            <motion.p
+              {...reveal(0.08)}
+              className="mt-4 max-w-[490px] text-[15px] leading-relaxed"
               style={{ color: C.textSecondary }}
             >
-              An interactive 3D engineering laboratory starting with Distillation (T-101) and
-              expanding across unit operations and spatial WebXR—deterministic first-principles
-              solvers, cutaway hardware internals, Equipment Autopsy upsets, and voice-first Gibbs
-              diagnostics grounded in provenance.
-            </p>
+              Cutaway 3D unit operations driven by first-principles solvers, real fault
+              autopsies, and Gibbs—built to expand from distillation to spatial VR.
+            </motion.p>
 
-            {/* 3-Tier Provenance Legend */}
-            <div
-              className="glass mt-6 grid w-full max-w-[500px] grid-cols-3 gap-2 rounded-[16px] p-3"
+            {/* Streamlined Inline Provenance Micro-Strip */}
+            <motion.div
+              {...reveal(0.11)}
+              className="mt-5 flex flex-wrap items-center gap-x-4 gap-y-2 border-y py-2.5 font-mono text-[10.5px] font-bold tracking-[0.11em]"
+              style={{ borderColor: C.glassBorder }}
               aria-label="Three-tier model provenance"
             >
-              <div>
-                <div className="flex items-center gap-1.5 font-mono text-[10px] font-bold tracking-wider" style={{ color: C.statusSuccess }}>
-                  <CheckCircle2 className="h-3.5 w-3.5" aria-hidden="true" />
-                  LITERATURE
-                </div>
-                <p className="mt-0.5 text-[11.5px] leading-snug" style={{ color: C.textMuted }}>
-                  Constants &amp; properties
-                </p>
-              </div>
-              <div>
-                <div className="flex items-center gap-1.5 font-mono text-[10px] font-bold tracking-wider" style={{ color: C.statusRunning }}>
-                  <Cpu className="h-3.5 w-3.5" aria-hidden="true" />
-                  FIRST-PRINCIPLES
-                </div>
-                <p className="mt-0.5 text-[11.5px] leading-snug" style={{ color: C.textMuted }}>
-                  EOS, balances &amp; transport
-                </p>
-              </div>
-              <div>
-                <div className="flex items-center gap-1.5 font-mono text-[10px] font-bold tracking-wider" style={{ color: C.statusWarning }}>
-                  <BookOpen className="h-3.5 w-3.5" aria-hidden="true" />
-                  IDEALIZED
-                </div>
-                <p className="mt-0.5 text-[11.5px] leading-snug" style={{ color: C.textMuted }}>
-                  Explicit assumptions
-                </p>
-              </div>
-            </div>
+              <span
+                className="inline-flex items-center gap-1.5"
+                style={{ color: C.statusSuccess }}
+                title="Constants & properties anchored to literature"
+              >
+                <CheckCircle2 className="h-3.5 w-3.5" aria-hidden="true" />
+                LITERATURE
+              </span>
+              <span className="h-3 w-px" style={{ backgroundColor: C.glassBorder }} aria-hidden="true" />
+              <span
+                className="inline-flex items-center gap-1.5"
+                style={{ color: C.statusRunning }}
+                title="EOS, balances & transport solved from first principles"
+              >
+                <Cpu className="h-3.5 w-3.5" aria-hidden="true" />
+                FIRST-PRINCIPLES
+              </span>
+              <span className="h-3 w-px" style={{ backgroundColor: C.glassBorder }} aria-hidden="true" />
+              <span
+                className="inline-flex items-center gap-1.5"
+                style={{ color: C.statusWarning }}
+                title="Idealized bounds stated with explicit assumptions"
+              >
+                <BookOpen className="h-3.5 w-3.5" aria-hidden="true" />
+                IDEALIZED
+              </span>
+            </motion.div>
 
             {/* Primary & Secondary CTAs */}
-            <div className="mt-6 flex flex-wrap items-center gap-3">
+            <motion.div {...reveal(0.14)} className="mt-6 flex flex-wrap items-center gap-3">
               <Link
                 href="/lab/distillation"
                 className="focus-ring inline-flex items-center gap-2 rounded-full border px-6 py-3 text-[14px] font-bold transition-transform hover:-translate-y-0.5"
@@ -152,7 +172,7 @@ export function ProcessXCover() {
                   boxShadow: C.ctaShadow,
                 }}
               >
-                Enter Distillation Lab
+                Enter 3D Lab
                 <ArrowRight className="h-4 w-4" aria-hidden="true" />
               </Link>
 
@@ -164,31 +184,45 @@ export function ProcessXCover() {
                 <Wrench className="h-4 w-4" aria-hidden="true" />
                 Column Autopsy
               </Link>
-            </div>
+            </motion.div>
 
             {/* Direct mode jumps */}
-            <div className="mt-5 flex flex-wrap items-center gap-4 text-[12.5px]" style={{ color: C.textMuted }}>
+            <motion.div
+              {...reveal(0.17)}
+              className="mt-5 flex flex-wrap items-center gap-3.5 text-[12.5px]"
+              style={{ color: C.textMuted }}
+            >
               <Link href="/lab?mode=guide" className="hover:underline" style={{ color: C.textSecondary }}>
                 5 Guided Chapters →
               </Link>
-              <span>·</span>
+              <span aria-hidden="true">·</span>
               <Link href="/lab?mode=quiz" className="hover:underline" style={{ color: C.textSecondary }}>
-                Interactive Mastery Quiz →
+                Mastery Quiz →
               </Link>
-              <span>·</span>
+              <span aria-hidden="true">·</span>
               <span className="inline-flex items-center gap-1 font-mono text-[11px]">
                 <FlaskConical className="h-3 w-3" aria-hidden="true" />
                 xD {(baseline.xD * 100).toFixed(1)}% · {baseline.inputs.stages} stages
               </span>
-            </div>
+            </motion.div>
           </div>
 
-          {/* Right Column: Instant Schematic Backdrop + Fast-Booting Live 3D Stage */}
-          <div className="lg:col-span-7">
+          {/* Right Column: Specular-Framed 3D Atelier Centerpiece */}
+          <motion.div {...reveal(0.06)} className="lg:col-span-7">
             <div
-              className="glass-strong relative h-[410px] w-full overflow-hidden rounded-[24px] sm:h-[490px] lg:h-[540px]"
+              className="glass-strong relative h-[410px] w-full overflow-hidden rounded-[26px] sm:h-[495px] lg:h-[545px]"
               aria-label="Interactive 3D distillation column preview"
             >
+              {/* Top specular hairline sheen */}
+              <div
+                aria-hidden="true"
+                className="pointer-events-none absolute inset-x-0 top-0 z-30 h-px opacity-80"
+                style={{
+                  background:
+                    'linear-gradient(90deg, transparent 6%, rgba(255, 255, 255, 0.55) 50%, transparent 94%)',
+                }}
+              />
+
               <CoverColumnBackdrop ready={stageReady} />
 
               <div className="relative z-10 h-full w-full">
@@ -206,12 +240,24 @@ export function ProcessXCover() {
                 />
               </div>
 
+              {/* Top-left floating unit tag */}
+              <div className="pointer-events-none absolute left-4 top-4 z-20">
+                <div
+                  className="glass inline-flex items-center gap-2 rounded-full px-3 py-1 font-mono text-[10px] font-bold tracking-[0.14em]"
+                  style={{ color: C.textPrimary }}
+                >
+                  <span className="bd-pulse h-1.5 w-1.5 rounded-full bg-emerald-500" aria-hidden="true" />
+                  T-101 · CUTAWAY
+                </div>
+              </div>
+
+              {/* Minimal bottom HUD telemetry bar */}
               <div className="pointer-events-none absolute inset-x-4 bottom-4 z-20 flex flex-wrap items-center justify-between gap-2">
                 <div
                   className="glass rounded-full px-3 py-1 font-mono text-[10.5px] font-bold tracking-[0.12em]"
                   style={{ color: C.textSecondary }}
                 >
-                  FEATURED LIVE UNIT · T-101 · DRAG TO ORBIT
+                  FEATURED LIVE UNIT · DRAG TO ORBIT
                 </div>
                 <div
                   className="glass rounded-full px-3 py-1 font-mono text-[10.5px] font-bold"
@@ -221,10 +267,10 @@ export function ProcessXCover() {
                 </div>
               </div>
             </div>
-          </div>
+          </motion.div>
         </div>
 
-        {/* Compact Multi-Equipment Bay Strip */}
+        {/* Modular Equipment Bay Strip */}
         <section aria-label="ProcessX Equipment Bay">
           <div className="mb-2.5 flex items-center justify-between px-1">
             <span className="font-mono text-[10.5px] font-bold tracking-[0.16em]" style={{ color: C.textMuted }}>
@@ -235,7 +281,7 @@ export function ProcessXCover() {
             </span>
           </div>
 
-          <div className="grid grid-cols-1 gap-3 md:grid-cols-3">
+          <div className="grid grid-cols-1 gap-3.5 md:grid-cols-3">
             {EQUIPMENT_REGISTRY.map((item) => {
               const isLive = item.status === 'live';
               const isNext = item.status === 'next';
@@ -244,63 +290,75 @@ export function ProcessXCover() {
                 : isNext
                   ? C.statusRunning
                   : C.textMuted;
+              const accentRgb = isLive
+                ? '16, 185, 129'
+                : isNext
+                  ? '56, 189, 248'
+                  : '245, 158, 11';
 
               return (
-                <Link
+                <SpotlightCard
                   key={item.id}
-                  href={item.href}
-                  className="glass focus-ring hover-band group flex flex-col justify-between rounded-[18px] p-4 transition-transform hover:-translate-y-0.5"
+                  beam={isLive}
+                  accentRgb={accentRgb}
+                  className="h-full"
+                  style={{ borderRadius: '18px' }}
                 >
-                  <div>
-                    <div className="flex items-center justify-between gap-2">
-                      <span
-                        className="font-mono text-[11px] font-extrabold tracking-[0.12em]"
+                  <Link
+                    href={item.href}
+                    className="focus-ring flex h-full flex-col justify-between p-4"
+                  >
+                    <div>
+                      <div className="flex items-center justify-between gap-2">
+                        <span
+                          className="font-mono text-[11px] font-extrabold tracking-[0.12em]"
+                          style={{ color: C.textPrimary }}
+                        >
+                          {item.tag}
+                        </span>
+                        <span
+                          className="inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 font-mono text-[9.5px] font-bold tracking-[0.12em]"
+                          style={{
+                            borderColor: isLive ? C.chipBorder : C.glassBorder,
+                            backgroundColor: isLive ? C.chipBg : C.bgElevated,
+                            color: statusColor,
+                          }}
+                        >
+                          {isLive ? (
+                            <span className="h-1.5 w-1.5 rounded-full bg-emerald-500" aria-hidden="true" />
+                          ) : isNext ? (
+                            <Layers className="h-2.5 w-2.5" aria-hidden="true" />
+                          ) : (
+                            <Glasses className="h-2.5 w-2.5" aria-hidden="true" />
+                          )}
+                          {item.statusLabel}
+                        </span>
+                      </div>
+
+                      <h2
+                        className="font-display mt-2 text-[1.15rem] font-medium leading-snug"
                         style={{ color: C.textPrimary }}
                       >
-                        {item.tag}
-                      </span>
-                      <span
-                        className="inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 font-mono text-[9.5px] font-bold tracking-[0.12em]"
-                        style={{
-                          borderColor: isLive ? C.chipBorder : C.glassBorder,
-                          backgroundColor: isLive ? C.chipBg : C.bgElevated,
-                          color: statusColor,
-                        }}
-                      >
-                        {isLive ? (
-                          <span className="h-1.5 w-1.5 rounded-full bg-emerald-500" aria-hidden="true" />
-                        ) : isNext ? (
-                          <Layers className="h-2.5 w-2.5" aria-hidden="true" />
-                        ) : (
-                          <Glasses className="h-2.5 w-2.5" aria-hidden="true" />
-                        )}
-                        {item.statusLabel}
-                      </span>
+                        {item.name}
+                      </h2>
+
+                      <p className="mt-1 text-[12.5px] leading-relaxed" style={{ color: C.textSecondary }}>
+                        {item.systemSummary} · {item.physicsSummary}
+                      </p>
                     </div>
 
-                    <h2
-                      className="font-display mt-2 text-[1.15rem] font-medium leading-snug"
-                      style={{ color: C.textPrimary }}
+                    <div
+                      className="mt-3 flex items-center justify-between border-t pt-2.5 font-mono text-[10.5px] font-bold tracking-wider"
+                      style={{ borderColor: C.glassBorder, color: isLive ? C.accentPrimary : C.textMuted }}
                     >
-                      {item.name}
-                    </h2>
-
-                    <p className="mt-1 text-[12.5px] leading-relaxed" style={{ color: C.textSecondary }}>
-                      {item.systemSummary} · {item.physicsSummary}
-                    </p>
-                  </div>
-
-                  <div
-                    className="mt-3 flex items-center justify-between border-t pt-2.5 font-mono text-[10.5px] font-bold tracking-wider"
-                    style={{ borderColor: C.glassBorder, color: isLive ? C.accentPrimary : C.textMuted }}
-                  >
-                    <span>{isLive ? 'OPEN 3D LAB' : 'VIEW MODULE SPEC'}</span>
-                    <ArrowRight
-                      className="h-3.5 w-3.5 transition-transform group-hover:translate-x-0.5"
-                      aria-hidden="true"
-                    />
-                  </div>
-                </Link>
+                      <span>{isLive ? 'OPEN 3D LAB' : 'VIEW MODULE SPEC'}</span>
+                      <ArrowRight
+                        className="h-3.5 w-3.5 transition-transform group-hover:translate-x-0.5"
+                        aria-hidden="true"
+                      />
+                    </div>
+                  </Link>
+                </SpotlightCard>
               );
             })}
           </div>
