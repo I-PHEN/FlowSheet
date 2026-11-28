@@ -27,6 +27,7 @@ const _studioFloorCache: Partial<Record<'dark' | 'light', { map: THREE.CanvasTex
 const _gaugeDialCache = new Map<string, THREE.CanvasTexture>();
 let _flowStreakCache: THREE.CanvasTexture | null = null;
 let _softShadowCache: THREE.CanvasTexture | null = null;
+let _studioEnvCache: THREE.DataTexture | null = null;
 
 function mulberry32(seed: number) {
   let a = seed >>> 0;
@@ -524,6 +525,76 @@ export function createSoftShadowTexture(): THREE.CanvasTexture {
   return tex;
 }
 
+/**
+ * Lightweight 64x32 procedural equirectangular studio lighting dome (<1 ms CPU, zero 3D render pass).
+ * Replaces synchronous 30-mesh RoomEnvironment scene capture while preserving metallic reflections.
+ */
+export function createStudioEnvEquirectTexture(): THREE.DataTexture {
+  if (_studioEnvCache) return _studioEnvCache;
+
+  const w = 64;
+  const h = 32;
+  const data = new Uint8Array(w * h * 4);
+
+  for (let y = 0; y < h; y++) {
+    // DataTexture default flipY=false: y=0 maps to bottom (nadir), y=h-1 maps to top (zenith)
+    const v = y / (h - 1);
+    for (let x = 0; x < w; x++) {
+      const u = x / w;
+      const azim = u * Math.PI * 2;
+
+      let r = 24;
+      let g = 30;
+      let b = 38;
+
+      if (v >= 0.75) {
+        // Bright neutral-warm overhead softbox band
+        const topMix = (v - 0.75) / 0.25;
+        const rib = 0.88 + 0.12 * Math.cos(azim * 2);
+        r = (210 + 42 * topMix) * rib;
+        g = (206 + 42 * topMix) * rib;
+        b = (198 + 42 * topMix) * rib;
+      } else if (v >= 0.5) {
+        // Upper horizon + cool studio rim strips + warm key wrap
+        const t = (v - 0.5) / 0.25;
+        const coolRim = Math.pow(Math.max(0, Math.cos(azim - 2.3)), 4);
+        const warmKey = Math.pow(Math.max(0, Math.cos(azim + 0.7)), 3);
+        const rimBand = Math.exp(-Math.pow((t - 0.35) / 0.3, 2));
+        r = 78 + 85 * t + 72 * warmKey * rimBand + 40 * coolRim * rimBand;
+        g = 86 + 88 * t + 66 * warmKey * rimBand + 58 * coolRim * rimBand;
+        b = 98 + 90 * t + 54 * warmKey * rimBand + 84 * coolRim * rimBand;
+      } else if (v >= 0.42) {
+        // Neutral horizon transition band
+        const t = (v - 0.42) / 0.08;
+        r = 34 + 40 * t;
+        g = 40 + 44 * t;
+        b = 48 + 48 * t;
+      } else {
+        // Grounded slate/charcoal bounce below horizon
+        const floorFade = v / 0.42;
+        r = 16 + 18 * floorFade;
+        g = 20 + 20 * floorFade;
+        b = 26 + 22 * floorFade;
+      }
+
+      const idx = (y * w + x) * 4;
+      data[idx] = Math.max(0, Math.min(255, Math.round(r)));
+      data[idx + 1] = Math.max(0, Math.min(255, Math.round(g)));
+      data[idx + 2] = Math.max(0, Math.min(255, Math.round(b)));
+      data[idx + 3] = 255;
+    }
+  }
+
+  const tex = new THREE.DataTexture(data, w, h, THREE.RGBAFormat);
+  tex.mapping = THREE.EquirectangularReflectionMapping;
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.magFilter = THREE.LinearFilter;
+  tex.minFilter = THREE.LinearFilter;
+  tex.needsUpdate = true;
+  _studioEnvCache = tex;
+  return tex;
+}
+
 let _prewarmPromise: Promise<void> | null = null;
 let _prewarmedDark: boolean | null = null;
 
@@ -568,7 +639,7 @@ export interface IndustrialMaterialSet {
   boltSteel: THREE.MeshStandardMaterial;
   copperTube: THREE.MeshStandardMaterial;
   brass: THREE.MeshStandardMaterial;
-  glassShell: THREE.MeshPhysicalMaterial;
+  glassShell: THREE.MeshStandardMaterial;
   sightGlass: THREE.MeshStandardMaterial;
   insulatedJacket: THREE.MeshStandardMaterial;
   valveRed: THREE.MeshStandardMaterial;
@@ -581,7 +652,7 @@ export interface IndustrialMaterialSet {
   sieveMat: THREE.MeshStandardMaterial;
   castIron: THREE.MeshStandardMaterial;
   chromeBezel: THREE.MeshStandardMaterial;
-  xrayPipeGlass: THREE.MeshPhysicalMaterial;
+  xrayPipeGlass: THREE.MeshStandardMaterial;
   flowStreakTex: THREE.Texture;
   dispose: () => void;
 }
@@ -678,16 +749,14 @@ export function createIndustrialMaterialSet(dark: boolean): IndustrialMaterialSe
     envMapIntensity: 1.3,
   });
 
-  // Alpha-blended borosilicate glass (fast & optically clean over stacked trays)
-  const glassShell = new THREE.MeshPhysicalMaterial({
+  // Alpha-blended borosilicate glass (fast MeshStandardMaterial avoids clearcoat shader compile stall)
+  const glassShell = new THREE.MeshStandardMaterial({
     color: dark ? '#b8dcf8' : '#d6ebff',
     transparent: true,
-    opacity: 0.15,
-    roughness: 0.04,
-    metalness: 0.0,
-    clearcoat: 1.0,
-    clearcoatRoughness: 0.04,
-    envMapIntensity: 1.45,
+    opacity: dark ? 0.17 : 0.21,
+    roughness: 0.06,
+    metalness: 0.12,
+    envMapIntensity: 1.35,
     side: THREE.DoubleSide,
     depthWrite: false,
   });
@@ -781,15 +850,13 @@ export function createIndustrialMaterialSet(dark: boolean): IndustrialMaterialSe
     envMapIntensity: 1.6,
   });
 
-  const xrayPipeGlass = new THREE.MeshPhysicalMaterial({
+  const xrayPipeGlass = new THREE.MeshStandardMaterial({
     color: dark ? '#93c5fd' : '#64748b',
     transparent: true,
-    opacity: dark ? 0.22 : 0.26,
+    opacity: dark ? 0.24 : 0.28,
     roughness: 0.08,
-    metalness: 0.08,
-    clearcoat: 0.9,
-    clearcoatRoughness: 0.08,
-    envMapIntensity: 1.3,
+    metalness: 0.1,
+    envMapIntensity: 1.25,
     depthWrite: false,
   });
 

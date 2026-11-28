@@ -16,15 +16,20 @@ import {
   lazy,
   useCallback,
   useEffect,
+  useLayoutEffect,
   useMemo,
   useRef,
   useState,
 } from 'react';
 import * as THREE from 'three';
 import { Canvas, useFrame, useThree } from '@react-three/fiber';
-import { ContactShadows, OrbitControls } from '@react-three/drei';
-import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
-import { createSoftShadowTexture, createStudioFloorMaps } from '@/lib/three/pbr';
+import { OrbitControls } from '@react-three/drei';
+import { useDeviceGraphicsProfile } from '@/lib/three/deviceProfile';
+import {
+  createSoftShadowTexture,
+  createStudioEnvEquirectTexture,
+  createStudioFloorMaps,
+} from '@/lib/three/pbr';
 import {
   DEFAULT_OVERLAYS_3D,
   type CameraPreset,
@@ -65,31 +70,26 @@ function useStageTheme() {
   return theme;
 }
 
-/** RoomEnvironment PMREM + explicit studio background & fog. */
+/** Synchronous equirectangular studio PMREM + explicit background & fog before Frame 1. */
 const _pmremCache = new WeakMap<THREE.WebGLRenderer, THREE.Texture>();
 const NO_RAYCAST = () => null;
 
 function StudioEnvironment({ dark }: { dark: boolean }) {
   const get = useThree((s) => s.get);
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     const { gl, scene } = get();
     let envTex = _pmremCache.get(gl);
     if (!envTex) {
       const pmrem = new THREE.PMREMGenerator(gl);
-      const room = new RoomEnvironment();
-      const rt = pmrem.fromScene(room, 0.04);
+      const equirect = createStudioEnvEquirectTexture();
+      const rt = pmrem.fromEquirectangular(equirect);
       envTex = rt.texture;
       _pmremCache.set(gl, envTex);
-      room.dispose();
       pmrem.dispose();
     }
     scene.environment = envTex;
-    scene.environmentIntensity = dark ? 0.92 : 0.56;
-
-    return () => {
-      scene.environment = null;
-    };
+    scene.environmentIntensity = dark ? 0.95 : 0.62;
   }, [get, dark]);
 
   const bgHex = dark ? '#131A24' : '#B7C4D4';
@@ -104,17 +104,13 @@ function StudioEnvironment({ dark }: { dark: boolean }) {
 /** Unit-Ops High-Bay floor, raised containment skid pad, safety perimeter, and architectural backdrop. */
 function PilotBayEnvironment({
   dark,
-  ink,
-  showContactShadows = false,
   preview = false,
 }: {
   dark: boolean;
-  ink: string;
-  showContactShadows?: boolean;
   preview?: boolean;
 }) {
   const floorTex = useMemo(() => createStudioFloorMaps(dark), [dark]);
-  const softShadowTex = useMemo(() => (preview ? createSoftShadowTexture() : null), [preview]);
+  const softShadowTex = useMemo(() => createSoftShadowTexture(), []);
   const padColor = dark ? '#202834' : '#A9B8CB';
   const wallColor = dark ? '#18202A' : '#C8D4E2';
   const dadoColor = dark ? '#242F3D' : '#93A3B8';
@@ -139,18 +135,16 @@ function PilotBayEnvironment({
         <meshStandardMaterial color={padColor} roughness={0.78} metalness={0.08} />
       </mesh>
 
-      {/* Lightweight grounded soft shadow quad for preview renders (zero GPU shadow pass) */}
-      {preview && softShadowTex && (
-        <mesh position={[0.35, 0.0025, 0]} rotation={[-Math.PI / 2, 0, 0]} raycast={NO_RAYCAST}>
-          <planeGeometry args={[6.2, 3.2]} />
-          <meshBasicMaterial
-            map={softShadowTex}
-            transparent
-            opacity={dark ? 0.52 : 0.36}
-            depthWrite={false}
-          />
-        </mesh>
-      )}
+      {/* Zero-pass grounded soft shadow quad across preview & lab (replaces expensive ContactShadows FBO) */}
+      <mesh position={[0.35, 0.0025, 0]} rotation={[-Math.PI / 2, 0, 0]} raycast={NO_RAYCAST}>
+        <planeGeometry args={[6.2, 3.2]} />
+        <meshBasicMaterial
+          map={softShadowTex}
+          transparent
+          opacity={dark ? (preview ? 0.5 : 0.42) : preview ? 0.34 : 0.28}
+          depthWrite={false}
+        />
+      </mesh>
 
       {/* OSHA yellow safety perimeter border flush on containment pad edge */}
       <mesh position={[0.35, 0.002, 1.225]} raycast={NO_RAYCAST}>
@@ -188,87 +182,71 @@ function PilotBayEnvironment({
         ))}
       </group>
 
-      {showContactShadows && (
-        <ContactShadows
-          key={dark ? 'cs-dark' : 'cs-light'}
-          position={[0.35, 0.003, 0]}
-          opacity={dark ? 0.44 : 0.48}
-          scale={11}
-          blur={2.4}
-          far={4}
-          frames={1}
-          resolution={256}
-          color={ink}
-        />
-      )}
     </group>
   );
 }
 
-/** Key + Rim studio lights with dynamic shadow frustum fitted to OrbitControls target. */
+/** Static Key + Rim studio lights with fitted fixed shadow frustum (zero per-frame projection matrix churn). */
 function StudioLights({
-  controlsRef,
-  preview = false,
   dark = false,
   castShadows = true,
 }: {
-  controlsRef: React.RefObject<OrbitHandle | null>;
-  preview?: boolean;
   dark?: boolean;
   castShadows?: boolean;
 }) {
-  const sunRef = useRef<THREE.DirectionalLight>(null);
-  const { camera } = useThree();
-  const dirVec = useMemo(() => new THREE.Vector3(0.48, 0.85, 0.56).normalize(), []);
-
-  useFrame(() => {
-    if (preview) return;
-    const light = sunRef.current;
-    const ctrl = controlsRef.current;
-    if (!light || !ctrl) return;
-    const target = ctrl.target;
-    const dist = camera.position.distanceTo(target);
-    const ext = Math.max(2.4, Math.min(8.5, dist * 0.72));
-
-    light.position.copy(target).addScaledVector(dirVec, 11);
-    light.target.position.copy(target);
-    light.target.updateMatrixWorld();
-
-    const cam = light.shadow.camera;
-    if (Math.abs(cam.right - ext) > 0.2) {
-      cam.left = -ext;
-      cam.right = ext;
-      cam.top = ext;
-      cam.bottom = -ext;
-      cam.near = 1;
-      cam.far = 28;
-      cam.updateProjectionMatrix();
-    }
-  });
-
   return (
     <>
       <hemisphereLight args={[dark ? 0xffffff : 0xf4f8fc, dark ? 0x9aa4b0 : 0x4f5d70, dark ? 0.82 : 0.48]} />
       <directionalLight
-        ref={sunRef}
         position={[5.5, 9.5, 6.2]}
         intensity={dark ? 1.58 : 1.28}
         color={dark ? '#ffffff' : '#fffaf0'}
         castShadow={castShadows}
-        shadow-mapSize={preview ? [512, 512] : [1024, 1024]}
-        shadow-camera-left={-5.5}
-        shadow-camera-right={5.5}
-        shadow-camera-top={6.5}
-        shadow-camera-bottom={-3.5}
+        shadow-mapSize={[512, 512]}
+        shadow-camera-left={-3.4}
+        shadow-camera-right={3.8}
+        shadow-camera-top={6.4}
+        shadow-camera-bottom={-0.4}
         shadow-camera-near={1}
-        shadow-camera-far={28}
+        shadow-camera-far={24}
         shadow-bias={-0.0004}
         shadow-normalBias={0.025}
-        shadow-radius={3}
+        shadow-radius={2}
       />
       <directionalLight position={[-6, 4.5, -5.5]} intensity={dark ? 0.65 : 0.38} color="#dcecff" />
     </>
   );
+}
+
+/** Offsets camera optical center when a desktop side drawer occupies the right viewport. */
+function CameraViewportOffset({
+  preview,
+  drawerOffsetPx,
+}: {
+  preview: boolean;
+  drawerOffsetPx: number;
+}) {
+  const camera = useThree((s) => s.camera);
+  const size = useThree((s) => s.size);
+
+  useLayoutEffect(() => {
+    if (!(camera instanceof THREE.PerspectiveCamera)) return;
+    if (!preview && drawerOffsetPx > 0 && size.width >= 1024 && size.height > 0) {
+      camera.setViewOffset(
+        size.width,
+        size.height,
+        Math.round(drawerOffsetPx * 0.44),
+        0,
+        size.width,
+        size.height,
+      );
+    } else {
+      camera.clearViewOffset();
+    }
+    camera.updateProjectionMatrix();
+  }, [camera, size.width, size.height, preview, drawerOffsetPx]);
+
+  return null;
 }
 
 /** Smooth 1100 ms cubic-smoothstep camera preset tween that yields on user input. */
@@ -432,6 +410,8 @@ export interface ModelStageProps {
   onPartSelect?: (partId: string | null) => void;
   /** initial turntable — defaults false when presets are active */
   spin?: boolean;
+  /** Desktop side drawer width in px to optically center camera in free viewport */
+  drawerOffsetPx?: number;
 }
 
 export default function ModelStage({
@@ -454,29 +434,39 @@ export default function ModelStage({
   highlightedPartId = null,
   onPartSelect,
   spin = false,
+  drawerOffsetPx = 0,
 }: ModelStageProps) {
   const theme = useStageTheme();
+  const { isConstrained } = useDeviceGraphicsProfile();
+  const effectiveLowPower = lowPower || isConstrained;
   const effectiveShell: ShellMode = shellMode ?? (cutaway ? 'cutaway' : 'assembled');
   const [stoppedInPreview, setStoppedInPreview] = useState(false);
   const effectiveSpin = spin && !(preview && stoppedInPreview);
   const [hoveredPart, setHoveredPart] = useState<{ id: string; label: string } | null>(null);
   const [readyModelId, setReadyModelId] = useState<string | null>(null);
-  const [assembliesReadyModelId, setAssembliesReadyModelId] = useState<string | null>(null);
-  const [shadowsReady, setShadowsReady] = useState(false);
+  const [contextKey, setContextKey] = useState(0);
+  const [canvasEl, setCanvasEl] = useState<HTMLCanvasElement | null>(null);
   const isReady = readyModelId === model.id;
-  const needsDeferredAssemblies = model.component === 'distillation-column';
-  const assembliesReady = !needsDeferredAssemblies || assembliesReadyModelId === model.id;
   const controlsRef = useRef<OrbitHandle | null>(null);
   const stageContainerRef = useRef<HTMLDivElement>(null);
   const tooltipRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
-    if (!isReady || lowPower || preview) return;
-    const timer = window.setTimeout(() => setShadowsReady(true), 120);
-    return () => {
-      window.clearTimeout(timer);
+    if (!canvasEl) return;
+    const onLost = (e: Event) => {
+      e.preventDefault();
     };
-  }, [isReady, lowPower, preview]);
+    const onRestored = () => {
+      setReadyModelId(null);
+      setContextKey((k) => k + 1);
+    };
+    canvasEl.addEventListener('webglcontextlost', onLost, false);
+    canvasEl.addEventListener('webglcontextrestored', onRestored, false);
+    return () => {
+      canvasEl.removeEventListener('webglcontextlost', onLost, false);
+      canvasEl.removeEventListener('webglcontextrestored', onRestored, false);
+    };
+  }, [canvasEl]);
 
   // Notify new host route immediately when persistent WebGL stage is already live
   useEffect(() => {
@@ -496,9 +486,7 @@ export default function ModelStage({
     syncTouchAction();
     const raf = window.requestAnimationFrame(syncTouchAction);
     return () => window.cancelAnimationFrame(raf);
-  }, [preview, isReady]);
-
-  const showContactShadows = !lowPower && !preview && isReady && shadowsReady;
+  }, [preview, isReady, contextKey]);
 
   const stopPreviewSpin = useCallback(() => {
     if (preview) setStoppedInPreview(true);
@@ -521,10 +509,6 @@ export default function ModelStage({
     [onPartSelect],
   );
 
-  const handleAssembliesReady = useCallback(() => {
-    setAssembliesReadyModelId(model.id);
-  }, [model.id]);
-
   const handleSceneReady = useCallback(() => {
     setReadyModelId(model.id);
     onReady?.();
@@ -545,12 +529,12 @@ export default function ModelStage({
           overlays={overlays}
           trayExtractEnabled={trayExtractEnabled}
           preview={preview}
+          lowPower={effectiveLowPower}
           dark={theme.dark}
           selectedPartId={selectedPartId}
           highlightedPartId={highlightedPartId}
-          onPartSelect={handlePartSelect}
-          onPartHover={setHoveredPart}
-          onAssembliesReady={handleAssembliesReady}
+          onPartSelect={preview ? undefined : handlePartSelect}
+          onPartHover={preview ? undefined : setHoveredPart}
         />
       );
     }
@@ -567,10 +551,10 @@ export default function ModelStage({
   return (
     <div
       ref={stageContainerRef}
-      onPointerMove={handlePointerMove}
+      onPointerMove={preview ? undefined : handlePointerMove}
       className="relative h-full w-full overflow-hidden"
       style={{
-        cursor: hoveredPart ? 'pointer' : 'grab',
+        cursor: hoveredPart && !preview ? 'pointer' : 'grab',
         touchAction: preview ? 'pan-y' : 'none',
       }}
     >
@@ -578,37 +562,35 @@ export default function ModelStage({
         className={`h-full w-full transition-opacity duration-300 ${isReady ? 'opacity-100' : 'opacity-0'}`}
       >
         <Canvas
-          shadows="soft"
+          key={contextKey}
+          shadows={!effectiveLowPower && !preview ? 'percentage' : false}
           frameloop={paused && isReady ? 'never' : 'always'}
-          dpr={lowPower ? 1 : preview ? [1, 1.25] : [1, 1.4]}
+          dpr={effectiveLowPower ? 1 : preview ? [1, 1.2] : [1, 1.35]}
           camera={{ fov: initialFov, position: initialCamPos, near: 0.05, far: 80 }}
           gl={{
-            antialias: !lowPower,
+            antialias: !effectiveLowPower,
             preserveDrawingBuffer: false,
-            powerPreference: lowPower ? 'low-power' : 'high-performance',
+            powerPreference: effectiveLowPower ? 'default' : 'high-performance',
             toneMapping: THREE.ACESFilmicToneMapping,
             toneMappingExposure: 0.94,
             outputColorSpace: THREE.SRGBColorSpace,
           }}
           style={{ touchAction: preview ? 'pan-y' : 'none' }}
+          onCreated={({ gl }) => setCanvasEl(gl.domElement)}
           onPointerDown={stopPreviewSpin}
           onWheel={preview ? undefined : stopPreviewSpin}
           onPointerMissed={() => handlePartSelect(null)}
         >
           <StudioEnvironment dark={theme.dark} />
           <StudioLights
-            controlsRef={controlsRef}
-            preview={preview}
             dark={theme.dark}
-            castShadows={!lowPower && !preview}
+            castShadows={!effectiveLowPower && !preview}
           />
 
           {renderEquipment()}
 
           <PilotBayEnvironment
             dark={theme.dark}
-            ink={theme.ink}
-            showContactShadows={showContactShadows}
             preview={preview}
           />
 
@@ -635,9 +617,11 @@ export default function ModelStage({
             onUserInteract={stopPreviewSpin}
           />
 
+          <CameraViewportOffset preview={preview} drawerOffsetPx={drawerOffsetPx} />
+
           <SceneReadyNotifier
             key={model.id}
-            readyToSignal={assembliesReady}
+            readyToSignal
             onReady={handleSceneReady}
           />
         </Canvas>
@@ -649,7 +633,7 @@ export default function ModelStage({
       <div
         ref={tooltipRef}
         className={`pointer-events-none absolute left-0 top-0 z-50 whitespace-nowrap rounded-full border px-3 py-1 font-mono text-[10px] font-bold tracking-[0.12em] shadow-md transition-opacity duration-75 ${
-          isReady && hoveredPart ? 'opacity-100' : 'opacity-0'
+          isReady && !preview && hoveredPart ? 'opacity-100' : 'opacity-0'
         }`}
         style={{
           background: theme.dark ? 'rgba(18, 24, 33, 0.96)' : 'rgba(255, 255, 255, 0.97)',

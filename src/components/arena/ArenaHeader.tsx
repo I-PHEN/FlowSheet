@@ -2,7 +2,7 @@
 
 import type { ReactNode } from 'react';
 import Link from 'next/link';
-import { ArrowLeft, Cpu, PanelRight, PanelRightClose } from 'lucide-react';
+import { ArrowLeft, Cpu, MessageSquare, PanelRight, PanelRightClose } from 'lucide-react';
 import { ProcessXMark } from '@/components/brand/ProcessXMark';
 import { ThemeToggle } from '@/components/ThemeToggle';
 import type { ArenaMode } from '@/lib/arena/types';
@@ -26,6 +26,7 @@ export interface ArenaHeaderProps {
   onToggleLowPower: () => void;
   drawerBadgeText?: string | null;
   drawerBadgeTone?: 'warning' | 'chip';
+  onOpenFeedback?: () => void;
 }
 
 export function ArenaHeader({
@@ -39,12 +40,13 @@ export function ArenaHeader({
   onToggleLowPower,
   drawerBadgeText = null,
   drawerBadgeTone = 'chip',
+  onOpenFeedback,
 }: ArenaHeaderProps) {
   return (
-    <header className="pointer-events-none absolute inset-x-3 top-3 z-30 flex flex-nowrap items-center justify-between gap-2">
+    <header className="pointer-events-none absolute inset-x-2.5 top-2.5 z-30 flex flex-nowrap items-center justify-between gap-1.5 sm:inset-x-3 sm:top-3 sm:gap-2">
       {/* Left: Brand Pill + Live Equipment Telemetry Slot */}
-      <div className="flex min-w-0 items-center gap-2">
-        <div className="glass pointer-events-auto inline-flex h-[40px] shrink-0 items-center gap-2 rounded-full pl-1.5 pr-3.5">
+      <div className="flex min-w-0 items-center gap-1.5 sm:gap-2">
+        <div className="glass pointer-events-auto inline-flex h-[38px] shrink-0 items-center gap-1.5 rounded-full pl-1 pr-2 sm:h-[40px] sm:gap-2 sm:pl-1.5 sm:pr-3.5">
           <Link
             href="/"
             aria-label="Back to ProcessX cover"
@@ -58,7 +60,10 @@ export function ArenaHeader({
             <ArrowLeft className="h-3.5 w-3.5" aria-hidden="true" />
           </Link>
           <ProcessXMark size={20} className="shrink-0" />
-          <span className="font-display text-[17px] font-medium tracking-tight" style={{ color: C.textPrimary }}>
+          <span
+            className="font-display hidden text-[17px] font-medium tracking-tight min-[420px]:inline"
+            style={{ color: C.textPrimary }}
+          >
             ProcessX
           </span>
           <span
@@ -78,7 +83,7 @@ export function ArenaHeader({
 
       {/* Center: 4 Intent-Driven Mode Switcher */}
       <nav
-        className="glass pointer-events-auto flex h-[40px] shrink-0 items-center overflow-hidden rounded-full p-1 font-mono text-[11px] font-bold tracking-[0.08em]"
+        className="glass pointer-events-auto flex h-[38px] shrink-0 items-center overflow-hidden rounded-full p-0.5 font-mono text-[10px] font-bold tracking-[0.07em] sm:h-[40px] sm:p-1 sm:text-[11px] sm:tracking-[0.08em]"
         aria-label="ProcessX lab modes"
       >
         {MODES.map((m) => {
@@ -89,7 +94,7 @@ export function ArenaHeader({
               type="button"
               onClick={() => onModeChange(m.id)}
               aria-current={active ? 'page' : undefined}
-              className="focus-ring rounded-full px-2.5 py-1.5 transition-colors sm:px-3.5"
+              className="focus-ring rounded-full px-2 py-1 transition-colors sm:px-3.5 sm:py-1.5"
               style={{
                 backgroundColor: active ? C.accentPrimary : 'transparent',
                 color: active ? C.onAccentPrimary : C.textSecondary,
@@ -101,13 +106,14 @@ export function ArenaHeader({
         })}
       </nav>
 
-      {/* Right: Workbench Drawer, Eco 60 FPS, Theme */}
-      <div className="pointer-events-auto flex shrink-0 items-center gap-2">
+      {/* Right: Workbench Drawer, Feedback, Eco 60 FPS, Theme */}
+      <div className="pointer-events-auto flex shrink-0 items-center gap-1.5 sm:gap-2">
         <button
           type="button"
           onClick={onToggleDrawer}
           aria-pressed={drawerOpen}
-          className="glass focus-ring hover-band inline-flex h-[40px] items-center gap-1.5 rounded-full px-3.5 font-mono text-[10.5px] font-bold tracking-[0.08em]"
+          aria-label="Toggle engineering workbench"
+          className="glass focus-ring hover-band inline-flex h-[38px] items-center gap-1.5 rounded-full px-2.5 font-mono text-[10.5px] font-bold tracking-[0.08em] sm:h-[40px] sm:px-3.5"
           style={{
             color: drawerOpen ? C.accentPrimary : C.textPrimary,
             borderColor: drawerOpen ? C.accentPrimary : undefined,
@@ -132,12 +138,28 @@ export function ArenaHeader({
           )}
         </button>
 
+        {onOpenFeedback && (
+          <button
+            type="button"
+            onClick={onOpenFeedback}
+            title="Send quick feedback via WhatsApp"
+            className="glass focus-ring hover-band hidden h-[40px] items-center gap-1.5 rounded-full px-3 font-mono text-[10.5px] font-bold tracking-[0.08em] sm:inline-flex"
+            style={{
+              color: '#25D366',
+              borderColor: C.glassBorder,
+            }}
+          >
+            <MessageSquare className="h-3.5 w-3.5" aria-hidden="true" />
+            <span className="hidden lg:inline">FEEDBACK</span>
+          </button>
+        )}
+
         <button
           type="button"
           onClick={onToggleLowPower}
           aria-pressed={lowPower}
           title="Low-power 60 FPS graphics profile (disables soft shadows & caps pixel ratio)"
-          className="glass focus-ring hover-band inline-flex h-[40px] items-center gap-1.5 rounded-full px-3 font-mono text-[10.5px] font-bold tracking-[0.08em]"
+          className="glass focus-ring hover-band hidden h-[40px] items-center gap-1.5 rounded-full px-3 font-mono text-[10.5px] font-bold tracking-[0.08em] sm:inline-flex"
           style={{
             color: lowPower ? C.statusSuccess : C.textSecondary,
             borderColor: lowPower ? C.statusSuccess : undefined,

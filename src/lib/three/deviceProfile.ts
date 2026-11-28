@@ -1,0 +1,62 @@
+'use client';
+
+import { useSyncExternalStore } from 'react';
+
+export interface DeviceGraphicsProfile {
+  isMobile: boolean;
+  isConstrained: boolean;
+}
+
+const SSR_PROFILE: DeviceGraphicsProfile = {
+  isMobile: false,
+  isConstrained: false,
+};
+
+let cachedProfile: DeviceGraphicsProfile = SSR_PROFILE;
+
+function computeProfile(): DeviceGraphicsProfile {
+  if (typeof window === 'undefined') return SSR_PROFILE;
+
+  const narrow = window.matchMedia?.('(max-width: 767px)').matches ?? false;
+  const coarse = window.matchMedia?.('(pointer: coarse)').matches ?? false;
+  const isMobile = narrow || coarse;
+
+  const nav = navigator as Navigator & { deviceMemory?: number };
+  const lowMem = typeof nav.deviceMemory === 'number' && nav.deviceMemory <= 4;
+  const lowCores =
+    typeof navigator.hardwareConcurrency === 'number' && navigator.hardwareConcurrency <= 4;
+  const isConstrained = isMobile || lowMem || lowCores;
+
+  if (
+    cachedProfile !== SSR_PROFILE &&
+    cachedProfile.isMobile === isMobile &&
+    cachedProfile.isConstrained === isConstrained
+  ) {
+    return cachedProfile;
+  }
+
+  cachedProfile = { isMobile, isConstrained };
+  return cachedProfile;
+}
+
+export function getDeviceGraphicsProfile(): DeviceGraphicsProfile {
+  return computeProfile();
+}
+
+function subscribeProfile(onStoreChange: () => void): () => void {
+  if (typeof window === 'undefined' || !window.matchMedia) return () => {};
+  const mqWidth = window.matchMedia('(max-width: 767px)');
+  const mqPointer = window.matchMedia('(pointer: coarse)');
+  const handleChange = () => onStoreChange();
+
+  mqWidth.addEventListener('change', handleChange);
+  mqPointer.addEventListener('change', handleChange);
+  return () => {
+    mqWidth.removeEventListener('change', handleChange);
+    mqPointer.removeEventListener('change', handleChange);
+  };
+}
+
+export function useDeviceGraphicsProfile(): DeviceGraphicsProfile {
+  return useSyncExternalStore(subscribeProfile, computeProfile, () => SSR_PROFILE);
+}

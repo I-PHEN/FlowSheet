@@ -10,11 +10,27 @@ export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
 
 export async function POST(req: Request) {
-  const quota = checkRateLimit(`tutor:${requestClientKey(req)}`, 60, 60_000);
-  if (!quota.allowed) {
+  const clientKey = requestClientKey(req);
+  const dailyQuota = checkRateLimit(`tutor:daily:${clientKey}`, 20, 86_400_000);
+  if (!dailyQuota.allowed) {
     return Response.json(
-      { error: 'Rate limit exceeded for Gibbs tutor. Please wait a moment.' },
-      { status: 429, headers: { 'Retry-After': String(quota.retryAfterSeconds) } },
+      {
+        error:
+          'Gibbs AI daily demo cap reached (20 turns). All 3D physics sliders, McCabe–Thiele diagrams, Guided Chapters, and Autopsy cases remain 100% live.',
+        code: 'TUTOR_CAP',
+      },
+      { status: 429, headers: { 'Retry-After': String(dailyQuota.retryAfterSeconds) } },
+    );
+  }
+
+  const burstQuota = checkRateLimit(`tutor:burst:${clientKey}`, 8, 60_000);
+  if (!burstQuota.allowed) {
+    return Response.json(
+      {
+        error: 'Gibbs tutor burst limit reached. Please wait a moment before sending another prompt.',
+        code: 'TUTOR_BURST',
+      },
+      { status: 429, headers: { 'Retry-After': String(burstQuota.retryAfterSeconds) } },
     );
   }
 

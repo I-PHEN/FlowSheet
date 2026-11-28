@@ -6,10 +6,12 @@ import { motion, useReducedMotion } from 'framer-motion';
 import {
   ArrowRight,
   BookOpen,
+  Box,
   CheckCircle2,
   Cpu,
   FlaskConical,
   Glasses,
+  Laptop,
   Layers,
   MessageSquare,
   Mic,
@@ -29,16 +31,28 @@ import { SpotlightCard } from '@/components/ui/spotlight-card';
 import { EQUIPMENT_REGISTRY } from '@/lib/arena/equipmentRegistry';
 import { C } from '@/lib/design/tokens';
 import { resultTo3dState } from '@/lib/distillation/knowledge';
-import { getDistillationPresets } from '@/lib/distillation/presets';
 import { BASELINE_INPUT } from '@/lib/distillation/schema';
 import { solveDistillation } from '@/lib/distillation/solver';
-import { DISTILLATION_MODEL_ENTRY } from '@/lib/three/types';
+import { useDeviceGraphicsProfile } from '@/lib/three/deviceProfile';
+import { type CameraPreset, DISTILLATION_MODEL_ENTRY } from '@/lib/three/types';
 
 const HERO_EASE = [0.22, 1, 0.36, 1] as const;
 
+const HERO_OVERVIEW_PRESET: CameraPreset[] = [
+  {
+    id: 'overview',
+    label: 'Overview',
+    position: [1.55, 3.05, 9.4],
+    target: [0.55, 2.75, 0],
+    fov: 35,
+  },
+];
+
 export function ProcessXCover() {
   const persistentReady = usePersistentStageReady();
-  const [mountStage, setMountStage] = useState(() => persistentReady);
+  const { isMobile } = useDeviceGraphicsProfile();
+  const [desktopIdleReady, setDesktopIdleReady] = useState(() => persistentReady);
+  const [userRequested3d, setUserRequested3d] = useState(false);
   const [stageReadyLocal, setStageReadyLocal] = useState(() => persistentReady);
   const [hideHud, setHideHud] = useState(false);
   const [feedbackOpen, setFeedbackOpen] = useState(false);
@@ -47,25 +61,61 @@ export function ProcessXCover() {
   const stageBoxRef = useRef<HTMLDivElement>(null);
   const reducedMotion = useReducedMotion();
 
+  const mountStage = persistentReady || (!isMobile && desktopIdleReady) || userRequested3d;
   const stageReady = stageReadyLocal || persistentReady;
 
   const baseline = useMemo(() => solveDistillation(BASELINE_INPUT), []);
   const distillState = useMemo(() => resultTo3dState(baseline), [baseline]);
-  const presets = useMemo(
-    () => [getDistillationPresets(BASELINE_INPUT.feedStage, BASELINE_INPUT.stages)[0]],
-    [],
-  );
 
-  // Mount shared 3D stage right after first paint via startTransition (0 artificial wait)
+  // Prewarm textures in idle window + defer desktop 3D stage mount ~320ms so initial paint & scroll never hitch
   useEffect(() => {
-    const raf = window.requestAnimationFrame(() => {
+    const hudRaf = window.requestAnimationFrame(() => {
       if (new URLSearchParams(window.location.search).get('hud') === '0') {
         setHideHud(true);
       }
-      startTransition(() => setMountStage(true));
     });
-    return () => window.cancelAnimationFrame(raf);
-  }, []);
+
+    if (isMobile || persistentReady) {
+      return () => window.cancelAnimationFrame(hudRaf);
+    }
+
+    let cancelled = false;
+    let idleId: number | null = null;
+    const win = window as Window & {
+      requestIdleCallback?: (cb: () => void, opts?: { timeout: number }) => number;
+      cancelIdleCallback?: (id: number) => void;
+    };
+
+    const timer = window.setTimeout(() => {
+      const startBoot = () => {
+        if (cancelled) return;
+        const dark = document.documentElement.classList.contains('dark');
+        void import('@/lib/three/pbr')
+          .then((m) => m.prewarmIndustrialTextures(dark))
+          .catch(() => undefined)
+          .finally(() => {
+            if (!cancelled) {
+              startTransition(() => setDesktopIdleReady(true));
+            }
+          });
+      };
+
+      if (typeof win.requestIdleCallback === 'function') {
+        idleId = win.requestIdleCallback(startBoot, { timeout: 600 });
+      } else {
+        startBoot();
+      }
+    }, 320);
+
+    return () => {
+      cancelled = true;
+      window.cancelAnimationFrame(hudRaf);
+      window.clearTimeout(timer);
+      if (idleId !== null && typeof win.cancelIdleCallback === 'function') {
+        win.cancelIdleCallback(idleId);
+      }
+    };
+  }, [isMobile, persistentReady]);
 
   // Pause 3D render loop when scrolled off-screen or tab is backgrounded
   useEffect(() => {
@@ -297,13 +347,22 @@ export function ProcessXCover() {
                 xD {(baseline.xD * 100).toFixed(1)}% · {baseline.inputs.stages} stages
               </span>
             </motion.div>
+
+            <motion.p
+              {...reveal(0.185)}
+              className="mt-2.5 flex items-center gap-1.5 font-mono text-[10.5px] md:hidden"
+              style={{ color: C.textMuted }}
+            >
+              <Laptop className="h-3 w-3 shrink-0" style={{ color: C.accentPrimary }} aria-hidden="true" />
+              Best experienced on a laptop or desktop · Mobile Eco 3D enabled
+            </motion.p>
           </div>
 
           {/* Right Column: 0ms Photorealistic Backdrop + Persistent Live WebGL Stage */}
           <motion.div {...reveal(0.06)} className="lg:col-span-7">
             <div
               ref={stageBoxRef}
-              className="glass-strong relative h-[410px] w-full overflow-hidden rounded-[26px] sm:h-[495px] lg:h-[545px]"
+              className="glass-strong relative h-[340px] w-full overflow-hidden rounded-[26px] sm:h-[470px] lg:h-[545px]"
               aria-label="Interactive 3D distillation column preview"
             >
               {/* Top specular hairline sheen */}
@@ -329,7 +388,7 @@ export function ProcessXCover() {
                     shellMode="cutaway"
                     colorMode="composition"
                     distillState={distillState}
-                    cameraPresets={presets}
+                    cameraPresets={HERO_OVERVIEW_PRESET}
                     activePresetId="overview"
                     spin={!hideHud}
                   />
@@ -355,12 +414,24 @@ export function ProcessXCover() {
 
                   {/* Minimal bottom HUD telemetry bar */}
                   <div className="pointer-events-none absolute inset-x-4 bottom-4 z-20 flex flex-wrap items-center justify-between gap-2">
-                    <div
-                      className="glass rounded-full px-3 py-1 font-mono text-[10.5px] font-bold tracking-[0.12em]"
-                      style={{ color: C.textSecondary }}
-                    >
-                      FEATURED LIVE UNIT · DRAG TO ORBIT
-                    </div>
+                    {isMobile && !mountStage ? (
+                      <button
+                        type="button"
+                        onClick={() => setUserRequested3d(true)}
+                        className="glass-strong focus-ring hover-band pointer-events-auto inline-flex items-center gap-1.5 rounded-full px-3.5 py-1.5 font-mono text-[10.5px] font-bold tracking-[0.11em]"
+                        style={{ color: C.accentPrimary, borderColor: C.chipBorder }}
+                      >
+                        <Box className="h-3.5 w-3.5" aria-hidden="true" />
+                        TAP FOR LIVE 3D
+                      </button>
+                    ) : (
+                      <div
+                        className="glass rounded-full px-3 py-1 font-mono text-[10.5px] font-bold tracking-[0.12em]"
+                        style={{ color: C.textSecondary }}
+                      >
+                        FEATURED LIVE UNIT · DRAG TO ORBIT
+                      </div>
+                    )}
                     <div
                       className="glass rounded-full px-3 py-1 font-mono text-[10.5px] font-bold"
                       style={{ color: C.textPrimary }}

@@ -18,6 +18,7 @@ import {
   usePersistentStageReady,
 } from '@/components/three/PersistentStageProvider';
 import { StageLoader } from '@/components/three/StageLoader';
+import { useDeviceGraphicsProfile } from '@/lib/three/deviceProfile';
 import autopsyCatalogJson from '@/data/distillation/autopsy-cases.json';
 import guideCatalogJson from '@/data/distillation/guide-chapters.json';
 import quizCatalogJson from '@/data/distillation/quiz-items.json';
@@ -57,11 +58,14 @@ function parseInitialMode(raw: string | null): LabMode {
 export function DistillationLabArena() {
   const searchParams = useSearchParams();
   const initialMode = parseInitialMode(searchParams.get('mode'));
+  const { isMobile, isConstrained } = useDeviceGraphicsProfile();
 
   const [mode, setMode] = useState<LabMode>(initialMode);
-  const [drawerOpen, setDrawerOpen] = useState<boolean>(true);
+  const [drawerOverride, setDrawerOverride] = useState<boolean | null>(null);
   const [workbenchTab, setWorkbenchTab] = useState<WorkbenchTab>('operate');
-  const [lowPower, setLowPower] = useState<boolean>(false);
+  const [lowPowerOverride, setLowPowerOverride] = useState<boolean | null>(null);
+  const drawerOpen = drawerOverride ?? !isMobile;
+  const lowPower = lowPowerOverride ?? isConstrained;
 
   const [input, setInput] = useState<DistillationInput>(BASELINE_INPUT);
   const [baselineInput, setBaselineInput] = useState<DistillationInput | null>(null);
@@ -72,7 +76,7 @@ export function DistillationLabArena() {
   const [overlays, setOverlays] = useState<StageOverlays3D>(DEFAULT_OVERLAYS_3D);
   const [selectedPartId, setSelectedPartId] = useState<string | null>(null);
   const [trayExtractEnabled, setTrayExtractEnabled] = useState<boolean>(true);
-  const [inspectorOpen, setInspectorOpen] = useState<boolean>(true);
+  const [inspectorOpen, setInspectorOpen] = useState<boolean>(false);
   const [activePresetId, setActivePresetId] = useState<string>('overview');
   const [focusNonce, setFocusNonce] = useState<number>(0);
 
@@ -104,6 +108,7 @@ export function DistillationLabArena() {
 
   const inputRef = useRef(input);
   const modeRef = useRef(mode);
+  const isMobileRef = useRef(isMobile);
   const animRafRef = useRef<number | null>(null);
   const highlightTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
@@ -114,6 +119,10 @@ export function DistillationLabArena() {
   useEffect(() => {
     modeRef.current = mode;
   }, [mode]);
+
+  useEffect(() => {
+    isMobileRef.current = isMobile;
+  }, [isMobile]);
 
   useEffect(() => {
     return () => {
@@ -173,7 +182,8 @@ export function DistillationLabArena() {
   const handleModeChange = useCallback(
     (nextMode: LabMode) => {
       setMode(nextMode);
-      setDrawerOpen(true);
+      setDrawerOverride(true);
+      if (isMobileRef.current) setInspectorOpen(false);
       setWorkbenchTab('operate');
       setViewingBaseline(false);
       if (nextMode === 'guide') {
@@ -189,6 +199,7 @@ export function DistillationLabArena() {
   const handleSelectPart = useCallback((id: string | null) => {
     setSelectedPartId(id);
     if (id) {
+      if (isMobileRef.current) setDrawerOverride(false);
       setInspectorOpen(true);
       setTrayExtractEnabled(true);
       const rec = getComponentRecord(id, displayedResultRef.current);
@@ -201,7 +212,8 @@ export function DistillationLabArena() {
 
   const handleOpenProvenance = useCallback((provId: string) => {
     setFocusedProvenanceId(provId);
-    setDrawerOpen(true);
+    setDrawerOverride(true);
+    if (isMobileRef.current) setInspectorOpen(false);
     setWorkbenchTab('provenance');
   }, []);
 
@@ -241,7 +253,9 @@ export function DistillationLabArena() {
     });
 
     setViewingBaseline(false);
-    setDrawerOpen(true);
+    if (!isMobileRef.current) {
+      setDrawerOverride(true);
+    }
     setWorkbenchTab('operate');
     if (modeRef.current === 'guide') {
       setMode('lab');
@@ -330,18 +344,21 @@ export function DistillationLabArena() {
           setTrayExtractEnabled(action.trayExtractEnabled);
         }
         if (action.workbenchTab) {
-          setDrawerOpen(true);
+          setDrawerOverride(true);
+          if (isMobileRef.current) setInspectorOpen(false);
           setWorkbenchTab(action.workbenchTab);
         }
         if (action.focusedProvenanceId) {
           setFocusedProvenanceId(action.focusedProvenanceId);
-          setDrawerOpen(true);
+          setDrawerOverride(true);
+          if (isMobileRef.current) setInspectorOpen(false);
           setWorkbenchTab('provenance');
         }
         let implicitPreset: string | undefined;
         if (action.selectPartId !== undefined) {
           setSelectedPartId(action.selectPartId);
           if (action.selectPartId) {
+            if (isMobileRef.current) setDrawerOverride(false);
             setInspectorOpen(true);
             setTrayExtractEnabled(true);
             const rec = getComponentRecord(action.selectPartId, displayedResultRef.current);
@@ -359,14 +376,16 @@ export function DistillationLabArena() {
       if (action.kind === 'navigate_mode') {
         if (action.mode === 'guide') {
           setMode('guide');
-          setDrawerOpen(true);
+          setDrawerOverride(true);
+          if (isMobileRef.current) setInspectorOpen(false);
           setWorkbenchTab('operate');
           const ch =
             guideCatalog.chapters[action.chapterIndex ?? chapterIndex] ?? guideCatalog.chapters[0];
           applyGuideChapter(ch.index - 1, ch);
         } else if (action.mode === 'autopsy') {
           setMode('autopsy');
-          setDrawerOpen(true);
+          setDrawerOverride(true);
+          if (isMobileRef.current) setInspectorOpen(false);
           setWorkbenchTab('operate');
           if (action.autopsyCaseId) {
             const ac = autopsyCatalog.cases.find((c) => c.id === action.autopsyCaseId);
@@ -374,7 +393,8 @@ export function DistillationLabArena() {
           }
         } else if (action.mode === 'quiz') {
           setMode('quiz');
-          setDrawerOpen(true);
+          setDrawerOverride(true);
+          if (isMobileRef.current) setInspectorOpen(false);
           setWorkbenchTab('operate');
           if (action.quizItemId) {
             const qi = quizCatalog.items.find((q) => q.id === action.quizItemId);
@@ -460,6 +480,7 @@ export function DistillationLabArena() {
             overlays={overlays}
             trayExtractEnabled={trayExtractEnabled}
             lowPower={lowPower}
+            drawerOffsetPx={drawerOpen ? 364 : 0}
             cameraPresets={cameraPresets}
             activePresetId={activePresetId}
             focusNonce={focusNonce}
@@ -480,9 +501,13 @@ export function DistillationLabArena() {
           />
         ),
         drawerOpen,
-        onToggleDrawer: () => setDrawerOpen((v) => !v),
+        onToggleDrawer: () => {
+          const next = !drawerOpen;
+          setDrawerOverride(next);
+          if (isMobile && next) setInspectorOpen(false);
+        },
         lowPower,
-        onToggleLowPower: () => setLowPower((v) => !v),
+        onToggleLowPower: () => setLowPowerOverride(!lowPower),
         drawerBadgeText,
         drawerBadgeTone,
         onOpenFeedback: () => setFeedbackOpen(true),
@@ -504,7 +529,7 @@ export function DistillationLabArena() {
       workbenchSlot={
         <WorkbenchDrawer
           open={drawerOpen}
-          onClose={() => setDrawerOpen(false)}
+          onClose={() => setDrawerOverride(false)}
           mode={mode}
           tab={workbenchTab}
           onTabChange={setWorkbenchTab}
@@ -577,7 +602,10 @@ export function DistillationLabArena() {
         />
       }
       inspectorOpen={inspectorOpen}
-      onOpenInspector={() => setInspectorOpen(true)}
+      onOpenInspector={() => {
+        if (isMobile) setDrawerOverride(false);
+        setInspectorOpen(true);
+      }}
       copilotSlot={
         <GibbsVoiceBar
           context={gibbsUiContext}

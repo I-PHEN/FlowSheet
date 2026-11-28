@@ -25,15 +25,15 @@ export function ArenaBottomDock({
 }: ArenaBottomDockProps) {
   return (
     <div
-      className={`pointer-events-none absolute bottom-3 left-3 z-30 flex flex-col items-center gap-1.5 ${
-        drawerOpen ? 'lg:right-[396px]' : 'right-3'
+      className={`pointer-events-none absolute bottom-3 left-3 z-30 flex flex-col items-center gap-1 ${
+        drawerOpen ? 'md:right-[368px] xl:right-[388px]' : 'right-3'
       }`}
     >
       {copilotSlot}
 
       {cameraPresets.length > 0 && (
         <div
-          className="glass pointer-events-auto flex max-w-[92vw] overflow-x-auto rounded-full font-mono text-[10.5px] font-extrabold tracking-[0.08em]"
+          className="glass no-scrollbar pointer-events-auto flex max-w-[92vw] overflow-x-auto rounded-full font-mono text-[10px] font-extrabold tracking-[0.08em]"
           role="group"
           aria-label="Camera presets"
         >
@@ -43,7 +43,7 @@ export function ArenaBottomDock({
               type="button"
               onClick={() => onSelectPreset(p.id)}
               aria-pressed={activePresetId === p.id}
-              className={`focus-ring whitespace-nowrap px-3.5 py-1.5 transition-colors ${idx > 0 ? 'border-l' : ''}`}
+              className={`focus-ring whitespace-nowrap px-3 py-1 transition-colors ${idx > 0 ? 'border-l' : ''}`}
               style={{
                 borderColor: C.glassBorder,
                 backgroundColor: activePresetId === p.id ? C.bgElevated : 'transparent',

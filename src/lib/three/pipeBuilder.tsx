@@ -17,6 +17,8 @@ import * as THREE from 'three';
 import { mergeStaticParts } from './geometryMerge';
 import { createGaugeDialTexture, type IndustrialMaterialSet } from './pbr';
 
+const NO_RAYCAST = () => null;
+
 /** Builds a smooth filleted CurvePath TubeGeometry from 3D waypoints. */
 export function buildFilletedPipeGeo(
   points: ReadonlyArray<[number, number, number]>,
@@ -143,9 +145,9 @@ export function BoltedFlangeRing({
 
   return (
     <group position={position} quaternion={quat}>
-      <mesh geometry={geos.flangeSteel} material={mats.flangeSteel} receiveShadow />
-      <mesh geometry={geos.gasket} material={mats.gasketDark} />
-      <mesh geometry={geos.bolts} material={mats.boltSteel} />
+      <mesh geometry={geos.flangeSteel} material={mats.flangeSteel} receiveShadow raycast={NO_RAYCAST} />
+      <mesh geometry={geos.gasket} material={mats.gasketDark} raycast={NO_RAYCAST} />
+      <mesh geometry={geos.bolts} material={mats.boltSteel} raycast={NO_RAYCAST} />
     </group>
   );
 }
@@ -219,9 +221,9 @@ export function FlangedPipe({
       <mesh
         geometry={geo}
         material={pipeMat}
-        castShadow={!xray}
         receiveShadow={!xray}
         renderOrder={xray ? 6 : 0}
+        raycast={NO_RAYCAST}
       />
       {flangeStart && stablePoints.length >= 2 && (
         <BoltedFlangeRing position={stablePoints[0]} direction={startDir} pipeRadius={radius} mats={mats} />
@@ -376,13 +378,13 @@ export function HandwheelValve({
 
   return (
     <group position={position} quaternion={basisQuat}>
-      <mesh geometry={geos.castIron} material={mats.castIron} receiveShadow />
-      <mesh geometry={geos.flangeSteel} material={mats.flangeSteel} />
-      <mesh geometry={geos.gasket} material={mats.gasketDark} />
-      <mesh geometry={geos.bolts} material={mats.boltSteel} />
-      <mesh geometry={geos.brass} material={mats.brass} />
-      <mesh geometry={geos.stem} material={mats.stainlessMachinedRim} />
-      <mesh geometry={geos.valveRed} material={mats.valveRed} />
+      <mesh geometry={geos.castIron} material={mats.castIron} receiveShadow raycast={NO_RAYCAST} />
+      <mesh geometry={geos.flangeSteel} material={mats.flangeSteel} raycast={NO_RAYCAST} />
+      <mesh geometry={geos.gasket} material={mats.gasketDark} raycast={NO_RAYCAST} />
+      <mesh geometry={geos.bolts} material={mats.boltSteel} raycast={NO_RAYCAST} />
+      <mesh geometry={geos.brass} material={mats.brass} raycast={NO_RAYCAST} />
+      <mesh geometry={geos.stem} material={mats.stainlessMachinedRim} raycast={NO_RAYCAST} />
+      <mesh geometry={geos.valveRed} material={mats.valveRed} raycast={NO_RAYCAST} />
     </group>
   );
 }
@@ -459,16 +461,17 @@ export function SightGlass({
 
   return (
     <group position={position}>
-      <mesh geometry={geos.castIron} material={mats.castIron} />
-      <mesh geometry={geos.flangeSteel} material={mats.flangeSteel} />
-      <mesh geometry={geos.rods} material={mats.stainlessMachinedRim} />
+      <mesh geometry={geos.castIron} material={mats.castIron} raycast={NO_RAYCAST} />
+      <mesh geometry={geos.flangeSteel} material={mats.flangeSteel} raycast={NO_RAYCAST} />
+      <mesh geometry={geos.rods} material={mats.stainlessMachinedRim} raycast={NO_RAYCAST} />
       <mesh
         position={[0, -tubeH / 2 + liqH / 2, 0]}
         scale={[1, liqH, 1]}
         geometry={geos.liquidUnit}
         material={liqMat}
+        raycast={NO_RAYCAST}
       />
-      <mesh geometry={geos.outerTube} material={mats.sightGlass} renderOrder={4} />
+      <mesh geometry={geos.outerTube} material={mats.sightGlass} renderOrder={4} raycast={NO_RAYCAST} />
     </group>
   );
 }
@@ -539,9 +542,9 @@ export function PressureGauge({
 
   return (
     <group position={position} rotation={rotation}>
-      <mesh geometry={geos.brass} material={mats.brass} />
-      <mesh geometry={geos.bezel} material={mats.chromeBezel} />
-      <mesh position={[0, 0, 0.019]} geometry={geos.dial}>
+      <mesh geometry={geos.brass} material={mats.brass} raycast={NO_RAYCAST} />
+      <mesh geometry={geos.bezel} material={mats.chromeBezel} raycast={NO_RAYCAST} />
+      <mesh position={[0, 0, 0.019]} geometry={geos.dial} raycast={NO_RAYCAST}>
         <meshStandardMaterial map={dialTex} roughness={0.22} metalness={0.04} />
       </mesh>
     </group>

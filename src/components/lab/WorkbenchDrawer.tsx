@@ -115,7 +115,7 @@ export function WorkbenchDrawer({
 
   return (
     <aside
-      className="glass-strong absolute bottom-14 right-3 top-[60px] z-20 flex w-[min(376px,calc(100vw-24px))] flex-col overflow-hidden rounded-[22px]"
+      className="glass-strong absolute inset-x-2 bottom-2 top-auto z-40 flex max-h-[52dvh] w-auto flex-col overflow-hidden rounded-[20px] md:inset-x-auto md:bottom-14 md:right-3 md:top-[58px] md:z-20 md:max-h-none md:w-[352px] md:rounded-[22px] xl:w-[372px]"
       aria-label="Engineering workbench drawer"
     >
       {/* Drawer Header & Tabs */}

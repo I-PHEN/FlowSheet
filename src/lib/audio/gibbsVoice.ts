@@ -9,6 +9,7 @@
  */
 
 import { toSpoken } from './spoken';
+import { exhaustHdTtsQuota, getQuotaSnapshot, recordHdTtsClip } from './voiceQuota';
 
 export type GibbsVoiceMode = 'fast' | 'hd';
 
@@ -29,6 +30,18 @@ class GibbsVoiceController {
   private activeObjectUrl: string | null = null;
   private activeAbort: AbortController | null = null;
   private queue: Array<{ text: string; preferFast: boolean; cb?: SpeakCallbacks }> = [];
+  private hdCapListeners = new Set<() => void>();
+
+  subscribeHdCapReached(cb: () => void): () => void {
+    this.hdCapListeners.add(cb);
+    return () => {
+      this.hdCapListeners.delete(cb);
+    };
+  }
+
+  private notifyHdCap(): void {
+    this.hdCapListeners.forEach((cb) => cb());
+  }
 
   speechSynthesisSupported(): boolean {
     return (
@@ -185,12 +198,20 @@ class GibbsVoiceController {
   }
 
   private async playHd(spoken: string, myToken: number, cb?: SpeakCallbacks): Promise<void> {
+    if (getQuotaSnapshot().hdRemaining <= 0) {
+      this.mode = 'fast';
+      this.notifyHdCap();
+      this.playFast(spoken, myToken, cb);
+      return;
+    }
+
     this.speaking = true;
     const now = performance.now();
     this.startedAt = now;
     this.lastBoundaryAt = now;
     cb?.onStart?.();
 
+    recordHdTtsClip();
     const ctrl = new AbortController();
     this.activeAbort = ctrl;
 
@@ -202,6 +223,12 @@ class GibbsVoiceController {
         signal: ctrl.signal,
       });
       if (myToken !== this.token) return;
+      if (res.status === 429) {
+        exhaustHdTtsQuota();
+        this.mode = 'fast';
+        this.notifyHdCap();
+        throw new Error('HD voice demo cap reached');
+      }
       if (!res.ok) throw new Error(`TTS HTTP ${res.status}`);
 
       const blob = await res.blob();

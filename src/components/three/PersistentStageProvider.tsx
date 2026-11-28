@@ -22,14 +22,15 @@ const ModelStage = dynamic(() => import('@/components/three/ModelStage'), {
   loading: () => null,
 });
 
-interface PersistentStageContextValue {
-  stageEverReady: boolean;
+interface PersistentStageActionsValue {
   mountSlot: (slotId: string, container: HTMLDivElement, props: ModelStageProps) => void;
   updateSlotProps: (slotId: string, props: ModelStageProps) => void;
   unmountSlot: (slotId: string) => void;
+  getStageEverReady: () => boolean;
 }
 
-const PersistentStageContext = createContext<PersistentStageContextValue | null>(null);
+const PersistentStageActionsContext = createContext<PersistentStageActionsValue | null>(null);
+const PersistentStageReadyContext = createContext<boolean>(false);
 
 const INITIAL_STAGE_PROPS: ModelStageProps = {
   model: DISTILLATION_MODEL_ENTRY,
@@ -37,16 +38,47 @@ const INITIAL_STAGE_PROPS: ModelStageProps = {
   paused: true,
 };
 
+function areStagePropsEqual(a: ModelStageProps, b: ModelStageProps): boolean {
+  if (
+    a.model !== b.model ||
+    a.cutaway !== b.cutaway ||
+    a.shellMode !== b.shellMode ||
+    a.colorMode !== b.colorMode ||
+    a.distillState !== b.distillState ||
+    a.trayExtractEnabled !== b.trayExtractEnabled ||
+    a.lowPower !== b.lowPower ||
+    a.preview !== b.preview ||
+    a.paused !== b.paused ||
+    a.hideDefaultLoader !== b.hideDefaultLoader ||
+    a.cameraPresets !== b.cameraPresets ||
+    a.activePresetId !== b.activePresetId ||
+    a.focusNonce !== b.focusNonce ||
+    a.selectedPartId !== b.selectedPartId ||
+    a.highlightedPartId !== b.highlightedPartId ||
+    a.spin !== b.spin ||
+    a.drawerOffsetPx !== b.drawerOffsetPx
+  ) {
+    return false;
+  }
+
+  if (a.overlays === b.overlays) return true;
+  if (!a.overlays || !b.overlays) return false;
+  return (
+    a.overlays.flowPath === b.overlays.flowPath &&
+    a.overlays.heatPath === b.overlays.heatPath &&
+    a.overlays.isolate === b.overlays.isolate &&
+    a.overlays.explode === b.overlays.explode
+  );
+}
+
 export function usePersistentStageReady(): boolean {
-  const ctx = useContext(PersistentStageContext);
-  return ctx?.stageEverReady ?? false;
+  return useContext(PersistentStageReadyContext);
 }
 
 export function PersistentStageProvider({ children }: { children: ReactNode }) {
   const parkingRef = useRef<HTMLDivElement | null>(null);
   const hostElRef = useRef<HTMLDivElement | null>(null);
   const activeSlotIdRef = useRef<string | null>(null);
-  const slotPropsRef = useRef<ModelStageProps>(INITIAL_STAGE_PROPS);
   const onReadyCallbackRef = useRef<(() => void) | undefined>(undefined);
   const onPartSelectCallbackRef = useRef<((partId: string | null) => void) | undefined>(undefined);
 
@@ -76,7 +108,6 @@ export function PersistentStageProvider({ children }: { children: ReactNode }) {
       activeSlotIdRef.current = slotId;
       onReadyCallbackRef.current = props.onReady;
       onPartSelectCallbackRef.current = props.onPartSelect;
-      slotPropsRef.current = props;
 
       if (el.parentElement !== container) {
         container.appendChild(el);
@@ -103,7 +134,6 @@ export function PersistentStageProvider({ children }: { children: ReactNode }) {
     if (activeSlotIdRef.current !== slotId) return;
     onReadyCallbackRef.current = props.onReady;
     onPartSelectCallbackRef.current = props.onPartSelect;
-    slotPropsRef.current = props;
     queueMicrotask(() => {
       if (activeSlotIdRef.current !== slotId) return;
       setActiveProps(props);
@@ -124,6 +154,8 @@ export function PersistentStageProvider({ children }: { children: ReactNode }) {
     });
   }, []);
 
+  const getStageEverReady = useCallback(() => stageEverReadyRef.current, []);
+
   const handleStageReady = useCallback(() => {
     stageEverReadyRef.current = true;
     setStageEverReady(true);
@@ -134,19 +166,21 @@ export function PersistentStageProvider({ children }: { children: ReactNode }) {
     onPartSelectCallbackRef.current?.(partId);
   }, []);
 
-  const value = useMemo<PersistentStageContextValue>(
+  const actionsValue = useMemo<PersistentStageActionsValue>(
     () => ({
-      stageEverReady,
       mountSlot,
       updateSlotProps,
       unmountSlot,
+      getStageEverReady,
     }),
-    [stageEverReady, mountSlot, updateSlotProps, unmountSlot],
+    [mountSlot, updateSlotProps, unmountSlot, getStageEverReady],
   );
 
   return (
-    <PersistentStageContext.Provider value={value}>
-      {children}
+    <PersistentStageActionsContext.Provider value={actionsValue}>
+      <PersistentStageReadyContext.Provider value={stageEverReady}>
+        {children}
+      </PersistentStageReadyContext.Provider>
 
       {/* Hidden off-DOM parking bay when user navigates to non-3D spec routes */}
       <div
@@ -165,7 +199,7 @@ export function PersistentStageProvider({ children }: { children: ReactNode }) {
           />,
           portalTarget,
         )}
-    </PersistentStageContext.Provider>
+    </PersistentStageActionsContext.Provider>
   );
 }
 
@@ -174,25 +208,58 @@ export function PersistentStageProvider({ children }: { children: ReactNode }) {
  * the current route (Hero cover or full-screen Lab) without recreating WebGL.
  */
 export function PersistentStageViewport(props: ModelStageProps) {
-  const ctx = useContext(PersistentStageContext);
+  const actions = useContext(PersistentStageActionsContext);
   const slotId = useId();
   const containerRef = useRef<HTMLDivElement | null>(null);
   const propsRef = useRef(props);
+  const lastSentPropsRef = useRef<ModelStageProps | null>(null);
+  const onReadyRef = useRef(props.onReady);
+  const onPartSelectRef = useRef(props.onPartSelect);
+
+  useEffect(() => {
+    onReadyRef.current = props.onReady;
+    onPartSelectRef.current = props.onPartSelect;
+  }, [props.onReady, props.onPartSelect]);
+
+  const stableOnReady = useCallback(() => {
+    onReadyRef.current?.();
+  }, []);
+
+  const stableOnPartSelect = useCallback((partId: string | null) => {
+    onPartSelectRef.current?.(partId);
+  }, []);
 
   useLayoutEffect(() => {
-    propsRef.current = props;
     const el = containerRef.current;
-    if (!ctx || !el) return;
-    ctx.mountSlot(slotId, el, propsRef.current);
-    return () => {
-      ctx.unmountSlot(slotId);
+    if (!actions || !el) return;
+    const initialWrapped: ModelStageProps = {
+      ...propsRef.current,
+      onReady: stableOnReady,
+      onPartSelect: stableOnPartSelect,
     };
-  }, [ctx, slotId]);
+    lastSentPropsRef.current = initialWrapped;
+    actions.mountSlot(slotId, el, initialWrapped);
+    return () => {
+      lastSentPropsRef.current = null;
+      actions.unmountSlot(slotId);
+    };
+  }, [actions, slotId, stableOnReady, stableOnPartSelect]);
 
   useEffect(() => {
     propsRef.current = props;
-    ctx?.updateSlotProps(slotId, props);
-  }, [ctx, slotId, props]);
+    if (!actions) return;
+    const wrapped: ModelStageProps = {
+      ...props,
+      onReady: stableOnReady,
+      onPartSelect: stableOnPartSelect,
+    };
+    const prev = lastSentPropsRef.current;
+    if (prev && areStagePropsEqual(prev, wrapped)) {
+      return;
+    }
+    lastSentPropsRef.current = wrapped;
+    actions.updateSlotProps(slotId, wrapped);
+  });
 
   return <div ref={containerRef} className="relative h-full w-full" />;
 }

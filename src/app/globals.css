@@ -516,3 +516,28 @@
     backdrop-filter: none;
   }
 }
+
+@media (max-width: 767px) {
+  :root {
+    --blur-sm: 6px;
+    --blur-md: 8px;
+    --blur-lg: 10px;
+    --glass-bg: rgba(255, 255, 255, 0.92);
+    --glass-bg-strong: rgba(255, 255, 255, 0.96);
+  }
+  .dark {
+    --blur-sm: 6px;
+    --blur-md: 8px;
+    --blur-lg: 10px;
+    --glass-bg: rgba(20, 20, 23, 0.9);
+    --glass-bg-strong: rgba(14, 14, 17, 0.95);
+  }
+}
+
+.no-scrollbar {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+}
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}

@@ -12,7 +12,7 @@
  * - Pipe X-Ray mode (FLOW pill) revealing tangential sight-flow capsules inside translucent pipes
  */
 
-import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef } from 'react';
 import * as THREE from 'three';
 import { type ThreeEvent, useFrame } from '@react-three/fiber';
 import { getDistillationPresets, TRAY_START_Y, TRAY_TOP_Y } from '@/lib/distillation/presets';
@@ -37,6 +37,8 @@ import {
 } from '@/lib/three/types';
 
 export { getDistillationPresets };
+
+const NO_RAYCAST = () => null;
 
 // ---- design geometry constants (metres) ------------------------------------
 const SHELL_R = 0.48;
@@ -142,9 +144,9 @@ function CatwalkPlatform({
 
   return (
     <group position={[0, y, 0]}>
-      <mesh rotation={[-Math.PI / 2, 0, 0]} geometry={geos.grating} material={mats.gratingMat} castShadow receiveShadow />
-      <mesh geometry={geos.carbonSteelDark} material={mats.carbonSteelDark} />
-      <mesh geometry={geos.safetyYellow} material={mats.safetyYellow} castShadow />
+      <mesh rotation={[-Math.PI / 2, 0, 0]} geometry={geos.grating} material={mats.gratingMat} castShadow receiveShadow raycast={NO_RAYCAST} />
+      <mesh geometry={geos.carbonSteelDark} material={mats.carbonSteelDark} raycast={NO_RAYCAST} />
+      <mesh geometry={geos.safetyYellow} material={mats.safetyYellow} castShadow raycast={NO_RAYCAST} />
     </group>
   );
 }
@@ -225,15 +227,16 @@ function Manway({
 
   return (
     <group position={[0, y, 0]}>
-      <mesh geometry={geos.flangeSteel} material={mats.flangeSteel} castShadow />
-      <mesh geometry={bolts.disc} material={mats.flangeSteel} receiveShadow />
-      <mesh geometry={bolts.gasket} material={mats.gasketDark} />
-      <mesh geometry={bolts.g} material={mats.boltSteel} />
+      <mesh geometry={geos.flangeSteel} material={mats.flangeSteel} castShadow raycast={NO_RAYCAST} />
+      <mesh geometry={bolts.disc} material={mats.flangeSteel} receiveShadow raycast={NO_RAYCAST} />
+      <mesh geometry={bolts.gasket} material={mats.gasketDark} raycast={NO_RAYCAST} />
+      <mesh geometry={bolts.g} material={mats.boltSteel} raycast={NO_RAYCAST} />
       <mesh
         position={[Math.cos(angle) * (SHELL_R + 0.09), 0, Math.sin(angle) * (SHELL_R + 0.09)]}
         rotation={[0, geos.collarAngle, Math.PI / 2]}
         material={mats.vesselCladding}
         castShadow
+        raycast={NO_RAYCAST}
       >
         <cylinderGeometry args={[0.155, 0.155, 0.18, 18]} />
       </mesh>
@@ -329,21 +332,21 @@ const OverheadCondenser = memo(function OverheadCondenser({
 
   return (
     <group position={[RACK_X, COND_Y, 0]}>
-      <mesh geometry={staticGeos.saddles} material={mats.castIron} castShadow receiveShadow />
+      <mesh geometry={staticGeos.saddles} material={mats.castIron} castShadow receiveShadow raycast={NO_RAYCAST} />
 
       {shellMode === 'assembled' && (
-        <mesh rotation={[Math.PI / 2, 0, 0]} material={mats.vesselCladding} castShadow receiveShadow>
+        <mesh rotation={[Math.PI / 2, 0, 0]} material={mats.vesselCladding} castShadow receiveShadow raycast={NO_RAYCAST}>
           <cylinderGeometry args={[shellR + 0.004, shellR + 0.004, len, 24]} />
         </mesh>
       )}
       {shellMode === 'cutaway' && (
         <group>
-          <mesh rotation={[Math.PI / 2, 0, Math.PI * 0.35]} material={mats.vesselCladding} castShadow>
+          <mesh rotation={[Math.PI / 2, 0, Math.PI * 0.35]} material={mats.vesselCladding} castShadow raycast={NO_RAYCAST}>
             <cylinderGeometry
               args={[shellR + 0.004, shellR + 0.004, len, 24, 1, true, cutAngle / 2, Math.PI * 2 - cutAngle]}
             />
           </mesh>
-          <mesh rotation={[Math.PI / 2, 0, Math.PI * 0.35]} material={mats.stainlessCutInner}>
+          <mesh rotation={[Math.PI / 2, 0, Math.PI * 0.35]} material={mats.stainlessCutInner} raycast={NO_RAYCAST}>
             <cylinderGeometry
               args={[shellR - 0.002, shellR - 0.002, len, 24, 1, true, cutAngle / 2, Math.PI * 2 - cutAngle]}
             />
@@ -354,6 +357,7 @@ const OverheadCondenser = memo(function OverheadCondenser({
               position={[Math.sin(a) * shellR, Math.cos(a) * shellR, 0]}
               rotation={[0, 0, -a]}
               material={mats.stainlessMachinedRim}
+              raycast={NO_RAYCAST}
             >
               <boxGeometry args={[0.02, 0.016, len]} />
             </mesh>
@@ -365,15 +369,15 @@ const OverheadCondenser = memo(function OverheadCondenser({
           rotation={[Math.PI / 2, 0, 0]}
           material={mats.glassShell}
           renderOrder={5}
-          raycast={() => null}
+          raycast={NO_RAYCAST}
         >
           <cylinderGeometry args={[shellR, shellR, len, 24, 1, true]} />
         </mesh>
       )}
 
-      <mesh geometry={staticGeos.internalsSteel} material={mats.flangeSteel} />
-      <instancedMesh ref={tubeRef} args={[undefined, undefined, tubeCoords.length]} geometry={tubeGeo} material={mats.copperTube} castShadow />
-      <mesh geometry={staticGeos.dishes} material={mats.vesselCladding} castShadow />
+      <mesh geometry={staticGeos.internalsSteel} material={mats.flangeSteel} raycast={NO_RAYCAST} />
+      <instancedMesh ref={tubeRef} args={[undefined, undefined, tubeCoords.length]} geometry={tubeGeo} material={mats.copperTube} raycast={NO_RAYCAST} />
+      <mesh geometry={staticGeos.dishes} material={mats.vesselCladding} castShadow raycast={NO_RAYCAST} />
 
       <FlangedPipe
         points={[
@@ -531,7 +535,7 @@ const KettleReboiler = memo(function KettleReboiler({
 
   return (
     <group>
-      <mesh geometry={mergedGeos.saddles} material={mats.castIron} castShadow receiveShadow />
+      <mesh geometry={mergedGeos.saddles} material={mats.castIron} castShadow receiveShadow raycast={NO_RAYCAST} />
 
       {/* Outer cladding (assembled or cutaway) + inner liner (cutaway) + glass */}
       {shellMode === 'glass' ? (
@@ -541,7 +545,7 @@ const KettleReboiler = memo(function KettleReboiler({
             rotation={[0, 0, Math.PI / 2]}
             material={mats.glassShell}
             renderOrder={5}
-            raycast={() => null}
+            raycast={NO_RAYCAST}
           >
             <cylinderGeometry args={[neckR, neckR, xHead - xConeStart, 24, 1, true]} />
           </mesh>
@@ -550,7 +554,7 @@ const KettleReboiler = memo(function KettleReboiler({
             rotation={[0, 0, Math.PI / 2]}
             material={mats.glassShell}
             renderOrder={5}
-            raycast={() => null}
+            raycast={NO_RAYCAST}
           >
             <cylinderGeometry args={[neckR, domeR, xConeStart - xConeEnd, 24, 1, true]} />
           </mesh>
@@ -559,7 +563,7 @@ const KettleReboiler = memo(function KettleReboiler({
             rotation={[0, 0, Math.PI / 2]}
             material={mats.glassShell}
             renderOrder={5}
-            raycast={() => null}
+            raycast={NO_RAYCAST}
           >
             <cylinderGeometry args={[domeR, domeR, xConeEnd - xRear, 28, 1, true]} />
           </mesh>
@@ -571,6 +575,7 @@ const KettleReboiler = memo(function KettleReboiler({
             rotation={[0, 0, Math.PI / 2]}
             material={mats.vesselCladding}
             castShadow={!openCut}
+            raycast={NO_RAYCAST}
           >
             <cylinderGeometry
               args={[
@@ -589,6 +594,7 @@ const KettleReboiler = memo(function KettleReboiler({
             position={[(xConeEnd + xConeStart) / 2, (REB_Y + domeCy) / 2, 0]}
             rotation={[0, 0, Math.PI / 2]}
             material={mats.vesselCladding}
+            raycast={NO_RAYCAST}
           >
             <cylinderGeometry
               args={[
@@ -608,6 +614,7 @@ const KettleReboiler = memo(function KettleReboiler({
             rotation={[0, 0, Math.PI / 2]}
             material={mats.vesselCladding}
             castShadow={!openCut}
+            raycast={NO_RAYCAST}
           >
             <cylinderGeometry
               args={[
@@ -628,6 +635,7 @@ const KettleReboiler = memo(function KettleReboiler({
                 position={[(xConeStart + xHead) / 2, REB_Y, 0]}
                 rotation={[0, 0, Math.PI / 2]}
                 material={mats.stainlessCutInner}
+                raycast={NO_RAYCAST}
               >
                 <cylinderGeometry
                   args={[neckR - 0.002, neckR - 0.002, xHead - xConeStart, 24, 1, true, thetaStart, thetaLen]}
@@ -637,6 +645,7 @@ const KettleReboiler = memo(function KettleReboiler({
                 position={[(xConeEnd + xConeStart) / 2, (REB_Y + domeCy) / 2, 0]}
                 rotation={[0, 0, Math.PI / 2]}
                 material={mats.stainlessCutInner}
+                raycast={NO_RAYCAST}
               >
                 <cylinderGeometry
                   args={[neckR - 0.002, domeR - 0.002, xConeStart - xConeEnd, 24, 1, true, thetaStart, thetaLen]}
@@ -646,6 +655,7 @@ const KettleReboiler = memo(function KettleReboiler({
                 position={[(xRear + xConeEnd) / 2, domeCy, 0]}
                 rotation={[0, 0, Math.PI / 2]}
                 material={mats.stainlessCutInner}
+                raycast={NO_RAYCAST}
               >
                 <cylinderGeometry
                   args={[domeR - 0.002, domeR - 0.002, xConeEnd - xRear, 28, 1, true, thetaStart, thetaLen]}
@@ -656,10 +666,10 @@ const KettleReboiler = memo(function KettleReboiler({
         </>
       )}
 
-      <mesh geometry={mergedGeos.dishes} material={mats.vesselCladding} castShadow />
-      <mesh geometry={mergedGeos.internalsSteel} material={mats.flangeSteel} />
-      <mesh geometry={mergedGeos.uTubes} material={mats.copperTube} castShadow />
-      <mesh position={[1.76, REB_Y - 0.04, 0]} rotation={[0, 0, Math.PI / 2]} material={poolMat}>
+      <mesh geometry={mergedGeos.dishes} material={mats.vesselCladding} castShadow raycast={NO_RAYCAST} />
+      <mesh geometry={mergedGeos.internalsSteel} material={mats.flangeSteel} raycast={NO_RAYCAST} />
+      <mesh geometry={mergedGeos.uTubes} material={mats.copperTube} raycast={NO_RAYCAST} />
+      <mesh position={[1.76, REB_Y - 0.04, 0]} rotation={[0, 0, Math.PI / 2]} material={poolMat} raycast={NO_RAYCAST}>
         <cylinderGeometry args={[neckR * 0.88, neckR * 0.88, 0.94, 18, 1, false, 0, Math.PI]} />
       </mesh>
 
@@ -691,7 +701,7 @@ const KettleReboiler = memo(function KettleReboiler({
         flangeStart={false}
         flangeEnd={false}
       />
-      <mesh position={[xHead + 0.08, 0.014, 0]} material={mats.castIron} receiveShadow>
+      <mesh position={[xHead + 0.08, 0.014, 0]} material={mats.castIron} receiveShadow raycast={NO_RAYCAST}>
         <boxGeometry args={[0.14, 0.028, 0.14]} />
       </mesh>
 
@@ -766,12 +776,12 @@ const FeedSkidAssembly = memo(function FeedSkidAssembly({
   return (
     <group>
       {/* Concrete-anchored skid baseplate (sits flush at y = 0) */}
-      <mesh position={[FEED_SKID_X - 0.08, 0.018, 0.06]} material={mats.castIron} receiveShadow>
+      <mesh position={[FEED_SKID_X - 0.08, 0.018, 0.06]} material={mats.castIron} receiveShadow raycast={NO_RAYCAST}>
         <boxGeometry args={[1.08, 0.036, 0.56]} />
       </mesh>
 
       {/* Anchored battery-limit feed suction pedestal & line into P-101 */}
-      <mesh position={[-2.18, 0.015, 0.06]} material={mats.castIron} receiveShadow>
+      <mesh position={[-2.18, 0.015, 0.06]} material={mats.castIron} receiveShadow raycast={NO_RAYCAST}>
         <boxGeometry args={[0.16, 0.03, 0.16]} />
       </mesh>
       <FlangedPipe
@@ -790,13 +800,13 @@ const FeedSkidAssembly = memo(function FeedSkidAssembly({
 
       {/* Centrifugal Feed Pump P-101 + Drive Motor */}
       <group position={[-1.82, 0.22, 0.06]}>
-        <mesh position={[0, -0.14, 0]} material={mats.castIron} castShadow>
+        <mesh position={[0, -0.14, 0]} material={mats.castIron} castShadow raycast={NO_RAYCAST}>
           <boxGeometry args={[0.24, 0.1, 0.24]} />
         </mesh>
-        <mesh rotation={[Math.PI / 2, 0, 0]} material={mats.cwBlue} castShadow>
+        <mesh rotation={[Math.PI / 2, 0, 0]} material={mats.cwBlue} castShadow raycast={NO_RAYCAST}>
           <cylinderGeometry args={[0.105, 0.105, 0.14, 20]} />
         </mesh>
-        <mesh position={[0, 0.02, -0.22]} rotation={[Math.PI / 2, 0, 0]} material={mats.carbonSteelDark} castShadow>
+        <mesh position={[0, 0.02, -0.22]} rotation={[Math.PI / 2, 0, 0]} material={mats.carbonSteelDark} castShadow raycast={NO_RAYCAST}>
           <cylinderGeometry args={[0.072, 0.072, 0.22, 16]} />
         </mesh>
       </group>
@@ -829,15 +839,15 @@ const FeedSkidAssembly = memo(function FeedSkidAssembly({
       {/* Inline Horizontal Feed Preheater E-101 */}
       <group position={[-1.28, 0.34, 0.06]}>
         {[-0.18, 0.18].map((sx, idx) => (
-          <mesh key={idx} position={[sx, -0.17, 0]} material={mats.castIron} castShadow>
+          <mesh key={idx} position={[sx, -0.17, 0]} material={mats.castIron} castShadow raycast={NO_RAYCAST}>
             <boxGeometry args={[0.08, 0.26, 0.26]} />
           </mesh>
         ))}
-        <mesh rotation={[0, 0, Math.PI / 2]} material={mats.vesselCladding} castShadow receiveShadow>
+        <mesh rotation={[0, 0, Math.PI / 2]} material={mats.vesselCladding} castShadow receiveShadow raycast={NO_RAYCAST}>
           <cylinderGeometry args={[0.135, 0.135, 0.52, 24]} />
         </mesh>
         {/* Thermal state indicator collar reacting to feedTempC */}
-        <mesh rotation={[0, Math.PI / 2, 0]} material={heaterCollarMat}>
+        <mesh rotation={[0, Math.PI / 2, 0]} material={heaterCollarMat} raycast={NO_RAYCAST}>
           <torusGeometry args={[0.142, 0.017, 10, 24]} />
         </mesh>
         <BoltedFlangeRing position={[-0.26, 0, 0]} direction={[1, 0, 0]} pipeRadius={0.08} boltCount={8} mats={mats} />
@@ -910,10 +920,10 @@ const ProductTakeoffStation = memo(function ProductTakeoffStation({
         xray={xrayPipes}
         bendRadius={0.09}
       />
-      <mesh position={[2.74, 0.015, 0.18]} material={mats.castIron} receiveShadow>
+      <mesh position={[2.74, 0.015, 0.18]} material={mats.castIron} receiveShadow raycast={NO_RAYCAST}>
         <boxGeometry args={[0.18, 0.03, 0.18]} />
       </mesh>
-      <mesh position={[2.74, 0.2, 0.18]} material={mats.carbonSteelDark}>
+      <mesh position={[2.74, 0.2, 0.18]} material={mats.carbonSteelDark} raycast={NO_RAYCAST}>
         <cylinderGeometry args={[0.03, 0.035, 0.36, 12]} />
       </mesh>
       <SightGlass
@@ -925,10 +935,10 @@ const ProductTakeoffStation = memo(function ProductTakeoffStation({
       />
 
       {/* Bottoms (B) bolted floor pedestal + vertical rotameter */}
-      <mesh position={[2.56, 0.015, 0.52]} material={mats.castIron} receiveShadow>
+      <mesh position={[2.56, 0.015, 0.52]} material={mats.castIron} receiveShadow raycast={NO_RAYCAST}>
         <boxGeometry args={[0.18, 0.03, 0.18]} />
       </mesh>
-      <mesh position={[2.56, 0.12, 0.52]} material={mats.carbonSteelDark}>
+      <mesh position={[2.56, 0.12, 0.52]} material={mats.carbonSteelDark} raycast={NO_RAYCAST}>
         <cylinderGeometry args={[0.03, 0.035, 0.2, 12]} />
       </mesh>
       <SightGlass
@@ -1100,6 +1110,7 @@ function SightFlowOverlay({
       args={[capsuleGeo, capsuleMat, TOTAL]}
       frustumCulled={false}
       renderOrder={7}
+      raycast={NO_RAYCAST}
     />
   );
 }
@@ -1212,8 +1223,8 @@ function HeatPathOverlay({
 
   return (
     <group>
-      <instancedMesh ref={hotRef} args={[beadGeo, hotMat, HOT_COUNT]} frustumCulled={false} />
-      <instancedMesh ref={coldRef} args={[beadGeo, coldMat, COLD_COUNT]} frustumCulled={false} />
+      <instancedMesh ref={hotRef} args={[beadGeo, hotMat, HOT_COUNT]} frustumCulled={false} raycast={NO_RAYCAST} />
+      <instancedMesh ref={coldRef} args={[beadGeo, coldMat, COLD_COUNT]} frustumCulled={false} raycast={NO_RAYCAST} />
     </group>
   );
 }
@@ -1252,7 +1263,7 @@ function ExplodeLeaderLines({ visible }: { visible: boolean }) {
   useSafeDispose(mat, (m) => m.dispose());
 
   if (!visible) return null;
-  return <lineSegments geometry={geo} material={mat} />;
+  return <lineSegments geometry={geo} material={mat} raycast={NO_RAYCAST} />;
 }
 
 export const DistillationColumnModel = memo(function DistillationColumnModel({
@@ -1262,6 +1273,7 @@ export const DistillationColumnModel = memo(function DistillationColumnModel({
   overlays = DEFAULT_OVERLAYS_3D,
   trayExtractEnabled = true,
   preview = false,
+  lowPower = false,
   dark = false,
   selectedPartId = null,
   highlightedPartId = null,
@@ -1275,6 +1287,7 @@ export const DistillationColumnModel = memo(function DistillationColumnModel({
   overlays?: StageOverlays3D;
   trayExtractEnabled?: boolean;
   preview?: boolean;
+  lowPower?: boolean;
   dark?: boolean;
   selectedPartId?: string | null;
   highlightedPartId?: string | null;
@@ -1282,73 +1295,50 @@ export const DistillationColumnModel = memo(function DistillationColumnModel({
   onPartHover?: (part: { id: string; label: string } | null) => void;
   onAssembliesReady?: () => void;
 }) {
-  const [mountPhase, setMountPhase] = useState(0);
-  const readySentRef = useRef(false);
   const onAssembliesReadyRef = useRef(onAssembliesReady);
   useEffect(() => {
     onAssembliesReadyRef.current = onAssembliesReady;
   }, [onAssembliesReady]);
 
   useEffect(() => {
-    if (mountPhase >= 1) {
-      if (!readySentRef.current) {
-        const raf = window.requestAnimationFrame(() => {
-          readySentRef.current = true;
-          onAssembliesReadyRef.current?.();
-        });
-        return () => window.cancelAnimationFrame(raf);
-      }
-      return;
-    }
     const raf = window.requestAnimationFrame(() => {
-      setMountPhase((p) => (p < 1 ? p + 1 : p));
+      onAssembliesReadyRef.current?.();
     });
     return () => window.cancelAnimationFrame(raf);
-  }, [mountPhase]);
+  }, []);
 
   const mats = useMemo(() => createIndustrialMaterialSet(dark), [dark]);
   useSafeDispose(mats, (m) => m.dispose());
 
-  // Pre-allocated pooled materials — ZERO runtime shader recompilations on slider drag!
+  // Shared pooled materials + instanced tray materials (zero runtime shader recompilations)
   const pools = useMemo(() => {
-    const trayLiquidMats = Array.from(
-      { length: MAX_TRAYS },
-      () =>
-        new THREE.MeshStandardMaterial({
-          color: '#3b82b6',
-          roughness: 0.14,
-          metalness: 0.04,
-          transparent: true,
-          opacity: 0.92,
-          envMapIntensity: 1.25,
-        }),
-    );
-    const trayFrothMats = Array.from(
-      { length: MAX_TRAYS },
-      () =>
-        new THREE.MeshStandardMaterial({
-          color: '#ffffff',
-          emissive: '#3b82b6',
-          emissiveIntensity: 0.18,
-          roughness: 0.6,
-          transparent: true,
-          opacity: 0.32,
-          depthWrite: false,
-        }),
-    );
-    const trayCurtainMats = Array.from(
-      { length: MAX_TRAYS },
-      () =>
-        new THREE.MeshStandardMaterial({
-          color: '#3b82b6',
-          roughness: 0.14,
-          metalness: 0.05,
-          transparent: true,
-          opacity: 0.85,
-          side: THREE.DoubleSide,
-          depthWrite: false,
-        }),
-    );
+    const trayLiquidMat = new THREE.MeshStandardMaterial({
+      color: '#ffffff',
+      roughness: 0.14,
+      metalness: 0.04,
+      transparent: true,
+      opacity: 0.92,
+      envMapIntensity: 1.25,
+    });
+    const trayFrothMat = new THREE.MeshStandardMaterial({
+      color: '#ffffff',
+      emissive: '#3b82b6',
+      emissiveIntensity: 0.18,
+      roughness: 0.6,
+      transparent: true,
+      opacity: 0.32,
+      depthWrite: false,
+    });
+    const trayCurtainMat = new THREE.MeshStandardMaterial({
+      color: '#ffffff',
+      map: mats.flowStreakTex,
+      roughness: 0.14,
+      metalness: 0.05,
+      transparent: true,
+      opacity: 0.85,
+      side: THREE.DoubleSide,
+      depthWrite: false,
+    });
     const sumpMat = new THREE.MeshStandardMaterial({
       color: '#2D6CDF',
       roughness: 0.16,
@@ -1406,10 +1396,11 @@ export const DistillationColumnModel = memo(function DistillationColumnModel({
       opacity: 0.82,
       depthWrite: false,
     });
+    const hitProxyMat = new THREE.MeshBasicMaterial({ visible: false });
     return {
-      trayLiquidMats,
-      trayFrothMats,
-      trayCurtainMats,
+      trayLiquidMat,
+      trayFrothMat,
+      trayCurtainMat,
       sumpMat,
       drumLiquidMat,
       kettlePoolMat,
@@ -1417,13 +1408,14 @@ export const DistillationColumnModel = memo(function DistillationColumnModel({
       heaterCollarMat,
       cascadeMat,
       highlightRingMat,
+      hitProxyMat,
     };
-  }, []);
+  }, [mats.flowStreakTex]);
 
   useSafeDispose(pools, (p) => {
-    p.trayLiquidMats.forEach((m) => m.dispose());
-    p.trayFrothMats.forEach((m) => m.dispose());
-    p.trayCurtainMats.forEach((m) => m.dispose());
+    p.trayLiquidMat.dispose();
+    p.trayFrothMat.dispose();
+    p.trayCurtainMat.dispose();
     p.sumpMat.dispose();
     p.drumLiquidMat.dispose();
     p.kettlePoolMat.dispose();
@@ -1431,20 +1423,13 @@ export const DistillationColumnModel = memo(function DistillationColumnModel({
     p.heaterCollarMat.dispose();
     p.cascadeMat.dispose();
     p.highlightRingMat.dispose();
+    p.hitProxyMat.dispose();
   });
-
-  useEffect(() => {
-    pools.trayCurtainMats.forEach((m) => {
-      if (m.map !== mats.flowStreakTex) {
-        m.map = mats.flowStreakTex;
-        m.needsUpdate = true;
-      }
-    });
-  }, [mats, pools]);
 
   // Shared tray geometries allocated once for all trays
   const trayGeos = useMemo(() => {
     const trayRingGeo = new THREE.TorusGeometry(SHELL_R - 0.015, 0.012, 6, 24);
+    trayRingGeo.rotateX(Math.PI / 2);
     const sieveDeckGeo = new THREE.CylinderGeometry(SHELL_R - 0.022, SHELL_R - 0.022, 0.012, 24);
     const weirGeo = new THREE.BoxGeometry(0.012, 0.042, SHELL_R * 1.44);
     const apronUnitGeo = new THREE.BoxGeometry(0.012, 1, SHELL_R * 1.44);
@@ -1614,38 +1599,6 @@ export const DistillationColumnModel = memo(function DistillationColumnModel({
   const botHex = stageColors[stageColors.length - 1] ?? '#2D6CDF';
   const heaterTC = distillState?.heaterTC ?? 103;
 
-  useEffect(() => {
-    for (let i = 0; i < trayCount; i++) {
-      const hex = stageColors[i] ?? '#3b82b6';
-      pools.trayLiquidMats[i].color.set(hex);
-      pools.trayCurtainMats[i].color.set(hex);
-
-      const frothMat = pools.trayFrothMats[i];
-      frothMat.color.set(pinched ? '#f59e0b' : '#ffffff');
-      frothMat.emissive.set(pinched ? '#b45309' : hex);
-      frothMat.setValues({
-        emissiveIntensity: pinched ? 0.35 : 0.18,
-        opacity: pinched ? 0.55 : 0.32,
-      });
-    }
-    pools.sumpMat.color.set(botHex);
-    pools.drumLiquidMat.color.set(topHex);
-    pools.kettlePoolMat.color.set(botHex);
-    pools.bubbleMat.color.set(pinched ? '#fbbf24' : '#f8fafc');
-    pools.bubbleMat.emissive.set(pinched ? '#d97706' : '#ffffff');
-
-    const tNorm = clamp01((heaterTC - 25) / 120);
-    const collarCol = new THREE.Color('#38bdf8').lerp(
-      tNorm < 0.5 ? new THREE.Color('#fbbf24') : new THREE.Color('#f97316'),
-      tNorm < 0.5 ? tNorm * 2 : 0.5 + (tNorm - 0.5),
-    );
-    if (tNorm >= 0.5) {
-      collarCol.copy(new THREE.Color('#fbbf24')).lerp(new THREE.Color('#f97316'), (tNorm - 0.5) * 2);
-    }
-    pools.heaterCollarMat.color.copy(collarCol);
-    pools.heaterCollarMat.emissive.copy(collarCol);
-  }, [trayCount, stageColors, pinched, topHex, botHex, heaterTC, pools]);
-
   const dishTop = useMemo(() => buildDishGeo(SHELL_R + 0.004, DISH_H, 1), []);
   const dishBot = useMemo(() => buildDishGeo(SHELL_R + 0.004, DISH_H, -1), []);
   useSafeDispose(dishTop, (g) => g.dispose());
@@ -1675,8 +1628,18 @@ export const DistillationColumnModel = memo(function DistillationColumnModel({
     m.instanceMatrix.needsUpdate = true;
   }, []);
 
-  // Fixed-capacity rising vapor bubbles (lighter density in cover preview)
-  const bubblesPerTray = preview ? 6 : 18;
+  const trayRingInstRef = useRef<THREE.InstancedMesh>(null);
+  const sieveDeckInstRef = useRef<THREE.InstancedMesh>(null);
+  const weirInstRef = useRef<THREE.InstancedMesh>(null);
+  const apronInstRef = useRef<THREE.InstancedMesh>(null);
+  const liquidPoolInstRef = useRef<THREE.InstancedMesh>(null);
+  const frothInstRef = useRef<THREE.InstancedMesh>(null);
+  const curtainInstRef = useRef<THREE.InstancedMesh>(null);
+
+  const lightParticles = preview || lowPower;
+
+  // Fixed-capacity rising vapor bubbles (lighter density in cover preview & lowPower)
+  const bubblesPerTray = lightParticles ? 4 : 18;
   const maxBubbleCount = MAX_TRAYS * bubblesPerTray;
   const activeBubbleCount = trayCount * bubblesPerTray;
   const bubbleRef = useRef<THREE.InstancedMesh>(null);
@@ -1699,9 +1662,9 @@ export const DistillationColumnModel = memo(function DistillationColumnModel({
   }, [bubblesPerTray]);
 
   // Fixed-capacity cascading liquid droplets (reflux + feed placed first so active trays stay contiguous)
-  const dropsPerTray = preview ? 4 : 10;
-  const refluxDrops = preview ? 6 : 14;
-  const feedDrops = preview ? 6 : 14;
+  const dropsPerTray = lightParticles ? 3 : 10;
+  const refluxDrops = lightParticles ? 4 : 14;
+  const feedDrops = lightParticles ? 4 : 14;
   const maxCascadeCount = refluxDrops + feedDrops + MAX_TRAYS * dropsPerTray;
   const activeCascadeCount = refluxDrops + feedDrops + trayCount * dropsPerTray;
   const cascadeRef = useRef<THREE.InstancedMesh>(null);
@@ -1745,48 +1708,231 @@ export const DistillationColumnModel = memo(function DistillationColumnModel({
     return out;
   }, [dropsPerTray, refluxDrops, feedDrops]);
 
+  const activeHighlight = highlightedPartId ?? selectedPartId;
+  const frothH = pinched ? 0.055 : Math.min(0.08, 0.026 + (vbar / 1600) * 0.045);
+  const isolating = Boolean(overlays.isolate && activeHighlight);
+  const isolatedTrayMatch = /^tray_(\d{2})$/.exec(activeHighlight ?? '');
+  const isolatedTrayNum = isolatedTrayMatch ? Number.parseInt(isolatedTrayMatch[1], 10) : -1;
+  const isolateKey = isolating ? (activeHighlight ?? 'none') : 'all';
+
+  // Synchronously bind instanced instanceColor & shared material states BEFORE Frame 1 compiles shaders
+  useLayoutEffect(() => {
+    const liq = liquidPoolInstRef.current;
+    const fro = frothInstRef.current;
+    const cur = curtainInstRef.current;
+    const c = new THREE.Color();
+
+    for (let i = 0; i < MAX_TRAYS; i++) {
+      const hex = stageColors[Math.min(i, Math.max(0, stageColors.length - 1))] ?? '#3b82b6';
+      if (liq) {
+        c.set(hex);
+        liq.setColorAt(i, c);
+      }
+      if (cur) {
+        c.set(hex);
+        cur.setColorAt(i, c);
+      }
+      if (fro) {
+        c.set(pinched ? '#f59e0b' : hex);
+        fro.setColorAt(i, c);
+      }
+    }
+    if (liq?.instanceColor) liq.instanceColor.needsUpdate = true;
+    if (cur?.instanceColor) cur.instanceColor.needsUpdate = true;
+    if (fro?.instanceColor) fro.instanceColor.needsUpdate = true;
+
+    const cm = cascadeRef.current;
+    if (cm) {
+      for (let i = 0; i < cascadeSeeds.length; i++) {
+        const seed = cascadeSeeds[i];
+        if (seed.kind === 'tray') {
+          c.set(stageColors[seed.tray] ?? '#3b82b6');
+        } else if (seed.kind === 'reflux') {
+          c.set(topHex);
+        } else {
+          c.set(stageColors[Math.max(0, Math.min(stageColors.length - 1, nf - 1))] ?? '#2dd4bf');
+        }
+        cm.setColorAt(i, c);
+      }
+      if (cm.instanceColor) cm.instanceColor.needsUpdate = true;
+    }
+
+    pools.trayFrothMat.emissive.set(
+      pinched ? '#b45309' : (stageColors[Math.floor(trayCount / 2)] ?? '#3b82b6'),
+    );
+    pools.trayFrothMat.setValues({
+      emissiveIntensity: pinched ? 0.35 : 0.18,
+      opacity: pinched ? 0.55 : 0.32,
+    });
+    pools.sumpMat.color.set(botHex);
+    pools.drumLiquidMat.color.set(topHex);
+    pools.kettlePoolMat.color.set(botHex);
+    pools.bubbleMat.color.set(pinched ? '#fbbf24' : '#f8fafc');
+    pools.bubbleMat.emissive.set(pinched ? '#d97706' : '#ffffff');
+
+    const tNorm = clamp01((heaterTC - 25) / 120);
+    const collarCol = new THREE.Color('#38bdf8').lerp(
+      tNorm < 0.5 ? new THREE.Color('#fbbf24') : new THREE.Color('#f97316'),
+      tNorm < 0.5 ? tNorm * 2 : 0.5 + (tNorm - 0.5),
+    );
+    if (tNorm >= 0.5) {
+      collarCol.copy(new THREE.Color('#fbbf24')).lerp(new THREE.Color('#f97316'), (tNorm - 0.5) * 2);
+    }
+    pools.heaterCollarMat.color.copy(collarCol);
+    pools.heaterCollarMat.emissive.copy(collarCol);
+  }, [trayCount, stageColors, pinched, cascadeSeeds, topHex, botHex, heaterTC, nf, pools]);
+
   useLayoutEffect(() => {
     if (bubbleRef.current) bubbleRef.current.count = activeBubbleCount;
     if (cascadeRef.current) cascadeRef.current.count = activeCascadeCount;
   }, [activeBubbleCount, activeCascadeCount]);
 
-  useEffect(() => {
-    const cm = cascadeRef.current;
-    if (!cm) return;
-    const c = new THREE.Color();
-    for (let i = 0; i < cascadeSeeds.length; i++) {
-      const seed = cascadeSeeds[i];
-      if (seed.kind === 'tray') {
-        c.set(stageColors[seed.tray] ?? '#3b82b6');
-      } else if (seed.kind === 'reflux') {
-        c.set(topHex);
-      } else {
-        c.set(stageColors[Math.max(0, Math.min(stageColors.length - 1, nf - 1))] ?? '#2dd4bf');
-      }
-      cm.setColorAt(i, c);
-    }
-    if (cm.instanceColor) cm.instanceColor.needsUpdate = true;
-  }, [cascadeSeeds, stageColors, topHex, nf]);
-
-  // Imperative refs for zero-lag teardown, tray slide-out, and bubbles
+  // Imperative refs for zero-lag teardown, tray slide-out, and dirty-tracked instanced matrices
   const catwalkGroupRef = useRef<THREE.Group>(null);
   const feedSkidGroupRef = useRef<THREE.Group>(null);
   const feedGroupRef = useRef<THREE.Group>(null);
   const condenserGroupRef = useRef<THREE.Group>(null);
   const drumGroupRef = useRef<THREE.Group>(null);
   const reboilerGroupRef = useRef<THREE.Group>(null);
-  const trayGroupRefs = useRef<Array<THREE.Group | null>>(new Array(MAX_TRAYS).fill(null));
   const highlightRingRef = useRef<THREE.Mesh>(null);
 
   const curExplodeRef = useRef(overlays.explode);
   const trayExtractZRef = useRef<Float32Array>(new Float32Array(MAX_TRAYS));
   const previewFrameRef = useRef(1);
+  const prevU3Ref = useRef(-1);
+  const prevTrayCountRef = useRef(-1);
+  const prevTraySpacingRef = useRef(-1);
+  const prevFrothHRef = useRef(-1);
+  const prevIsolateKeyRef = useRef('');
+  const dummy = useMemo(() => new THREE.Object3D(), []);
 
-  const activeHighlight = highlightedPartId ?? selectedPartId;
+  const applyTrayTransforms = useCallback(
+    (
+      trayCountVal: number,
+      traySpacingVal: number,
+      frothHVal: number,
+      u3Val: number,
+      isolatingVal: boolean,
+      allowedHighlight: string | null,
+      isolatedTrayNumVal: number,
+    ) => {
+      const rings = trayRingInstRef.current;
+      const decks = sieveDeckInstRef.current;
+      const weirs = weirInstRef.current;
+      const aprons = apronInstRef.current;
+      const poolsInst = liquidPoolInstRef.current;
+      const froths = frothInstRef.current;
+      const curtains = curtainInstRef.current;
+      if (!rings || !decks || !weirs || !aprons || !poolsInst || !froths || !curtains) return;
+
+      rings.count = trayCountVal;
+      decks.count = trayCountVal;
+      weirs.count = trayCountVal;
+      aprons.count = trayCountVal;
+      poolsInst.count = trayCountVal;
+      froths.count = trayCountVal;
+      curtains.count = trayCountVal;
+
+      const midIdx = (trayCountVal - 1) / 2;
+      const showAllTrays = !isolatingVal || allowedHighlight === 'tower_shell';
+
+      for (let i = 0; i < trayCountVal; i++) {
+        const stageNum = i + 1;
+        const trayVisible =
+          showAllTrays || (isolatedTrayNumVal > 0 && isolatedTrayNumVal === stageNum);
+        if (!trayVisible) {
+          dummy.position.set(0, 0, 0);
+          dummy.rotation.set(0, 0, 0);
+          dummy.scale.setScalar(0);
+          dummy.updateMatrix();
+          rings.setMatrixAt(i, dummy.matrix);
+          decks.setMatrixAt(i, dummy.matrix);
+          weirs.setMatrixAt(i, dummy.matrix);
+          aprons.setMatrixAt(i, dummy.matrix);
+          poolsInst.setMatrixAt(i, dummy.matrix);
+          froths.setMatrixAt(i, dummy.matrix);
+          curtains.setMatrixAt(i, dummy.matrix);
+          continue;
+        }
+
+        const flip = i % 2 === 0 ? 1 : -1;
+        const isLast = i === trayCountVal - 1;
+        const baseY = TRAY_TOP_Y - i * traySpacingVal;
+        const fanY = baseY + (midIdx - i) * 0.13 * u3Val;
+        const zPos = 0.22 * u3Val + trayExtractZRef.current[i];
+        const weirX = flip * 0.24;
+        const dcX = flip * 0.29;
+        const apronH = traySpacingVal * (isLast ? 0.56 : 0.76);
+        const apronY = fanY - traySpacingVal * (isLast ? 0.3 : 0.44);
+        const curtainH = traySpacingVal * (isLast ? 0.54 : 0.74);
+
+        dummy.rotation.set(0, 0, 0);
+        dummy.scale.set(1, 1, 1);
+
+        dummy.position.set(0, fanY, zPos);
+        dummy.updateMatrix();
+        rings.setMatrixAt(i, dummy.matrix);
+        decks.setMatrixAt(i, dummy.matrix);
+
+        dummy.position.set(weirX, fanY + 0.024, zPos);
+        dummy.updateMatrix();
+        weirs.setMatrixAt(i, dummy.matrix);
+
+        dummy.position.set(-flip * 0.07, fanY + 0.018, zPos);
+        dummy.updateMatrix();
+        poolsInst.setMatrixAt(i, dummy.matrix);
+
+        dummy.position.set(-flip * 0.07, fanY + 0.03 + frothHVal / 2, zPos);
+        dummy.scale.set(1, frothHVal, 1);
+        dummy.updateMatrix();
+        froths.setMatrixAt(i, dummy.matrix);
+
+        dummy.position.set(dcX + flip * 0.03, apronY, zPos);
+        dummy.scale.set(1, curtainH, 1);
+        dummy.updateMatrix();
+        curtains.setMatrixAt(i, dummy.matrix);
+
+        dummy.position.set(dcX, apronY, zPos);
+        dummy.rotation.set(0, 0, flip * 0.07);
+        dummy.scale.set(1, apronH, 1);
+        dummy.updateMatrix();
+        aprons.setMatrixAt(i, dummy.matrix);
+      }
+
+      rings.instanceMatrix.needsUpdate = true;
+      decks.instanceMatrix.needsUpdate = true;
+      weirs.instanceMatrix.needsUpdate = true;
+      aprons.instanceMatrix.needsUpdate = true;
+      poolsInst.instanceMatrix.needsUpdate = true;
+      froths.instanceMatrix.needsUpdate = true;
+      curtains.instanceMatrix.needsUpdate = true;
+    },
+    [dummy],
+  );
+
+  // Sync initial and structural tray instance matrices before Frame 1
+  useLayoutEffect(() => {
+    const initialU3 = clamp01((curExplodeRef.current - 0.65) / 0.35);
+    applyTrayTransforms(
+      trayCount,
+      traySpacing,
+      frothH,
+      initialU3,
+      isolating,
+      activeHighlight,
+      isolatedTrayNum,
+    );
+    prevU3Ref.current = initialU3;
+    prevTrayCountRef.current = trayCount;
+    prevTraySpacingRef.current = traySpacing;
+    prevFrothHRef.current = frothH;
+    prevIsolateKeyRef.current = isolateKey;
+  }, [applyTrayTransforms, trayCount, traySpacing, frothH, isolating, activeHighlight, isolatedTrayNum, isolateKey]);
 
   const liveParamsRef = useRef({
     trayCount,
     traySpacing,
+    frothH,
     shellMode,
     pinched,
     vbar,
@@ -1797,7 +1943,10 @@ export const DistillationColumnModel = memo(function DistillationColumnModel({
     activeHighlight,
     trayExtractEnabled,
     isolate: overlays.isolate,
-    preview,
+    isolating,
+    isolatedTrayNum,
+    isolateKey,
+    lightParticles,
     activeBubbleCount,
     activeCascadeCount,
     feedDrops,
@@ -1807,6 +1956,7 @@ export const DistillationColumnModel = memo(function DistillationColumnModel({
     liveParamsRef.current = {
       trayCount,
       traySpacing,
+      frothH,
       shellMode,
       pinched,
       vbar,
@@ -1817,7 +1967,10 @@ export const DistillationColumnModel = memo(function DistillationColumnModel({
       activeHighlight,
       trayExtractEnabled,
       isolate: overlays.isolate,
-      preview,
+      isolating,
+      isolatedTrayNum,
+      isolateKey,
+      lightParticles,
       activeBubbleCount,
       activeCascadeCount,
       feedDrops,
@@ -1826,6 +1979,7 @@ export const DistillationColumnModel = memo(function DistillationColumnModel({
   }, [
     trayCount,
     traySpacing,
+    frothH,
     shellMode,
     pinched,
     vbar,
@@ -1836,14 +1990,15 @@ export const DistillationColumnModel = memo(function DistillationColumnModel({
     activeHighlight,
     trayExtractEnabled,
     overlays.isolate,
-    preview,
+    isolating,
+    isolatedTrayNum,
+    isolateKey,
+    lightParticles,
     activeBubbleCount,
     activeCascadeCount,
     feedDrops,
     mats.flowStreakTex,
   ]);
-
-  const dummy = useMemo(() => new THREE.Object3D(), []);
 
   useFrame((state, delta) => {
     const p = liveParamsRef.current;
@@ -1876,27 +2031,46 @@ export const DistillationColumnModel = memo(function DistillationColumnModel({
       feedSkidGroupRef.current.position.set(-0.68 * u2, 0, 0);
     }
 
-    // 2. Per-tray vertical fan-out + slide-out specimen inspection
+    // 2. Dirty-tracked per-tray vertical fan-out + slide-out specimen inspection
     const midIdx = (p.trayCount - 1) / 2;
     const match = /^tray_(\d{2})$/.exec(p.activeHighlight ?? '');
     const activeTrayZeroIdx = match ? Number.parseInt(match[1], 10) - 1 : -1;
 
+    let anyTrayMoved = false;
     for (let i = 0; i < p.trayCount; i++) {
       const targetExtract =
         p.trayExtractEnabled && i === activeTrayZeroIdx && p.shellMode !== 'assembled' ? 0.62 : 0;
-      trayExtractZRef.current[i] = THREE.MathUtils.damp(
-        trayExtractZRef.current[i],
-        targetExtract,
-        10,
-        dt,
-      );
-      const grp = trayGroupRefs.current[i];
-      if (grp) {
-        const baseY = TRAY_TOP_Y - i * p.traySpacing;
-        const fanY = baseY + (midIdx - i) * 0.13 * u3;
-        const zPos = 0.22 * u3 + trayExtractZRef.current[i];
-        grp.position.set(0, fanY, zPos);
+      const prevZ = trayExtractZRef.current[i];
+      const nextZ = THREE.MathUtils.damp(prevZ, targetExtract, 10, dt);
+      if (Math.abs(nextZ - prevZ) > 1e-4) {
+        anyTrayMoved = true;
       }
+      trayExtractZRef.current[i] = Math.abs(nextZ - targetExtract) < 1e-4 ? targetExtract : nextZ;
+    }
+
+    const traysDirty =
+      anyTrayMoved ||
+      Math.abs(u3 - prevU3Ref.current) > 1e-4 ||
+      p.trayCount !== prevTrayCountRef.current ||
+      Math.abs(p.traySpacing - prevTraySpacingRef.current) > 1e-4 ||
+      Math.abs(p.frothH - prevFrothHRef.current) > 1e-4 ||
+      p.isolateKey !== prevIsolateKeyRef.current;
+
+    if (traysDirty) {
+      applyTrayTransforms(
+        p.trayCount,
+        p.traySpacing,
+        p.frothH,
+        u3,
+        p.isolating,
+        p.activeHighlight,
+        p.isolatedTrayNum,
+      );
+      prevU3Ref.current = u3;
+      prevTrayCountRef.current = p.trayCount;
+      prevTraySpacingRef.current = p.traySpacing;
+      prevFrothHRef.current = p.frothH;
+      prevIsolateKeyRef.current = p.isolateKey;
     }
 
     // 3. Track active highlight ring smoothly
@@ -1945,7 +2119,7 @@ export const DistillationColumnModel = memo(function DistillationColumnModel({
 
     const runParticles =
       showInternals &&
-      (!p.preview || ((previewFrameRef.current = (previewFrameRef.current + 1) & 1) === 0));
+      (!p.lightParticles || ((previewFrameRef.current = (previewFrameRef.current + 1) & 1) === 0));
 
     // 4. Rising vapor bubbles (instanced, culled to active trays)
     const m = bubbleRef.current;
@@ -2031,27 +2205,56 @@ export const DistillationColumnModel = memo(function DistillationColumnModel({
 
   const shellHeight = TOWER_TOP_Y - SKIRT_H;
   const shellMidY = (TOWER_TOP_Y + SKIRT_H) / 2;
-  const frothH = pinched ? 0.055 : Math.min(0.08, 0.026 + (vbar / 1600) * 0.045);
 
-  const partBind = (id: string, label: string) => ({
-    onClick: (e: ThreeEvent<MouseEvent>) => {
-      e.stopPropagation();
-      onPartSelect?.(selectedPartId === id ? null : id);
-    },
-    onPointerOver: (e: ThreeEvent<PointerEvent>) => {
-      e.stopPropagation();
-      onPartHover?.({ id, label });
-    },
-    onPointerOut: (e: ThreeEvent<PointerEvent>) => {
-      e.stopPropagation();
-      onPartHover?.(null);
-    },
-  });
+  const interactive = Boolean(!preview && (onPartSelect || onPartHover));
+  const partBind = (id: string, label: string) =>
+    interactive
+      ? {
+          onClick: (e: ThreeEvent<MouseEvent>) => {
+            e.stopPropagation();
+            onPartSelect?.(selectedPartId === id ? null : id);
+          },
+          onPointerOver: (e: ThreeEvent<PointerEvent>) => {
+            e.stopPropagation();
+            onPartHover?.({ id, label });
+          },
+          onPointerOut: (e: ThreeEvent<PointerEvent>) => {
+            e.stopPropagation();
+            onPartHover?.(null);
+          },
+        }
+      : { raycast: NO_RAYCAST };
 
-  // Isolate visibility flags
-  const isolating = Boolean(overlays.isolate && activeHighlight);
-  const isolatedTrayMatch = /^tray_(\d{2})$/.exec(activeHighlight ?? '');
-  const isolatedTrayNum = isolatedTrayMatch ? Number.parseInt(isolatedTrayMatch[1], 10) : -1;
+  const trayInstBind = interactive
+    ? {
+        onClick: (e: ThreeEvent<MouseEvent>) => {
+          e.stopPropagation();
+          if (e.instanceId === undefined) return;
+          const id = `tray_${String(e.instanceId + 1).padStart(2, '0')}`;
+          onPartSelect?.(selectedPartId === id ? null : id);
+        },
+        onPointerMove: (e: ThreeEvent<PointerEvent>) => {
+          e.stopPropagation();
+          if (e.instanceId === undefined) return;
+          const idx = e.instanceId;
+          const stageNum = idx + 1;
+          const id = `tray_${String(stageNum).padStart(2, '0')}`;
+          const xVal =
+            distillState?.stageX[idx] ?? 0.9 - (idx / Math.max(1, totalStages - 1)) * 0.85;
+          const tVal =
+            distillState?.stageTempC[idx] ?? 89 + (idx / Math.max(1, totalStages - 1)) * 32;
+          onPartHover?.({
+            id,
+            label: `TRAY ${stageNum}${stageNum === nf ? ' (FEED)' : ''} · x ${(xVal * 100).toFixed(1)}% · ${tVal.toFixed(1)} °C`,
+          });
+        },
+        onPointerOut: (e: ThreeEvent<PointerEvent>) => {
+          e.stopPropagation();
+          onPartHover?.(null);
+        },
+      }
+    : { raycast: NO_RAYCAST };
+
   const xrayPipes = Boolean(overlays.flowPath && !isolating);
   const feedRiserH = Math.max(0.15, feedY - 0.65);
 
@@ -2076,39 +2279,63 @@ export const DistillationColumnModel = memo(function DistillationColumnModel({
   return (
     <group>
       {/* 1. VESSEL SHELL, SKIRT, FLANGES & MANWAYS (Clickable: tower_shell) */}
-      <group visible={showTowerShell} {...partBind('tower_shell', 'Column Vessel T-101')}>
-        <mesh position={[0, 0.02, 0]} material={mats.castIron} receiveShadow>
+      <group visible={showTowerShell}>
+        <mesh position={[0, 0.02, 0]} material={mats.castIron} receiveShadow raycast={NO_RAYCAST}>
           <cylinderGeometry args={[SHELL_R + 0.24, SHELL_R + 0.26, 0.04, 32]} />
         </mesh>
-        <mesh position={[0, 0.062, 0]} material={mats.carbonSteelDark} castShadow receiveShadow>
+        <mesh position={[0, 0.062, 0]} material={mats.carbonSteelDark} castShadow receiveShadow raycast={NO_RAYCAST}>
           <cylinderGeometry args={[SHELL_R + 0.18, SHELL_R + 0.19, 0.045, 32]} />
         </mesh>
-        <mesh geometry={staticFrameGeos.anchorLugs} material={mats.carbonSteelDark} castShadow />
-        <mesh geometry={staticFrameGeos.anchorBolts} material={mats.boltSteel} />
-        <mesh position={[0, SKIRT_H / 2, 0]} material={mats.carbonSteelDark} castShadow receiveShadow>
+        <mesh geometry={staticFrameGeos.anchorLugs} material={mats.carbonSteelDark} raycast={NO_RAYCAST} />
+        <mesh geometry={staticFrameGeos.anchorBolts} material={mats.boltSteel} raycast={NO_RAYCAST} />
+        <mesh
+          position={[0, SKIRT_H / 2, 0]}
+          material={mats.carbonSteelDark}
+          castShadow
+          receiveShadow
+          {...partBind('tower_shell', 'Column Vessel T-101')}
+        >
           <cylinderGeometry args={[SHELL_R, SHELL_R, SKIRT_H, 32]} />
         </mesh>
-        <mesh position={[0, SKIRT_H * 0.45, SHELL_R - 0.02]} rotation={[Math.PI / 2, 0, 0]} material={mats.castIron}>
+        <mesh position={[0, SKIRT_H * 0.45, SHELL_R - 0.02]} rotation={[Math.PI / 2, 0, 0]} material={mats.castIron} raycast={NO_RAYCAST}>
           <cylinderGeometry args={[0.16, 0.16, 0.08, 18]} />
         </mesh>
-        <mesh position={[0, SKIRT_H, 0]} geometry={dishBot} material={mats.vesselCladding} castShadow />
+        <mesh
+          position={[0, SKIRT_H, 0]}
+          geometry={dishBot}
+          material={mats.vesselCladding}
+          castShadow
+          {...partBind('tower_shell', 'Column Vessel T-101')}
+        />
 
         {/* MAIN VESSEL SHELL: Deep Slate-Petrol outer cladding + bright machined silver rims */}
         {shellMode === 'assembled' && (
-          <mesh position={[0, shellMidY, 0]} material={mats.vesselCladding} castShadow receiveShadow>
+          <mesh
+            position={[0, shellMidY, 0]}
+            material={mats.vesselCladding}
+            castShadow
+            receiveShadow
+            {...partBind('tower_shell', 'Column Vessel T-101')}
+          >
             <cylinderGeometry args={[SHELL_R + 0.005, SHELL_R + 0.005, shellHeight, 32]} />
           </mesh>
         )}
         {shellMode === 'cutaway' && (
           <group>
             {/* Outer Slate-Petrol cladding */}
-            <mesh position={[0, shellMidY, 0]} material={mats.vesselCladding} castShadow receiveShadow>
+            <mesh
+              position={[0, shellMidY, 0]}
+              material={mats.vesselCladding}
+              castShadow
+              receiveShadow
+              {...partBind('tower_shell', 'Column Vessel T-101')}
+            >
               <cylinderGeometry
                 args={[SHELL_R + 0.006, SHELL_R + 0.006, shellHeight, 32, 1, true, cylThetaStart, cylThetaLen]}
               />
             </mesh>
             {/* Inner brushed stainless wall */}
-            <mesh position={[0, shellMidY, 0]} material={mats.stainlessCutInner} receiveShadow>
+            <mesh position={[0, shellMidY, 0]} material={mats.stainlessCutInner} receiveShadow raycast={NO_RAYCAST}>
               <cylinderGeometry
                 args={[SHELL_R - 0.002, SHELL_R - 0.002, shellHeight, 32, 1, true, cylThetaStart, cylThetaLen]}
               />
@@ -2121,6 +2348,7 @@ export const DistillationColumnModel = memo(function DistillationColumnModel({
                 rotation={[0, a, 0]}
                 material={mats.stainlessMachinedRim}
                 castShadow
+                raycast={NO_RAYCAST}
               >
                 <boxGeometry args={[0.026, shellHeight, 0.042]} />
               </mesh>
@@ -2131,6 +2359,7 @@ export const DistillationColumnModel = memo(function DistillationColumnModel({
                 position={[0, ry, 0]}
                 rotation={[Math.PI / 2, 0, Math.PI / 2 - cylThetaStart]}
                 material={mats.stainlessMachinedRim}
+                raycast={NO_RAYCAST}
               >
                 <torusGeometry args={[SHELL_R - 0.006, 0.016, 8, 28, cylThetaLen]} />
               </mesh>
@@ -2142,7 +2371,7 @@ export const DistillationColumnModel = memo(function DistillationColumnModel({
             position={[0, shellMidY, 0]}
             material={mats.glassShell}
             renderOrder={5}
-            raycast={() => null}
+            raycast={NO_RAYCAST}
           >
             <cylinderGeometry args={[SHELL_R, SHELL_R, shellHeight, 32, 1, true]} />
           </mesh>
@@ -2150,401 +2379,428 @@ export const DistillationColumnModel = memo(function DistillationColumnModel({
 
         {FLANGE_YS.map((fy, idx) => (
           <group key={idx} position={[0, fy, 0]}>
-            <mesh material={mats.flangeSteel} castShadow receiveShadow>
+            <mesh material={mats.flangeSteel} castShadow receiveShadow raycast={NO_RAYCAST}>
               <cylinderGeometry args={[SHELL_R + 0.11, SHELL_R + 0.11, 0.036, 32]} />
             </mesh>
-            <mesh position={[0, 0.02, 0]} material={mats.gasketDark}>
+            <mesh position={[0, 0.02, 0]} material={mats.gasketDark} raycast={NO_RAYCAST}>
               <cylinderGeometry args={[SHELL_R + 0.05, SHELL_R + 0.05, 0.006, 28]} />
             </mesh>
           </group>
         ))}
-        <instancedMesh ref={sectionBoltsRef} args={[undefined, undefined, FLANGE_YS.length * 20]} geometry={sectionBoltGeo} material={mats.boltSteel} castShadow />
+        <instancedMesh
+          ref={sectionBoltsRef}
+          args={[undefined, undefined, FLANGE_YS.length * 20]}
+          geometry={sectionBoltGeo}
+          material={mats.boltSteel}
+          raycast={NO_RAYCAST}
+        />
 
-        <mesh position={[0, TOWER_TOP_Y, 0]} geometry={dishTop} material={mats.vesselCladding} castShadow />
+        <mesh
+          position={[0, TOWER_TOP_Y, 0]}
+          geometry={dishTop}
+          material={mats.vesselCladding}
+          castShadow
+          {...partBind('tower_shell', 'Column Vessel T-101')}
+        />
 
-        <mesh position={[-SHELL_R - 0.008, 1.52, 0.08]} rotation={[0, -Math.PI / 2, 0]} material={mats.brass}>
+        <mesh position={[-SHELL_R - 0.008, 1.52, 0.08]} rotation={[0, -Math.PI / 2, 0]} material={mats.brass} raycast={NO_RAYCAST}>
           <boxGeometry args={[0.18, 0.11, 0.01]} />
         </mesh>
         <Manway y={1.72} angle={Math.PI * 0.78} mats={mats} />
         <Manway y={3.18} angle={Math.PI * 0.78} mats={mats} />
         <Manway y={4.42} angle={Math.PI * 0.78} mats={mats} />
 
-        <mesh position={[0, SKIRT_H + 0.08, 0]} material={pools.sumpMat}>
+        <mesh position={[0, SKIRT_H + 0.08, 0]} material={pools.sumpMat} raycast={NO_RAYCAST}>
           <cylinderGeometry args={[SHELL_R - 0.04, SHELL_R - 0.14, 0.24, 24]} />
         </mesh>
       </group>
 
-      {/* 2. INDIVIDUAL CLICKABLE & EXTRACTABLE SIEVE TRAYS (tray_01..tray_{N-1}) */}
+      {/* 2. INSTANCED CLICKABLE & EXTRACTABLE SIEVE TRAYS (tray_01..tray_{N-1}) */}
       <group>
-        {Array.from({ length: trayCount }).map((_, i) => {
-          const stageNum = i + 1;
-          const trayId = `tray_${String(stageNum).padStart(2, '0')}`;
-          const y = trayY(i);
-          const flip = i % 2 === 0 ? 1 : -1;
-          const weirX = flip * 0.24;
-          const dcX = flip * 0.29;
-          const isLast = i === trayCount - 1;
-          const xVal = distillState?.stageX[i] ?? 0.9 - (i / Math.max(1, totalStages - 1)) * 0.85;
-          const tVal = distillState?.stageTempC[i] ?? 89 + (i / Math.max(1, totalStages - 1)) * 32;
-          const hoverLabel = `TRAY ${stageNum}${stageNum === nf ? ' (FEED)' : ''} · x ${(xVal * 100).toFixed(1)}% · ${tVal.toFixed(1)} °C`;
-          const trayVisible =
-            !isolating || activeHighlight === 'tower_shell' || (isolatedTrayNum > 0 && isolatedTrayNum === stageNum);
-
-          return (
-            <group
-              key={trayId}
-              ref={(el) => {
-                trayGroupRefs.current[i] = el;
-              }}
-              position={[0, y, 0]}
-              visible={trayVisible}
-              {...partBind(trayId, hoverLabel)}
-            >
-              <mesh rotation={[Math.PI / 2, 0, 0]} geometry={trayGeos.trayRingGeo} material={mats.carbonSteelDark} />
-              <mesh geometry={trayGeos.sieveDeckGeo} material={mats.sieveMat} receiveShadow />
-              <mesh position={[weirX, 0.024, 0]} geometry={trayGeos.weirGeo} material={mats.flangeSteel} />
-              <mesh
-                position={[dcX, -traySpacing * (isLast ? 0.3 : 0.44), 0]}
-                rotation={[0, 0, flip * 0.07]}
-                scale={[1, traySpacing * (isLast ? 0.56 : 0.76), 1]}
-                geometry={trayGeos.apronUnitGeo}
-                material={mats.flangeSteel}
-              />
-              <mesh
-                position={[-flip * 0.07, 0.018, 0]}
-                geometry={trayGeos.liquidPoolGeo}
-                material={pools.trayLiquidMats[i]}
-              />
-              <mesh
-                position={[-flip * 0.07, 0.03 + frothH / 2, 0]}
-                scale={[1, frothH, 1]}
-                geometry={trayGeos.frothUnitGeo}
-                material={pools.trayFrothMats[i]}
-              />
-              <mesh
-                position={[dcX + flip * 0.03, -traySpacing * (isLast ? 0.3 : 0.44), 0]}
-                scale={[1, traySpacing * (isLast ? 0.54 : 0.74), 1]}
-                geometry={trayGeos.curtainUnitGeo}
-                material={pools.trayCurtainMats[i]}
-              />
-            </group>
-          );
-        })}
+        <instancedMesh
+          ref={trayRingInstRef}
+          args={[undefined, undefined, MAX_TRAYS]}
+          geometry={trayGeos.trayRingGeo}
+          material={mats.carbonSteelDark}
+          frustumCulled={false}
+          raycast={NO_RAYCAST}
+        />
+        <instancedMesh
+          ref={sieveDeckInstRef}
+          args={[undefined, undefined, MAX_TRAYS]}
+          geometry={trayGeos.sieveDeckGeo}
+          material={mats.sieveMat}
+          receiveShadow
+          frustumCulled={false}
+          {...trayInstBind}
+        />
+        <instancedMesh
+          ref={weirInstRef}
+          args={[undefined, undefined, MAX_TRAYS]}
+          geometry={trayGeos.weirGeo}
+          material={mats.flangeSteel}
+          frustumCulled={false}
+          raycast={NO_RAYCAST}
+        />
+        <instancedMesh
+          ref={apronInstRef}
+          args={[undefined, undefined, MAX_TRAYS]}
+          geometry={trayGeos.apronUnitGeo}
+          material={mats.flangeSteel}
+          frustumCulled={false}
+          raycast={NO_RAYCAST}
+        />
+        <instancedMesh
+          ref={liquidPoolInstRef}
+          args={[undefined, undefined, MAX_TRAYS]}
+          geometry={trayGeos.liquidPoolGeo}
+          material={pools.trayLiquidMat}
+          frustumCulled={false}
+          {...trayInstBind}
+        />
+        <instancedMesh
+          ref={frothInstRef}
+          args={[undefined, undefined, MAX_TRAYS]}
+          geometry={trayGeos.frothUnitGeo}
+          material={pools.trayFrothMat}
+          frustumCulled={false}
+          raycast={NO_RAYCAST}
+        />
+        <instancedMesh
+          ref={curtainInstRef}
+          args={[undefined, undefined, MAX_TRAYS]}
+          geometry={trayGeos.curtainUnitGeo}
+          material={pools.trayCurtainMat}
+          frustumCulled={false}
+          raycast={NO_RAYCAST}
+        />
 
         <instancedMesh
-          key={preview ? 'b-prev' : 'b-full'}
+          key={lightParticles ? 'b-prev' : 'b-full'}
           ref={bubbleRef}
           args={[undefined, undefined, maxBubbleCount]}
           geometry={bubbleGeo}
           material={pools.bubbleMat}
           frustumCulled={false}
+          raycast={NO_RAYCAST}
         />
         <instancedMesh
-          key={preview ? 'c-prev' : 'c-full'}
+          key={lightParticles ? 'c-prev' : 'c-full'}
           ref={cascadeRef}
           args={[undefined, undefined, maxCascadeCount]}
           geometry={cascadeGeo}
           material={pools.cascadeMat}
           frustumCulled={false}
+          raycast={NO_RAYCAST}
         />
       </group>
 
-      {/* 3A & 3B & 8: Left Feed Skid, Movable Feed Nozzle & Kettle Reboiler (mounted in phase 1) */}
-      {mountPhase >= 1 && (
-        <>
-          {/* 3A. LEFT FEED SKID: PUMP P-101 + INLINE PREHEATER E-101 (Clickable: feed_preheater) */}
-          <group
-            ref={feedSkidGroupRef}
-            visible={showFeedSkid}
-            {...partBind('feed_preheater', `Feed Pump P-101 & Preheater E-101 (${Math.round(heaterTC)} °C)`)}
+      {/* 3A. LEFT FEED SKID: PUMP P-101 + INLINE PREHEATER E-101 (Clickable: feed_preheater) */}
+      <group ref={feedSkidGroupRef} visible={showFeedSkid}>
+        <mesh
+          position={[-1.52, 0.3, 0.04]}
+          material={pools.hitProxyMat}
+          {...partBind('feed_preheater', `Feed Pump P-101 & Preheater E-101 (${Math.round(heaterTC)} °C)`)}
+        >
+          <boxGeometry args={[1.12, 0.56, 0.62]} />
+        </mesh>
+        <FeedSkidAssembly
+          heaterTC={heaterTC}
+          heaterCollarMat={pools.heaterCollarMat}
+          xrayPipes={xrayPipes}
+          mats={mats}
+        />
+      </group>
+
+      {/* 3B. ZERO-RECREATION MOVABLE FEED STAGE PIPE, VALVE & INTERNAL SPARGER (Clickable: feed_nozzle) */}
+      <group ref={feedGroupRef} visible={showFeed}>
+        <mesh
+          position={[-0.66, (0.65 + feedY) / 2, 0.02]}
+          material={pools.hitProxyMat}
+          {...partBind('feed_nozzle', `Feed Nozzle F-101 · Tray ${nf}`)}
+        >
+          <boxGeometry args={[0.46, Math.max(0.55, feedY - 0.35), 0.28]} />
+        </mesh>
+        {/* Dynamic vertical riser driven purely by transform scale/position (zero TubeGeometry rebuilds) */}
+        <mesh
+          position={[-0.82, 0.65 + feedRiserH / 2, 0.06]}
+          scale={[1, feedRiserH, 1]}
+          material={xrayPipes ? mats.xrayPipeGlass : mats.feedGreen}
+          renderOrder={xrayPipes ? 6 : 0}
+          raycast={NO_RAYCAST}
+        >
+          <cylinderGeometry args={[0.032, 0.032, 1, 14]} />
+        </mesh>
+
+        {/* Sliding upper feed elbow, handwheel valve, nozzle & internal sparger */}
+        <group position={[0, feedY, 0]}>
+          <mesh
+            position={[-0.82, 0, 0.06]}
+            material={xrayPipes ? mats.xrayPipeGlass : mats.feedGreen}
+            renderOrder={xrayPipes ? 6 : 0}
+            raycast={NO_RAYCAST}
           >
-            <FeedSkidAssembly
-              heaterTC={heaterTC}
-              heaterCollarMat={pools.heaterCollarMat}
-              xrayPipes={xrayPipes}
-              mats={mats}
-            />
-          </group>
-
-          {/* 3B. ZERO-RECREATION MOVABLE FEED STAGE PIPE, VALVE & INTERNAL SPARGER (Clickable: feed_nozzle) */}
-          <group
-            ref={feedGroupRef}
-            visible={showFeed}
-            {...partBind('feed_nozzle', `Feed Nozzle F-101 · Tray ${nf}`)}
-          >
-            {/* Dynamic vertical riser driven purely by transform scale/position (zero TubeGeometry rebuilds) */}
-            <mesh
-              position={[-0.82, 0.65 + feedRiserH / 2, 0.06]}
-              scale={[1, feedRiserH, 1]}
-              material={xrayPipes ? mats.xrayPipeGlass : mats.feedGreen}
-              renderOrder={xrayPipes ? 6 : 0}
-            >
-              <cylinderGeometry args={[0.032, 0.032, 1, 14]} />
-            </mesh>
-
-            {/* Sliding upper feed elbow, handwheel valve, nozzle & internal sparger */}
-            <group position={[0, feedY, 0]}>
-              <mesh
-                position={[-0.82, 0, 0.06]}
-                material={xrayPipes ? mats.xrayPipeGlass : mats.feedGreen}
-                renderOrder={xrayPipes ? 6 : 0}
-              >
-                <sphereGeometry args={[0.038, 12, 10]} />
-              </mesh>
-              <FlangedPipe
-                points={[
-                  [-0.82, 0, 0.06],
-                  [-SHELL_R, 0, 0],
-                ]}
-                radius={0.032}
-                material={mats.feedGreen}
-                mats={mats}
-                xray={xrayPipes}
-                flangeStart={false}
-                bendRadius={0.08}
-              />
-              <HandwheelValve
-                position={[-0.82, -0.32, 0.06]}
-                flowDir={[0, 1, 0]}
-                stemDir={[0, 0, 1]}
-                pipeRadius={0.032}
-                mats={mats}
-              />
-              <mesh
-                position={[-SHELL_R - 0.015, 0, 0]}
-                rotation={[0, 0, Math.PI / 2]}
-                material={mats.feedGreen}
-              >
-                <cylinderGeometry args={[0.078, 0.078, 0.04, 18]} />
-              </mesh>
-              <mesh
-                position={[-0.06, 0, 0]}
-                rotation={[0, 0, Math.PI / 2]}
-                material={mats.feedGreen}
-              >
-                <cylinderGeometry args={[0.022, 0.022, SHELL_R * 1.48, 14]} />
-              </mesh>
-            </group>
-          </group>
-
-          {/* 8. KETTLE REBOILER E-103 (Stage N, Clickable: reboiler) */}
-          <group
-            ref={reboilerGroupRef}
-            visible={showReboiler}
-            {...partBind('reboiler', `Kettle Reboiler E-103 (Stage ${totalStages})`)}
-          >
-            <KettleReboiler
-              shellMode={shellMode}
-              poolMat={pools.kettlePoolMat}
-              liquidHex={botHex}
-              xrayPipes={xrayPipes}
-              mats={mats}
-            />
-          </group>
-        </>
-      )}
-
-      {/* 4, 5, 6, 7, 8B & 10: Peripheral assemblies (mounted together in phase 1) */}
-      {mountPhase >= 1 && (
-        <>
-          {/* 6. OVERHEAD CONDENSER E-102 (Clickable: condenser) */}
-          <group
-            ref={condenserGroupRef}
-            visible={showCondenser}
-            {...partBind('condenser', 'Overhead Condenser E-102')}
-          >
-            <FlangedPipe
-              points={[
-                [0, TOWER_TOP_Y + DISH_H, 0],
-                [0, 5.76, 0],
-                [RACK_X, 5.76, 0],
-                [RACK_X, COND_Y + 0.185, 0],
-              ]}
-              radius={0.056}
-              mats={mats}
-              xray={xrayPipes}
-              bendRadius={0.2}
-            />
-            <PressureGauge
-              position={[0.92, 5.9, 0.03]}
-              label="PI-101"
-              valueText="1.30"
-              unit="bar"
-              fraction={0.44}
-              mats={mats}
-            />
-            <OverheadCondenser shellMode={shellMode} mats={mats} />
-          </group>
-
-          {/* 7. REFLUX DRUM V-101 + PUMP & REFLUX LINE (Clickable: reflux_drum) */}
-          <group
-            ref={drumGroupRef}
-            visible={showDrum}
-            {...partBind('reflux_drum', 'Reflux Drum V-101')}
-          >
-            <group position={[RACK_X, DRUM_Y, 0]}>
-              {[-0.28, 0.28].map((z, idx) => (
-                <mesh key={idx} position={[0, -0.22, z]} material={mats.castIron} castShadow>
-                  <boxGeometry args={[0.32, 0.17, 0.08]} />
-                </mesh>
-              ))}
-              {shellMode === 'glass' ? (
-                <mesh
-                  rotation={[Math.PI / 2, 0, 0]}
-                  material={mats.glassShell}
-                  renderOrder={5}
-                  raycast={() => null}
-                >
-                  <cylinderGeometry args={[0.21, 0.21, 0.92, 24, 1, true]} />
-                </mesh>
-              ) : (
-                <>
-                  <mesh
-                    rotation={[Math.PI / 2, 0, 0]}
-                    material={mats.vesselCladding}
-                    castShadow={shellMode === 'assembled'}
-                  >
-                    <cylinderGeometry
-                      args={[
-                        0.214,
-                        0.214,
-                        0.92,
-                        24,
-                        1,
-                        shellMode === 'cutaway',
-                        shellMode === 'cutaway' ? Math.PI * 0.72 : 0,
-                        shellMode === 'cutaway' ? Math.PI * 1.28 : Math.PI * 2,
-                      ]}
-                    />
-                  </mesh>
-                  {shellMode === 'cutaway' && (
-                    <mesh rotation={[Math.PI / 2, 0, 0]} material={mats.stainlessCutInner}>
-                      <cylinderGeometry
-                        args={[0.208, 0.208, 0.92, 24, 1, true, Math.PI * 0.72, Math.PI * 1.28]}
-                      />
-                    </mesh>
-                  )}
-                </>
-              )}
-              {[-0.46, 0.46].map((z, idx) => (
-                <mesh key={idx} position={[0, 0, z]} scale={[1, 1, 0.65]} material={mats.vesselCladding} castShadow>
-                  <sphereGeometry args={[0.214, 20, 14]} />
-                </mesh>
-              ))}
-              <mesh position={[0, -0.06, 0]} rotation={[Math.PI / 2, 0, 0]} material={pools.drumLiquidMat}>
-                <cylinderGeometry args={[0.185, 0.185, 0.84, 18, 1, false, 0, Math.PI]} />
-              </mesh>
-              <SightGlass
-                position={[0.27, 0, 0.15]}
-                height={0.34}
-                level={Math.max(0.25, Math.min(0.85, 0.45 + refluxR * 0.06))}
-                liquidColor={topHex}
-                mats={mats}
-              />
-            </group>
-
-            <FlangedPipe
-              points={[
-                [RACK_X, COND_Y - 0.185, -0.18],
-                [RACK_X, DRUM_Y + 0.21, -0.18],
-              ]}
-              radius={0.036}
-              mats={mats}
-              xray={xrayPipes}
-            />
-
-            <group position={[1.18, 2.86, 0]}>
-              <mesh position={[0, 0.08, 0]} material={mats.castIron} castShadow>
-                <boxGeometry args={[0.34, 0.06, 0.22]} />
-              </mesh>
-              <mesh position={[-0.08, 0.19, 0]} rotation={[0, 0, Math.PI / 2]} material={mats.cwBlue} castShadow>
-                <cylinderGeometry args={[0.095, 0.095, 0.14, 18]} />
-              </mesh>
-              <mesh position={[0.08, 0.18, 0]} rotation={[0, 0, Math.PI / 2]} material={mats.carbonSteelDark} castShadow>
-                <cylinderGeometry args={[0.068, 0.068, 0.18, 14]} />
-              </mesh>
-            </group>
-            <FlangedPipe
-              points={[
-                [RACK_X, DRUM_Y - 0.21, -0.08],
-                [RACK_X, 2.98, -0.08],
-                [1.1, 2.98, 0],
-              ]}
-              radius={0.03}
-              mats={mats}
-              xray={xrayPipes}
-              bendRadius={0.08}
-            />
-            <FlangedPipe
-              points={[
-                [1.1, 3.06, 0],
-                [1.1, TRAY_TOP_Y, 0],
-                [SHELL_R, TRAY_TOP_Y, 0],
-              ]}
-              radius={0.03}
-              mats={mats}
-              xray={xrayPipes}
-              bendRadius={0.12}
-            />
-            <HandwheelValve
-              position={[1.1, 3.88, 0]}
-              flowDir={[0, 1, 0]}
-              stemDir={[0, 0, 1]}
-              pipeRadius={0.03}
-              mats={mats}
-            />
-            <FlangedPipe
-              points={[
-                [RACK_X + 0.21, DRUM_Y, 0.18],
-                [2.48, DRUM_Y, 0.18],
-                [2.48, 1.15, 0.18],
-              ]}
-              radius={0.026}
-              material={mats.productEmerald}
-              mats={mats}
-              xray={xrayPipes}
-              bendRadius={0.09}
-            />
-            <HandwheelValve
-              position={[2.48, 2.86, 0.18]}
-              flowDir={[0, -1, 0]}
-              stemDir={[0, 0, 1]}
-              pipeRadius={0.026}
-              mats={mats}
-            />
-          </group>
-
-          {/* 8B. GROUNDED DISTILLATE (D) & BOTTOMS (B) TAKEOFF ROTAMETER HEADERS */}
-          <group visible={showTakeoffStation}>
-            <ProductTakeoffStation
-              topHex={topHex}
-              botHex={botHex}
-              xrayPipes={xrayPipes}
-              mats={mats}
-            />
-          </group>
-
-          {/* 4. CATWALK PLATFORMS & CAGED SAFETY LADDER (peels outward in Stage 1 teardown) */}
-          <group ref={catwalkGroupRef} visible={showCatwalksAndRack}>
-            <CatwalkPlatform y={2.88} mats={mats} />
-            <CatwalkPlatform y={4.66} mats={mats} />
-            <group position={[-SHELL_R - 0.24, 0, -0.34]} rotation={[0, -0.58, 0]}>
-              <mesh geometry={staticFrameGeos.safetyLadder} material={mats.safetyYellow} castShadow />
-            </group>
-          </group>
-
-          {/* 5. STRUCTURAL STEEL PIPE RACK */}
-          <group visible={showCatwalksAndRack}>
-            <mesh geometry={staticFrameGeos.pipeRackPlates} material={mats.castIron} receiveShadow />
-            <mesh geometry={staticFrameGeos.pipeRackSteel} material={mats.carbonSteelDark} castShadow receiveShadow />
-          </group>
-
-          {/* 10. IMPERATIVELY TRACKED SELECTION HIGHLIGHT RING */}
-          <mesh ref={highlightRingRef} visible={false} material={pools.highlightRingMat}>
-            <torusGeometry args={[ringRadius, 0.018, 10, 32]} />
+            <sphereGeometry args={[0.038, 12, 10]} />
           </mesh>
-        </>
-      )}
+          <FlangedPipe
+            points={[
+              [-0.82, 0, 0.06],
+              [-SHELL_R, 0, 0],
+            ]}
+            radius={0.032}
+            material={mats.feedGreen}
+            mats={mats}
+            xray={xrayPipes}
+            flangeStart={false}
+            bendRadius={0.08}
+          />
+          <HandwheelValve
+            position={[-0.82, -0.32, 0.06]}
+            flowDir={[0, 1, 0]}
+            stemDir={[0, 0, 1]}
+            pipeRadius={0.032}
+            mats={mats}
+          />
+          <mesh
+            position={[-SHELL_R - 0.015, 0, 0]}
+            rotation={[0, 0, Math.PI / 2]}
+            material={mats.feedGreen}
+            raycast={NO_RAYCAST}
+          >
+            <cylinderGeometry args={[0.078, 0.078, 0.04, 18]} />
+          </mesh>
+          <mesh
+            position={[-0.06, 0, 0]}
+            rotation={[0, 0, Math.PI / 2]}
+            material={mats.feedGreen}
+            raycast={NO_RAYCAST}
+          >
+            <cylinderGeometry args={[0.022, 0.022, SHELL_R * 1.48, 14]} />
+          </mesh>
+        </group>
+      </group>
+
+      {/* 8. KETTLE REBOILER E-103 (Stage N, Clickable: reboiler) */}
+      <group ref={reboilerGroupRef} visible={showReboiler}>
+        <mesh
+          position={[1.74, 0.68, 0]}
+          material={pools.hitProxyMat}
+          {...partBind('reboiler', `Kettle Reboiler E-103 (Stage ${totalStages})`)}
+        >
+          <boxGeometry args={[1.56, 1.32, 0.76]} />
+        </mesh>
+        <KettleReboiler
+          shellMode={shellMode}
+          poolMat={pools.kettlePoolMat}
+          liquidHex={botHex}
+          xrayPipes={xrayPipes}
+          mats={mats}
+        />
+      </group>
+
+      {/* 6. OVERHEAD CONDENSER E-102 (Clickable: condenser) */}
+      <group ref={condenserGroupRef} visible={showCondenser}>
+        <mesh
+          position={[RACK_X, COND_Y, 0]}
+          material={pools.hitProxyMat}
+          {...partBind('condenser', 'Overhead Condenser E-102')}
+        >
+          <boxGeometry args={[0.55, 0.62, 1.48]} />
+        </mesh>
+        <FlangedPipe
+          points={[
+            [0, TOWER_TOP_Y + DISH_H, 0],
+            [0, 5.76, 0],
+            [RACK_X, 5.76, 0],
+            [RACK_X, COND_Y + 0.185, 0],
+          ]}
+          radius={0.056}
+          mats={mats}
+          xray={xrayPipes}
+          bendRadius={0.2}
+        />
+        <PressureGauge
+          position={[0.92, 5.9, 0.03]}
+          label="PI-101"
+          valueText="1.30"
+          unit="bar"
+          fraction={0.44}
+          mats={mats}
+        />
+        <OverheadCondenser shellMode={shellMode} mats={mats} />
+      </group>
+
+      {/* 7. REFLUX DRUM V-101 + PUMP & REFLUX LINE (Clickable: reflux_drum) */}
+      <group ref={drumGroupRef} visible={showDrum}>
+        <mesh
+          position={[RACK_X, DRUM_Y, 0]}
+          material={pools.hitProxyMat}
+          {...partBind('reflux_drum', 'Reflux Drum V-101')}
+        >
+          <boxGeometry args={[0.64, 0.66, 1.26]} />
+        </mesh>
+        <group position={[RACK_X, DRUM_Y, 0]}>
+          {[-0.28, 0.28].map((z, idx) => (
+            <mesh key={idx} position={[0, -0.22, z]} material={mats.castIron} castShadow raycast={NO_RAYCAST}>
+              <boxGeometry args={[0.32, 0.17, 0.08]} />
+            </mesh>
+          ))}
+          {shellMode === 'glass' ? (
+            <mesh
+              rotation={[Math.PI / 2, 0, 0]}
+              material={mats.glassShell}
+              renderOrder={5}
+              raycast={NO_RAYCAST}
+            >
+              <cylinderGeometry args={[0.21, 0.21, 0.92, 24, 1, true]} />
+            </mesh>
+          ) : (
+            <>
+              <mesh
+                rotation={[Math.PI / 2, 0, 0]}
+                material={mats.vesselCladding}
+                castShadow={shellMode === 'assembled'}
+                raycast={NO_RAYCAST}
+              >
+                <cylinderGeometry
+                  args={[
+                    0.214,
+                    0.214,
+                    0.92,
+                    24,
+                    1,
+                    shellMode === 'cutaway',
+                    shellMode === 'cutaway' ? Math.PI * 0.72 : 0,
+                    shellMode === 'cutaway' ? Math.PI * 1.28 : Math.PI * 2,
+                  ]}
+                />
+              </mesh>
+              {shellMode === 'cutaway' && (
+                <mesh rotation={[Math.PI / 2, 0, 0]} material={mats.stainlessCutInner} raycast={NO_RAYCAST}>
+                  <cylinderGeometry
+                    args={[0.208, 0.208, 0.92, 24, 1, true, Math.PI * 0.72, Math.PI * 1.28]}
+                  />
+                </mesh>
+              )}
+            </>
+          )}
+          {[-0.46, 0.46].map((z, idx) => (
+            <mesh key={idx} position={[0, 0, z]} scale={[1, 1, 0.65]} material={mats.vesselCladding} castShadow raycast={NO_RAYCAST}>
+              <sphereGeometry args={[0.214, 20, 14]} />
+            </mesh>
+          ))}
+          <mesh position={[0, -0.06, 0]} rotation={[Math.PI / 2, 0, 0]} material={pools.drumLiquidMat} raycast={NO_RAYCAST}>
+            <cylinderGeometry args={[0.185, 0.185, 0.84, 18, 1, false, 0, Math.PI]} />
+          </mesh>
+          <SightGlass
+            position={[0.27, 0, 0.15]}
+            height={0.34}
+            level={Math.max(0.25, Math.min(0.85, 0.45 + refluxR * 0.06))}
+            liquidColor={topHex}
+            mats={mats}
+          />
+        </group>
+
+        <FlangedPipe
+          points={[
+            [RACK_X, COND_Y - 0.185, -0.18],
+            [RACK_X, DRUM_Y + 0.21, -0.18],
+          ]}
+          radius={0.036}
+          mats={mats}
+          xray={xrayPipes}
+        />
+
+        <group position={[1.18, 2.86, 0]}>
+          <mesh position={[0, 0.08, 0]} material={mats.castIron} castShadow raycast={NO_RAYCAST}>
+            <boxGeometry args={[0.34, 0.06, 0.22]} />
+          </mesh>
+          <mesh position={[-0.08, 0.19, 0]} rotation={[0, 0, Math.PI / 2]} material={mats.cwBlue} castShadow raycast={NO_RAYCAST}>
+            <cylinderGeometry args={[0.095, 0.095, 0.14, 18]} />
+          </mesh>
+          <mesh position={[0.08, 0.18, 0]} rotation={[0, 0, Math.PI / 2]} material={mats.carbonSteelDark} castShadow raycast={NO_RAYCAST}>
+            <cylinderGeometry args={[0.068, 0.068, 0.18, 14]} />
+          </mesh>
+        </group>
+        <FlangedPipe
+          points={[
+            [RACK_X, DRUM_Y - 0.21, -0.08],
+            [RACK_X, 2.98, -0.08],
+            [1.1, 2.98, 0],
+          ]}
+          radius={0.03}
+          mats={mats}
+          xray={xrayPipes}
+          bendRadius={0.08}
+        />
+        <FlangedPipe
+          points={[
+            [1.1, 3.06, 0],
+            [1.1, TRAY_TOP_Y, 0],
+            [SHELL_R, TRAY_TOP_Y, 0],
+          ]}
+          radius={0.03}
+          mats={mats}
+          xray={xrayPipes}
+          bendRadius={0.12}
+        />
+        <HandwheelValve
+          position={[1.1, 3.88, 0]}
+          flowDir={[0, 1, 0]}
+          stemDir={[0, 0, 1]}
+          pipeRadius={0.03}
+          mats={mats}
+        />
+        <FlangedPipe
+          points={[
+            [RACK_X + 0.21, DRUM_Y, 0.18],
+            [2.48, DRUM_Y, 0.18],
+            [2.48, 1.15, 0.18],
+          ]}
+          radius={0.026}
+          material={mats.productEmerald}
+          mats={mats}
+          xray={xrayPipes}
+          bendRadius={0.09}
+        />
+        <HandwheelValve
+          position={[2.48, 2.86, 0.18]}
+          flowDir={[0, -1, 0]}
+          stemDir={[0, 0, 1]}
+          pipeRadius={0.026}
+          mats={mats}
+        />
+      </group>
+
+      {/* 8B. GROUNDED DISTILLATE (D) & BOTTOMS (B) TAKEOFF ROTAMETER HEADERS */}
+      <group visible={showTakeoffStation}>
+        <ProductTakeoffStation
+          topHex={topHex}
+          botHex={botHex}
+          xrayPipes={xrayPipes}
+          mats={mats}
+        />
+      </group>
+
+      {/* 4. CATWALK PLATFORMS & CAGED SAFETY LADDER (peels outward in Stage 1 teardown) */}
+      <group ref={catwalkGroupRef} visible={showCatwalksAndRack}>
+        <CatwalkPlatform y={2.88} mats={mats} />
+        <CatwalkPlatform y={4.66} mats={mats} />
+        <group position={[-SHELL_R - 0.24, 0, -0.34]} rotation={[0, -0.58, 0]}>
+          <mesh geometry={staticFrameGeos.safetyLadder} material={mats.safetyYellow} raycast={NO_RAYCAST} />
+        </group>
+      </group>
+
+      {/* 5. STRUCTURAL STEEL PIPE RACK */}
+      <group visible={showCatwalksAndRack}>
+        <mesh geometry={staticFrameGeos.pipeRackPlates} material={mats.castIron} receiveShadow raycast={NO_RAYCAST} />
+        <mesh geometry={staticFrameGeos.pipeRackSteel} material={mats.carbonSteelDark} castShadow receiveShadow raycast={NO_RAYCAST} />
+      </group>
+
+      {/* 10. IMPERATIVELY TRACKED SELECTION HIGHLIGHT RING */}
+      <mesh ref={highlightRingRef} visible={false} material={pools.highlightRingMat} raycast={NO_RAYCAST}>
+        <torusGeometry args={[ringRadius, 0.018, 10, 32]} />
+      </mesh>
 
       {/* 9. CONDITIONAL PROCESS OVERLAYS & CAD TEARDOWN LEADER LINES */}
       {xrayPipes && overlays.explode < 0.06 && (

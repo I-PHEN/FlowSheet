@@ -35,7 +35,7 @@ function cacheSet(key: string, entry: CachedAudio): void {
   }
 }
 
-function clampSpoken(spoken: string, maxChars = 900): string {
+function clampSpoken(spoken: string, maxChars = 420): string {
   if (spoken.length <= maxChars) return spoken;
   const cut = spoken.slice(0, maxChars);
   const stop = Math.max(cut.lastIndexOf('. '), cut.lastIndexOf('! '), cut.lastIndexOf('? '));
@@ -64,11 +64,26 @@ function wrapPcmAsWav(pcm: Buffer, sampleRate = 24000, channels = 1, bitsPerSamp
 }
 
 export async function POST(req: Request) {
-  const quota = checkRateLimit(`tts:${requestClientKey(req)}`, 40, 60_000);
-  if (!quota.allowed) {
+  const clientKey = requestClientKey(req);
+  const dailyQuota = checkRateLimit(`tts:daily:${clientKey}`, 8, 86_400_000);
+  if (!dailyQuota.allowed) {
     return Response.json(
-      { error: 'Voice rate limit reached. Please retry shortly.' },
-      { status: 429, headers: { 'Retry-After': String(quota.retryAfterSeconds) } },
+      {
+        error: 'HD neural voice demo cap reached. Switched to on-device Fast Voice.',
+        code: 'HD_VOICE_CAP',
+      },
+      { status: 429, headers: { 'Retry-After': String(dailyQuota.retryAfterSeconds) } },
+    );
+  }
+
+  const burstQuota = checkRateLimit(`tts:burst:${clientKey}`, 5, 60_000);
+  if (!burstQuota.allowed) {
+    return Response.json(
+      {
+        error: 'HD neural voice demo cap reached. Switched to on-device Fast Voice.',
+        code: 'HD_VOICE_CAP',
+      },
+      { status: 429, headers: { 'Retry-After': String(burstQuota.retryAfterSeconds) } },
     );
   }
 

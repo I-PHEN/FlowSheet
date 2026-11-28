@@ -68,7 +68,7 @@ export function ComponentInspector({
   if (!record) {
     return (
       <aside
-        className="glass-strong absolute left-3 top-[142px] z-20 hidden w-[min(300px,calc(100vw-24px))] rounded-[20px] p-4 sm:block"
+        className="glass-strong absolute inset-x-2 bottom-2 top-auto z-40 rounded-[20px] p-3.5 md:inset-x-auto md:bottom-auto md:left-3 md:top-[104px] md:z-20 md:w-[280px] md:p-4"
         aria-label="Column hardware overview"
       >
         <div className="flex items-start justify-between gap-2">
@@ -104,7 +104,7 @@ export function ComponentInspector({
 
   return (
     <aside
-      className="glass-strong absolute left-3 top-[142px] z-20 max-h-[calc(100dvh-425px)] w-[min(300px,calc(100vw-24px))] overflow-y-auto rounded-[20px] p-4"
+      className="glass-strong absolute inset-x-2 bottom-2 top-auto z-40 max-h-[48dvh] w-auto overflow-y-auto rounded-[20px] p-3.5 md:inset-x-auto md:bottom-auto md:left-3 md:top-[104px] md:z-20 md:max-h-[calc(100dvh-230px)] md:w-[288px] md:p-4"
       aria-label={record.title}
     >
       <div className="flex items-start justify-between gap-2">

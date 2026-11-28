@@ -30,6 +30,17 @@ import {
 } from 'lucide-react';
 import { C } from '@/lib/design/tokens';
 import { gibbsVoice, type GibbsVoiceMode } from '@/lib/audio/gibbsVoice';
+import {
+  exhaustTutorQuota,
+  getQuotaSnapshot,
+  getServerQuotaSnapshot,
+  MAX_LIVE_CONSECUTIVE_TURNS,
+  MAX_LIVE_DURATION_MS,
+  MAX_TUTOR_TURNS_PER_DAY,
+  MAX_VOICE_TURNS_PER_DAY,
+  recordTutorTurn,
+  subscribeQuota,
+} from '@/lib/audio/voiceQuota';
 import type {
   GibbsClientAction,
   GibbsSocraticCard,
@@ -193,6 +204,11 @@ export function GibbsVoiceBar({
     getSpeechSupport,
     getServerSpeechSupport,
   );
+  const quota = useSyncExternalStore(
+    subscribeQuota,
+    getQuotaSnapshot,
+    getServerQuotaSnapshot,
+  );
 
   const [turns, setTurns] = useState<VoiceTurn[]>([]);
   const [liveMode, setLiveMode] = useState(false);
@@ -208,11 +224,14 @@ export function GibbsVoiceBar({
   const [historyOpen, setHistoryOpen] = useState(false);
   const [draft, setDraft] = useState('');
   const [micNotice, setMicNotice] = useState<string | null>(null);
+  const [capNotice, setCapNotice] = useState<string | null>(null);
 
   const contextRef = useRef(context);
   const turnsRef = useRef(turns);
   const onExecuteActionRef = useRef(onExecuteAction);
   const liveModeRef = useRef(liveMode);
+  const liveTurnCountRef = useRef(0);
+  const liveTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const abortRef = useRef<AbortController | null>(null);
   const recRef = useRef<SpeechRecognitionLike | null>(null);
   const inputRef = useRef<HTMLInputElement>(null);
@@ -283,6 +302,27 @@ export function GibbsVoiceBar({
     setInterimText('');
   }, []);
 
+  const stopLiveLoop = useCallback(
+    (notice?: string) => {
+      if (liveTimerRef.current) {
+        clearTimeout(liveTimerRef.current);
+        liveTimerRef.current = null;
+      }
+      liveTurnCountRef.current = 0;
+      setLiveMode(false);
+      stopListening();
+      if (notice) setCapNotice(notice);
+    },
+    [stopListening],
+  );
+
+  useEffect(() => {
+    return gibbsVoice.subscribeHdCapReached(() => {
+      setVoiceMode('fast');
+      setCapNotice('HD neural voice demo cap reached. Switched to on-device Fast Voice.');
+    });
+  }, []);
+
   const interruptAll = useCallback(() => {
     stopListening();
     abortRef.current?.abort();
@@ -294,14 +334,36 @@ export function GibbsVoiceBar({
   }, [stopListening]);
 
   const sendTurn = useCallback(
-    async (rawText: string) => {
+    async (rawText: string, isVoice = false) => {
       const userText = rawText.trim();
       if (!userText) return;
 
+      const snap = getQuotaSnapshot();
+      if (snap.tutorRemaining <= 0) {
+        interruptAll();
+        stopLiveLoop(
+          `Daily Gibbs AI demo cap reached (${MAX_TUTOR_TURNS_PER_DAY}/${MAX_TUTOR_TURNS_PER_DAY} turns today). All 3D physics sliders, Autopsy & Guided Chapters remain live.`,
+        );
+        return;
+      }
+      if (isVoice && snap.voiceRemaining <= 0) {
+        interruptAll();
+        stopLiveLoop(
+          `Demo voice cap reached (${MAX_VOICE_TURNS_PER_DAY}/${MAX_VOICE_TURNS_PER_DAY} voice turns today). Use keyboard or explore the 3D workbench directly.`,
+        );
+        setKeyboardOpen(true);
+        return;
+      }
+
       interruptAll();
+      recordTutorTurn(isVoice);
+      if (isVoice && liveModeRef.current) {
+        liveTurnCountRef.current += 1;
+      }
       setCaptionOpen(true);
       setHistoryOpen(false);
       setMicNotice(null);
+      setCapNotice(null);
 
       const ctrl = new AbortController();
       abortRef.current = ctrl;
@@ -340,8 +402,14 @@ export function GibbsVoiceBar({
         });
 
         if (!res.ok || !res.body) {
-          const errJson = (await res.json().catch(() => null)) as { error?: string } | null;
+          const errJson = (await res.json().catch(() => null)) as
+            | { error?: string; code?: string }
+            | null;
           const msg = errJson?.error ?? `Tutor error (HTTP ${res.status})`;
+          if (res.status === 429 && errJson?.code === 'TUTOR_CAP') {
+            exhaustTutorQuota();
+            stopLiveLoop(msg);
+          }
           setTurns((prev) =>
             prev.map((t) => (t.id === turnId ? { ...t, error: msg } : t)),
           );
@@ -427,8 +495,27 @@ export function GibbsVoiceBar({
             onEnd: () => {
               setSpeaking(false);
               if (liveModeRef.current && !ctrl.signal.aborted) {
+                const postSnap = getQuotaSnapshot();
+                if (
+                  liveTurnCountRef.current >= MAX_LIVE_CONSECUTIVE_TURNS ||
+                  postSnap.voiceRemaining <= 0 ||
+                  postSnap.tutorRemaining <= 0
+                ) {
+                  stopLiveLoop(
+                    `Hands-free Live paused after ${MAX_LIVE_CONSECUTIVE_TURNS} turns to conserve voice quota.`,
+                  );
+                  return;
+                }
                 setTimeout(() => {
-                  if (liveModeRef.current) startListeningRef.current();
+                  const latest = getQuotaSnapshot();
+                  if (
+                    liveModeRef.current &&
+                    latest.voiceRemaining > 0 &&
+                    latest.tutorRemaining > 0 &&
+                    liveTurnCountRef.current < MAX_LIVE_CONSECUTIVE_TURNS
+                  ) {
+                    startListeningRef.current();
+                  }
                 }, 260);
               }
             },
@@ -449,10 +536,25 @@ export function GibbsVoiceBar({
         if (abortRef.current === ctrl) abortRef.current = null;
       }
     },
-    [interruptAll],
+    [interruptAll, stopLiveLoop],
   );
 
   const startListening = useCallback(() => {
+    const snap = getQuotaSnapshot();
+    if (snap.tutorRemaining <= 0) {
+      stopLiveLoop(
+        `Daily Gibbs AI demo cap reached (${MAX_TUTOR_TURNS_PER_DAY}/${MAX_TUTOR_TURNS_PER_DAY} turns today). All 3D physics sliders, Autopsy & Guided Chapters remain live.`,
+      );
+      return;
+    }
+    if (snap.voiceRemaining <= 0) {
+      stopLiveLoop(
+        `Demo voice cap reached (${MAX_VOICE_TURNS_PER_DAY}/${MAX_VOICE_TURNS_PER_DAY} voice turns today). Use keyboard or explore the 3D workbench directly.`,
+      );
+      setKeyboardOpen(true);
+      return;
+    }
+
     const Ctor = getSpeechCtor();
     if (!Ctor) {
       setMicNotice('Browser microphone speech recognition unavailable here — type below instead.');
@@ -481,12 +583,12 @@ export function GibbsVoiceBar({
       setInterimText(combined);
       if (finalStr.trim()) {
         stopListening();
-        void sendTurn(finalStr.trim());
+        void sendTurn(finalStr.trim(), true);
       }
     };
     rec.onerror = () => {
       stopListening();
-      setLiveMode(false);
+      stopLiveLoop();
       setMicNotice('Microphone permission blocked or unavailable — use keyboard mode if needed.');
     };
     rec.onend = () => {
@@ -503,7 +605,7 @@ export function GibbsVoiceBar({
     } catch {
       stopListening();
     }
-  }, [interruptAll, sendTurn, stopListening]);
+  }, [interruptAll, sendTurn, stopListening, stopLiveLoop]);
 
   useEffect(() => {
     startListeningRef.current = startListening;
@@ -512,12 +614,16 @@ export function GibbsVoiceBar({
   useEffect(() => {
     if (pendingPrompt && pendingPrompt.nonce !== handledNonceRef.current) {
       handledNonceRef.current = pendingPrompt.nonce;
-      void sendTurn(pendingPrompt.text);
+      void sendTurn(pendingPrompt.text, false);
     }
   }, [pendingPrompt, sendTurn]);
 
   useEffect(() => {
     return () => {
+      if (liveTimerRef.current) {
+        clearTimeout(liveTimerRef.current);
+        liveTimerRef.current = null;
+      }
       interruptAll();
     };
   }, [interruptAll]);
@@ -537,9 +643,11 @@ export function GibbsVoiceBar({
     return ['Set reflux to 3.8 & explain', 'Show X-Ray flow & preheater', 'Is tray 7 flooding?'];
   }, [context.mode]);
 
+  const voiceCapped = quota.voiceRemaining <= 0 || quota.tutorRemaining <= 0;
+
   return (
     <div
-      className="pointer-events-none flex w-full max-w-[540px] flex-col items-center gap-1.5"
+      className="pointer-events-none flex w-full max-w-[calc(100vw-24px)] flex-col items-center gap-1.5 sm:max-w-[560px]"
       aria-label="Gibbs voice copilot"
     >
       {/* Optional Past Turns Log Popover */}
@@ -728,10 +836,10 @@ export function GibbsVoiceBar({
               <button
                 key={chip}
                 type="button"
-                disabled={thinking}
+                disabled={thinking || quota.tutorRemaining <= 0}
                 onClick={() => {
                   setKeyboardOpen(false);
-                  void sendTurn(chip);
+                  void sendTurn(chip, false);
                 }}
                 className="focus-ring hover-band rounded-full border px-2 py-0.5 text-[10px] font-medium disabled:opacity-50"
                 style={{ borderColor: C.glassBorder, backgroundColor: C.bgBase, color: C.textSecondary }}
@@ -748,11 +856,11 @@ export function GibbsVoiceBar({
           <form
             onSubmit={(e) => {
               e.preventDefault();
-              if (!draft.trim() || thinking) return;
+              if (!draft.trim() || thinking || quota.tutorRemaining <= 0) return;
               const q = draft;
               setDraft('');
               setKeyboardOpen(false);
-              void sendTurn(q);
+              void sendTurn(q, false);
             }}
             className="flex items-center gap-1.5"
           >
@@ -782,26 +890,46 @@ export function GibbsVoiceBar({
         </div>
       )}
 
+      {capNotice && (
+        <div
+          className="glass-strong pointer-events-auto flex max-w-full items-center gap-2 rounded-full px-3 py-1 text-[10.5px] font-medium shadow-sm"
+          role="status"
+          style={{ color: C.statusWarning }}
+        >
+          <span className="truncate">{capNotice}</span>
+          <button
+            type="button"
+            onClick={() => setCapNotice(null)}
+            aria-label="Dismiss voice cap notice"
+            className="focus-ring rounded p-0.5"
+            style={{ color: C.textMuted }}
+          >
+            <X className="h-3 w-3" aria-hidden="true" />
+          </button>
+        </div>
+      )}
+
       {/* Primary Voice-First Orb & Mic Control Pill */}
       <div
-        className="glass-strong pointer-events-auto flex items-center gap-1.5 rounded-full px-2 py-1.5 shadow-sm"
+        className="glass-strong pointer-events-auto flex items-center gap-1 rounded-full px-1.5 py-1.5 shadow-sm sm:gap-1.5 sm:px-2"
         role="region"
         aria-label="Gibbs voice control bar"
       >
         {/* Main Talk / Listen / Barge-In Trigger */}
         <button
           type="button"
+          disabled={!listening && !speaking && voiceCapped}
           onClick={() => {
             if (speaking) {
               interruptAll();
-              if (speechSupported) startListening();
+              if (speechSupported && !voiceCapped) startListening();
             } else if (listening) {
               stopListening();
             } else {
               startListening();
             }
           }}
-          className="focus-ring inline-flex h-8 items-center gap-2 rounded-full border px-3.5 font-mono text-[10.5px] font-extrabold tracking-[0.08em] transition-colors"
+          className="focus-ring inline-flex h-8 items-center gap-1.5 rounded-full border px-2.5 font-mono text-[10px] font-extrabold tracking-[0.07em] transition-colors disabled:opacity-50 sm:gap-2 sm:px-3.5 sm:text-[10.5px]"
           style={{
             borderColor: listening || speaking ? C.accentPrimary : C.ctaBorder,
             backgroundColor: listening
@@ -819,7 +947,7 @@ export function GibbsVoiceBar({
           )}
 
           {/* 5-bar 60 FPS animated waveform */}
-          <span className="flex h-3.5 items-center gap-[2px]" aria-hidden="true">
+          <span className="hidden h-3.5 items-center gap-[2px] sm:flex" aria-hidden="true">
             {[0, 1, 2, 3, 4].map((i) => (
               <span
                 key={i}
@@ -832,14 +960,32 @@ export function GibbsVoiceBar({
             ))}
           </span>
 
-          <span className="max-w-[190px] truncate">
+          <span className="max-w-[145px] truncate sm:max-w-[190px]">
             {listening
               ? interimText || 'LISTENING...'
               : thinking
                 ? 'SOLVING...'
                 : speaking
-                  ? 'SPEAKING · TAP TO INTERRUPT'
-                  : 'TALK TO GIBBS'}
+                  ? 'SPEAKING · TAP'
+                  : quota.voiceRemaining <= 0
+                    ? 'VOICE CAPPED'
+                    : 'TALK TO GIBBS'}
+          </span>
+
+          <span
+            className="rounded-full border px-1.5 py-0.5 font-mono text-[8.5px] font-bold tracking-wider"
+            style={{
+              borderColor: quota.voiceRemaining <= 0 ? C.statusWarning : C.glassBorder,
+              backgroundColor: listening || speaking ? 'rgba(255,255,255,0.16)' : C.chipBg,
+              color:
+                listening || speaking
+                  ? '#ffffff'
+                  : quota.voiceRemaining <= 0
+                    ? C.statusWarning
+                    : C.chipText,
+            }}
+          >
+            {quota.voiceRemaining <= 0 ? '0/8' : `${quota.voiceRemaining}/${MAX_VOICE_TURNS_PER_DAY} VOICE`}
           </span>
         </button>
 
@@ -860,18 +1006,37 @@ export function GibbsVoiceBar({
         {/* Hands-Free Live Mode Toggle */}
         <button
           type="button"
+          disabled={!liveMode && voiceCapped}
           onClick={() => {
             const next = !liveMode;
-            setLiveMode(next);
-            if (next && !listening && !speaking && !thinking) {
-              startListening();
-            } else if (!next) {
-              stopListening();
+            if (next) {
+              if (voiceCapped) {
+                stopLiveLoop(
+                  `Demo voice cap reached (${MAX_VOICE_TURNS_PER_DAY}/${MAX_VOICE_TURNS_PER_DAY} voice turns today). Use keyboard or explore the 3D workbench directly.`,
+                );
+                return;
+              }
+              liveTurnCountRef.current = 0;
+              if (liveTimerRef.current) clearTimeout(liveTimerRef.current);
+              liveTimerRef.current = setTimeout(() => {
+                stopLiveLoop('Hands-free Live paused after 90s to conserve voice quota.');
+              }, MAX_LIVE_DURATION_MS);
+              setLiveMode(true);
+              setCapNotice(null);
+              if (!listening && !speaking && !thinking) {
+                startListening();
+              }
+            } else {
+              stopLiveLoop();
             }
           }}
           aria-pressed={liveMode}
-          title={liveMode ? 'Disable hands-free continuous Live Voice' : 'Enable hands-free Live Voice loop'}
-          className="focus-ring hover-band inline-flex h-8 items-center gap-1 rounded-full border px-2.5 font-mono text-[10px] font-bold tracking-wider"
+          title={
+            liveMode
+              ? 'Disable hands-free continuous Live Voice'
+              : `Enable hands-free Live Voice loop (capped at ${MAX_LIVE_CONSECUTIVE_TURNS} turns)`
+          }
+          className="focus-ring hover-band inline-flex h-8 items-center gap-1 rounded-full border px-2 font-mono text-[10px] font-bold tracking-wider disabled:opacity-45 sm:px-2.5"
           style={{
             borderColor: liveMode ? C.statusSuccess : C.glassBorder,
             backgroundColor: liveMode ? 'rgba(22, 101, 52, 0.14)' : C.bgBase,
@@ -885,17 +1050,26 @@ export function GibbsVoiceBar({
         {/* Voice Fast / Neural HD Selector */}
         <button
           type="button"
+          disabled={quota.hdRemaining <= 0 && voiceMode === 'fast'}
           onClick={() => {
+            if (quota.hdRemaining <= 0) {
+              setVoiceMode('fast');
+              gibbsVoice.setMode('fast');
+              setCapNotice('HD neural voice demo cap reached (5/5). Using Fast Voice.');
+              return;
+            }
             const next: GibbsVoiceMode = voiceMode === 'fast' ? 'hd' : 'fast';
             setVoiceMode(next);
             gibbsVoice.setMode(next);
           }}
           title={
-            voiceMode === 'fast'
-              ? 'Fast Voice (<40 ms Web Speech) — click for Gemini HD Voice'
-              : 'HD Neural Voice (Gemini Kore) — click for Fast Voice'
+            quota.hdRemaining <= 0
+              ? 'HD Voice cap reached — using Fast Voice (<40 ms)'
+              : voiceMode === 'fast'
+                ? `Fast Voice (<40 ms Web Speech) — click for Gemini HD Voice (${quota.hdRemaining}/5 left)`
+                : 'HD Neural Voice (Gemini Kore) — click for Fast Voice'
           }
-          className="focus-ring hover-band hidden h-8 items-center rounded-full border px-2 font-mono text-[9.5px] font-bold sm:inline-flex"
+          className="focus-ring hover-band hidden h-8 items-center rounded-full border px-2 font-mono text-[9.5px] font-bold disabled:opacity-50 sm:inline-flex"
           style={{
             borderColor: voiceMode === 'hd' ? C.accentPrimary : C.glassBorder,
             color: voiceMode === 'hd' ? C.accentPrimary : C.textMuted,
