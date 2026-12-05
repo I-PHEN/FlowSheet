@@ -1,0 +1,80 @@
+#!/usr/bin/env node
+/**
+ * Re-renders the cover posters in public/hero/ from the live 3D stage.
+ *
+ * The cover shows these frames until the WebGL stage is ready (and on phones
+ * until the visitor taps "Load live 3D"), so regenerate them whenever the plant
+ * model, materials or HERO_CAMERA_PRESETS* in src/lib/cover/story.ts change.
+ *
+ *   npm run build && npm run start          # in one terminal (port 3001)
+ *   npm run posters:hero                    # in another
+ *
+ * Needs Playwright with Chromium (npm i -D playwright && npx playwright install chromium).
+ * Set BASE_URL to capture from another server, OUT_DIR to write elsewhere and
+ * SHAPES=wide,narrow,portrait to render only some screen shapes.
+ */
+import { mkdir } from 'node:fs/promises';
+import path from 'node:path';
+import sharp from 'sharp';
+
+const BASE_URL = process.env.BASE_URL ?? 'http://localhost:3001';
+const OUT_DIR = path.resolve(process.env.OUT_DIR ?? 'public/hero');
+const STEPS = ['overview', 'r100', 'e100', 't101'];
+const THEMES = ['dark', 'light'];
+
+// Screen shapes match HERO_FRAME_QUERIES in src/lib/cover/story.ts.
+const SHAPES = {
+  wide: { viewport: { width: 1440, height: 900 }, deviceScaleFactor: 1.5, suffix: '', quality: 72 },
+  narrow: { viewport: { width: 1366, height: 1024 }, deviceScaleFactor: 1.5, suffix: '-narrow', quality: 72 },
+  portrait: {
+    viewport: { width: 390, height: 844 },
+    deviceScaleFactor: 2,
+    isMobile: true,
+    hasTouch: true,
+    suffix: '-portrait',
+    quality: 70,
+  },
+};
+
+let chromium;
+try {
+  ({ chromium } = await import('playwright'));
+} catch {
+  console.error('Playwright is not installed. Run: npm i -D playwright && npx playwright install chromium');
+  process.exit(1);
+}
+
+await mkdir(OUT_DIR, { recursive: true });
+// SwiftShader lets WebGL run on machines (and CI boxes) without a usable GPU.
+const browser = await chromium.launch({ args: ['--enable-unsafe-swiftshader'] });
+
+const only = process.env.SHAPES?.split(',');
+for (const [shape, { suffix, quality, ...contextOptions }] of Object.entries(SHAPES)) {
+  if (only && !only.includes(shape)) continue;
+  for (const theme of THEMES) {
+    const context = await browser.newContext(contextOptions);
+    await context.addInitScript((t) => localStorage.setItem('theme', t), theme);
+    const page = await context.newPage();
+    // ?hud=0 hides the copy, scrim and header and always mounts the live stage.
+    await page.goto(`${BASE_URL}/?hud=0`, { waitUntil: 'load' });
+    await page.waitForSelector('canvas', { timeout: 60_000 });
+    await page.waitForTimeout(8_000);
+
+    for (const step of STEPS) {
+      await page.evaluate((id) => {
+        const el = document.querySelector(`[data-step="${id}"]`);
+        const r = el.getBoundingClientRect();
+        window.scrollTo({ top: window.scrollY + r.top + r.height / 2 - window.innerHeight / 2, behavior: 'instant' });
+      }, step);
+      // Camera tweens take 1.1 s; leave time for streaming textures too.
+      await page.waitForTimeout(4_000);
+      const png = await page.screenshot();
+      const file = path.join(OUT_DIR, `plant-${step}-${theme}${suffix}.webp`);
+      await sharp(png).webp({ quality, effort: 6 }).toFile(file);
+      console.log(`✓ ${shape} ${theme} ${step} → ${path.relative(process.cwd(), file)}`);
+    }
+    await context.close();
+  }
+}
+
+await browser.close();

@@ -9,14 +9,19 @@ const geistSans = Geist({
   subsets: ["latin"],
 });
 
+// Mono is only used for small labels, so it loads after first paint.
 const geistMono = Geist_Mono({
   variable: "--font-geist-mono",
   subsets: ["latin"],
+  preload: false,
 });
 
+// Headlines only ever use the 500 weight; a single static weight is far smaller
+// than the full variable font with its optical-size axis.
 const newsreader = Newsreader({
   variable: "--font-display",
   subsets: ["latin"],
+  weight: "500",
   style: ["normal", "italic"],
 });
 

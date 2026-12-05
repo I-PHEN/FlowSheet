@@ -555,3 +555,334 @@
     max-height: calc(100vh - 228px);
   }
 }
+
+/* ═══════════════════════════════════════════════════════════════════════════
+   ProcessX cover · "See inside the plant."
+   Component classes live in @layer components so Tailwind utilities (hidden,
+   sm:inline-flex …) still win. Motion is CSS-only: entrance keyframes run at
+   first paint, scroll reveals use scroll-driven animations where supported and
+   simply show content where they are not.
+   ═══════════════════════════════════════════════════════════════════════════ */
+
+:root {
+  --px-on-accent: #FFFFFF;
+  --px-panel-bg: rgba(248, 250, 252, 0.78);
+  --px-ease: cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+
+.dark {
+  --px-on-accent: #1A1206;
+  --px-panel-bg: rgba(22, 22, 24, 0.72);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  html:has(#journey) {
+    scroll-behavior: smooth;
+  }
+}
+
+html:has(#journey) {
+  scroll-padding-top: 72px;
+}
+
+@layer components {
+  .px-header-scrolled {
+    background-color: color-mix(in srgb, var(--bg-base) 80%, transparent);
+    -webkit-backdrop-filter: blur(14px) saturate(160%);
+    backdrop-filter: blur(14px) saturate(160%);
+    border-color: var(--glass-border);
+  }
+
+  .px-nav-link {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.4rem;
+    border-radius: 999px;
+    padding: 0.45rem 0.8rem;
+    font-size: 13.5px;
+    font-weight: 500;
+    color: var(--text-secondary);
+    transition: color 0.2s ease, background-color 0.2s ease;
+  }
+  .px-nav-link:hover {
+    color: var(--text-primary);
+    background-color: color-mix(in srgb, var(--text-primary) 7%, transparent);
+  }
+
+  .px-icon-btn {
+    display: inline-flex;
+    height: 2rem;
+    width: 2rem;
+    flex-shrink: 0;
+    align-items: center;
+    justify-content: center;
+    border-radius: 999px;
+    border: 1px solid var(--glass-border);
+    color: var(--text-secondary);
+    transition: color 0.2s ease, background-color 0.2s ease;
+  }
+  .px-icon-btn:hover {
+    color: var(--text-primary);
+    background-color: color-mix(in srgb, var(--text-primary) 7%, transparent);
+  }
+
+  .px-btn-primary,
+  .px-btn-secondary {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.5rem;
+    border-radius: 999px;
+    font-weight: 600;
+    white-space: nowrap;
+    transition:
+      transform 0.25s var(--px-ease),
+      box-shadow 0.25s var(--px-ease),
+      background-color 0.2s ease,
+      border-color 0.2s ease,
+      filter 0.2s ease;
+  }
+  .px-btn-primary {
+    background-color: var(--accent-primary);
+    color: var(--px-on-accent);
+    box-shadow:
+      inset 0 1px 0 rgba(255, 255, 255, 0.22),
+      0 10px 28px -10px var(--accent-primary);
+  }
+  .px-btn-primary:hover {
+    transform: translateY(-1px);
+    filter: brightness(1.07);
+    box-shadow:
+      inset 0 1px 0 rgba(255, 255, 255, 0.22),
+      0 14px 34px -10px var(--accent-primary);
+  }
+  .px-btn-secondary {
+    border: 1px solid var(--glass-border);
+    background-color: color-mix(in srgb, var(--bg-elevated) 72%, transparent);
+    -webkit-backdrop-filter: blur(10px);
+    backdrop-filter: blur(10px);
+    color: var(--text-primary);
+  }
+  .px-btn-secondary:hover {
+    transform: translateY(-1px);
+    border-color: color-mix(in srgb, var(--text-primary) 30%, transparent);
+  }
+  .px-btn-primary:active,
+  .px-btn-secondary:active {
+    transform: translateY(0);
+  }
+  .px-btn-primary svg,
+  .px-btn-secondary svg {
+    transition: transform 0.25s var(--px-ease);
+  }
+  .px-btn-primary:hover svg {
+    transform: translateX(2px);
+  }
+
+  .px-stage-scrim {
+    background:
+      linear-gradient(
+        90deg,
+        var(--bg-base) 0%,
+        color-mix(in srgb, var(--bg-base) 86%, transparent) 24%,
+        color-mix(in srgb, var(--bg-base) 30%, transparent) 44%,
+        transparent 60%
+      ),
+      linear-gradient(0deg, var(--bg-base) 0%, transparent 16%),
+      linear-gradient(180deg, color-mix(in srgb, var(--bg-base) 55%, transparent) 0%, transparent 14%);
+  }
+
+  .px-story-card {
+    background-color: var(--px-panel-bg);
+    -webkit-backdrop-filter: blur(18px) saturate(160%);
+    backdrop-filter: blur(18px) saturate(160%);
+    border: 1px solid var(--glass-border);
+    box-shadow: var(--glass-shadow);
+  }
+
+  .px-section {
+    position: relative;
+    padding-block: clamp(5rem, 10vw, 8.5rem);
+  }
+  .px-kicker {
+    font-family: var(--font-mono), ui-monospace, monospace;
+    font-size: 11px;
+    font-weight: 600;
+    letter-spacing: 0.18em;
+    text-transform: uppercase;
+    color: var(--accent-primary);
+  }
+  .px-h2 {
+    margin-top: 0.9rem;
+    font-family: var(--font-display), "Iowan Old Style", Georgia, serif;
+    font-size: clamp(2.2rem, 4.2vw, 3.4rem);
+    font-weight: 500;
+    line-height: 1.04;
+    letter-spacing: -0.025em;
+  }
+  .px-lead {
+    margin-top: 1.1rem;
+    max-width: 34rem;
+    font-size: 16.5px;
+    line-height: 1.65;
+    color: var(--text-secondary);
+  }
+
+  .px-panel {
+    background-color: var(--px-panel-bg);
+    border: 1px solid var(--glass-border);
+  }
+
+  .px-lab-card {
+    display: flex;
+    flex-direction: column;
+    background-color: var(--px-panel-bg);
+    border: 1px solid var(--glass-border);
+    transition:
+      transform 0.3s var(--px-ease),
+      border-color 0.3s ease,
+      box-shadow 0.3s ease;
+  }
+  .px-lab-card > span:last-child {
+    margin-top: auto;
+    padding-top: 1.25rem;
+  }
+  .px-lab-card:hover {
+    transform: translateY(-3px);
+    border-color: color-mix(in srgb, var(--accent-primary) 45%, transparent);
+    box-shadow: var(--glass-shadow);
+  }
+  .px-lab-card-featured {
+    background-image: linear-gradient(
+      160deg,
+      color-mix(in srgb, var(--accent-primary) 16%, transparent) 0%,
+      transparent 70%
+    );
+  }
+}
+
+@media (max-width: 1023px) {
+  .px-stage-scrim {
+    background:
+      linear-gradient(
+        0deg,
+        var(--bg-base) 0%,
+        color-mix(in srgb, var(--bg-base) 90%, transparent) 34%,
+        color-mix(in srgb, var(--bg-base) 40%, transparent) 54%,
+        transparent 70%
+      ),
+      linear-gradient(180deg, color-mix(in srgb, var(--bg-base) 65%, transparent) 0%, transparent 16%);
+  }
+}
+
+
+/* Cover posters: one pre-rendered frame per story step, theme and screen shape
+   (wide, narrow landscape, portrait; same breakpoints as HERO_FRAME_QUERIES).
+   As CSS backgrounds only the matching set is ever downloaded. */
+.px-poster {
+  background-repeat: no-repeat;
+  background-size: cover;
+  background-position: 70% 50%;
+}
+.px-poster-overview { background-image: url(/hero/plant-overview-light.webp); }
+.dark .px-poster-overview { background-image: url(/hero/plant-overview-dark.webp); }
+.px-poster-r100 { background-image: url(/hero/plant-r100-light.webp); }
+.dark .px-poster-r100 { background-image: url(/hero/plant-r100-dark.webp); }
+.px-poster-e100 { background-image: url(/hero/plant-e100-light.webp); }
+.dark .px-poster-e100 { background-image: url(/hero/plant-e100-dark.webp); }
+.px-poster-t101 { background-image: url(/hero/plant-t101-light.webp); }
+.dark .px-poster-t101 { background-image: url(/hero/plant-t101-dark.webp); }
+@media (min-width: 1024px) and (max-aspect-ratio: 3/2) {
+  .px-poster-overview { background-image: url(/hero/plant-overview-light-narrow.webp); }
+  .dark .px-poster-overview { background-image: url(/hero/plant-overview-dark-narrow.webp); }
+  .px-poster-r100 { background-image: url(/hero/plant-r100-light-narrow.webp); }
+  .dark .px-poster-r100 { background-image: url(/hero/plant-r100-dark-narrow.webp); }
+  .px-poster-e100 { background-image: url(/hero/plant-e100-light-narrow.webp); }
+  .dark .px-poster-e100 { background-image: url(/hero/plant-e100-dark-narrow.webp); }
+  .px-poster-t101 { background-image: url(/hero/plant-t101-light-narrow.webp); }
+  .dark .px-poster-t101 { background-image: url(/hero/plant-t101-dark-narrow.webp); }
+}
+@media (max-width: 1023px) {
+  .px-poster {
+    background-position: 50% 0%;
+  }
+  .px-poster-overview { background-image: url(/hero/plant-overview-light-portrait.webp); }
+  .dark .px-poster-overview { background-image: url(/hero/plant-overview-dark-portrait.webp); }
+  .px-poster-r100 { background-image: url(/hero/plant-r100-light-portrait.webp); }
+  .dark .px-poster-r100 { background-image: url(/hero/plant-r100-dark-portrait.webp); }
+  .px-poster-e100 { background-image: url(/hero/plant-e100-light-portrait.webp); }
+  .dark .px-poster-e100 { background-image: url(/hero/plant-e100-dark-portrait.webp); }
+  .px-poster-t101 { background-image: url(/hero/plant-t101-light-portrait.webp); }
+  .dark .px-poster-t101 { background-image: url(/hero/plant-t101-dark-portrait.webp); }
+}
+
+/* Entrance: starts at first paint, no JavaScript involved. Opacity starts just
+   above zero so the browser still counts the headline as painted for LCP. */
+@keyframes px-rise-kf {
+  from {
+    opacity: 0.01;
+    translate: 0 14px;
+  }
+  to {
+    opacity: 1;
+    translate: 0 0;
+  }
+}
+.px-rise {
+  animation: px-rise-kf 0.9s var(--px-ease) both;
+}
+.px-delay-1 { animation-delay: 0.08s; }
+.px-delay-2 { animation-delay: 0.16s; }
+.px-delay-3 { animation-delay: 0.24s; }
+.px-delay-4 { animation-delay: 0.32s; }
+
+/* Scroll reveals (Chrome, Edge, Safari 26+). Elsewhere content is simply shown. */
+@keyframes px-reveal-kf {
+  from {
+    opacity: 0;
+    translate: 0 28px;
+  }
+  to {
+    opacity: 1;
+    translate: 0 0;
+  }
+}
+@keyframes px-story-kf {
+  0% {
+    opacity: 0;
+    translate: 0 48px;
+  }
+  28%,
+  72% {
+    opacity: 1;
+    translate: 0 0;
+  }
+  100% {
+    opacity: 0;
+    translate: 0 -48px;
+  }
+}
+@supports (animation-timeline: view()) {
+  @media (prefers-reduced-motion: no-preference) {
+    .px-reveal {
+      animation: px-reveal-kf linear both;
+      animation-timeline: view();
+      animation-range: entry 0% entry 80%;
+    }
+    .px-story-card.px-reveal {
+      animation-name: px-story-kf;
+      animation-range: cover 0% cover 100%;
+    }
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .px-rise {
+    animation: none;
+  }
+  .px-btn-primary:hover,
+  .px-btn-secondary:hover,
+  .px-lab-card:hover {
+    transform: none;
+  }
+}
