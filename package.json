@@ -2,6 +2,7 @@
   "name": "processx",
   "version": "0.2.1",
   "private": true,
+  "license": "MIT",
   "scripts": {
     "dev": "next dev -p 3001",
     "build": "next build && node scripts/copy-standalone.mjs",
