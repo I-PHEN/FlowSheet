@@ -402,7 +402,7 @@ export function ProcessXCover({ stats, cases }: { stats: CoverStats; cases: Cove
                   stepRefs.current[s.id] = el;
                 }}
                 data-step={s.id}
-                className="pointer-events-none mx-auto flex min-h-[100svh] w-full max-w-[1320px] items-end px-5 pb-10 sm:px-8 lg:items-center lg:pb-0"
+                className="pointer-events-none mx-auto flex min-h-[72svh] w-full max-w-[1320px] items-end px-5 pb-10 sm:px-8 lg:min-h-[82svh] lg:items-center lg:pb-0"
               >
                 <article className="px-story-card px-reveal pointer-events-auto w-full max-w-[440px] rounded-[22px] p-6 sm:p-7">
                   <div className="flex items-center gap-2 font-mono text-[11px] font-semibold tracking-[0.14em]">
