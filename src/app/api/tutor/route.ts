@@ -1,50 +1,73 @@
-import {
-  CstrGibbsRequestSchema,
-  type CstrGibbsStreamEvent,
-  streamCstrGibbsTurn,
-} from '@/lib/cstr/gibbs';
-import {
-  GibbsRequestSchema,
-  type GibbsStreamEvent,
-  streamGibbsTurn,
-} from '@/lib/distillation/gibbs';
-import {
-  HxGibbsRequestSchema,
-  type HxGibbsStreamEvent,
-  streamHxGibbsTurn,
-} from '@/lib/heatExchanger/gibbs';
-import {
-  PlantGibbsRequestSchema,
-  type PlantGibbsStreamEvent,
-  streamPlantGibbsTurn,
-} from '@/lib/plant/gibbs';
-import { checkRateLimit, requestClientKey } from '@/lib/server/rateLimit';
+import type { z } from 'zod';
+import { CstrGibbsRequestSchema, streamCstrGibbsTurn } from '@/lib/cstr/gibbs';
+import { GibbsRequestSchema, streamGibbsTurn } from '@/lib/distillation/gibbs';
+import type { GibbsExtras } from '@/lib/gibbs/engine';
+import { LearnerProfileSchema } from '@/lib/gibbs/learner';
+import { HxGibbsRequestSchema, streamHxGibbsTurn } from '@/lib/heatExchanger/gibbs';
+import { PlantGibbsRequestSchema, streamPlantGibbsTurn } from '@/lib/plant/gibbs';
+import { checkRateLimitDurable, requestClientKey } from '@/lib/server/rateLimit';
 import { readJsonWithLimit } from '@/lib/server/validation';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
 
+const DAILY_TURNS = 20;
+const BURST_TURNS = 8;
+
+type StreamEvent = { type: string; [key: string]: unknown };
+type Emit = (ev: StreamEvent) => void;
+
+interface UnitHandler {
+  label: string;
+  opening: string;
+  schema: z.ZodTypeAny;
+  run: (data: never, emit: never, signal: AbortSignal, extras: GibbsExtras) => Promise<void>;
+}
+
+const HANDLERS: Record<string, UnitHandler> = {
+  plant: {
+    label: 'connected plant',
+    opening: 'Reading the plant…',
+    schema: PlantGibbsRequestSchema,
+    run: streamPlantGibbsTurn as UnitHandler['run'],
+  },
+  cstr: {
+    label: 'R-100',
+    opening: 'Reading R-100…',
+    schema: CstrGibbsRequestSchema,
+    run: streamCstrGibbsTurn as UnitHandler['run'],
+  },
+  'heat-exchanger': {
+    label: 'E-100',
+    opening: 'Reading E-100…',
+    schema: HxGibbsRequestSchema,
+    run: streamHxGibbsTurn as UnitHandler['run'],
+  },
+  distillation: {
+    label: 'T-101',
+    opening: 'Reading T-101…',
+    schema: GibbsRequestSchema,
+    run: streamGibbsTurn as UnitHandler['run'],
+  },
+};
+
 export async function POST(req: Request) {
   const clientKey = requestClientKey(req);
-  const dailyQuota = checkRateLimit(`tutor:daily:${clientKey}`, 20, 86_400_000);
+  const dailyQuota = await checkRateLimitDurable(`tutor:daily:${clientKey}`, DAILY_TURNS, 86_400_000);
   if (!dailyQuota.allowed) {
     return Response.json(
       {
-        error:
-          'Gibbs AI daily demo cap reached (20 turns). All 3D physics sliders, McCabe–Thiele diagrams, Guided Chapters, and Autopsy cases remain 100% live.',
+        error: `Gibbs has answered ${DAILY_TURNS} questions for you today, the daily limit for this demo. Every 3D control, guide, case and quiz still works.`,
         code: 'TUTOR_CAP',
       },
       { status: 429, headers: { 'Retry-After': String(dailyQuota.retryAfterSeconds) } },
     );
   }
 
-  const burstQuota = checkRateLimit(`tutor:burst:${clientKey}`, 8, 60_000);
+  const burstQuota = await checkRateLimitDurable(`tutor:burst:${clientKey}`, BURST_TURNS, 60_000);
   if (!burstQuota.allowed) {
     return Response.json(
-      {
-        error: 'Gibbs tutor burst limit reached. Please wait a moment before sending another prompt.',
-        code: 'TUTOR_BURST',
-      },
+      { error: 'That was a lot of questions in a minute. Give Gibbs a moment, then ask again.', code: 'TUTOR_BURST' },
       { status: 429, headers: { 'Retry-After': String(burstQuota.retryAfterSeconds) } },
     );
   }
@@ -54,225 +77,34 @@ export async function POST(req: Request) {
     return Response.json({ error: bodyRes.error }, { status: bodyRes.status });
   }
 
-  const rawBody = bodyRes.data as { equipment?: unknown };
-  const isHeatExchanger = rawBody?.equipment === 'heat-exchanger';
-  const isCstr = rawBody?.equipment === 'cstr';
-  const isPlant = rawBody?.equipment === 'plant';
+  const rawBody = bodyRes.data as { equipment?: unknown; learner?: unknown };
+  const equipment = typeof rawBody?.equipment === 'string' ? rawBody.equipment : 'distillation';
+  const handler = HANDLERS[equipment] ?? HANDLERS.distillation;
 
-  if (isPlant) {
-    const parsedPlant = PlantGibbsRequestSchema.safeParse(bodyRes.data);
-    if (!parsedPlant.success) {
-      return Response.json(
-        {
-          error: 'Validation failed for Plant Train tutor request',
-          issues: parsedPlant.error.issues.map((iss) => ({
-            path: iss.path.join('.'),
-            message: iss.message,
-          })),
-        },
-        { status: 400 },
-      );
-    }
-
-    if (!(process.env.GOOGLE_API_KEY ?? '').trim()) {
-      return Response.json({ error: 'GOOGLE_API_KEY is not configured' }, { status: 503 });
-    }
-
-    const encoder = new TextEncoder();
-    const stream = new ReadableStream<Uint8Array>({
-      async start(controller) {
-        let closed = false;
-        const emit = (ev: PlantGibbsStreamEvent) => {
-          if (closed || req.signal.aborted) return;
-          try {
-            controller.enqueue(encoder.encode(`data: ${JSON.stringify(ev)}\n\n`));
-          } catch {
-            closed = true;
-          }
-        };
-
-        emit({ type: 'status', text: 'Reading connected PG plant state...' });
-        try {
-          await streamPlantGibbsTurn(parsedPlant.data, emit, req.signal);
-        } catch (err) {
-          emit({
-            type: 'error',
-            message: err instanceof Error ? err.message : 'Unexpected tutor error',
-          });
-        } finally {
-          if (!closed) {
-            closed = true;
-            try {
-              controller.close();
-            } catch {
-              // already closed
-            }
-          }
-        }
-      },
-    });
-
-    return new Response(stream, {
-      headers: {
-        'Content-Type': 'text/event-stream; charset=utf-8',
-        'Cache-Control': 'no-cache, no-transform',
-        Connection: 'keep-alive',
-      },
-    });
-  }
-
-  if (isCstr) {
-    const parsedCstr = CstrGibbsRequestSchema.safeParse(bodyRes.data);
-    if (!parsedCstr.success) {
-      return Response.json(
-        {
-          error: 'Validation failed for R-100 tutor request',
-          issues: parsedCstr.error.issues.map((iss) => ({
-            path: iss.path.join('.'),
-            message: iss.message,
-          })),
-        },
-        { status: 400 },
-      );
-    }
-
-    if (!(process.env.GOOGLE_API_KEY ?? '').trim()) {
-      return Response.json({ error: 'GOOGLE_API_KEY is not configured' }, { status: 503 });
-    }
-
-    const encoder = new TextEncoder();
-    const stream = new ReadableStream<Uint8Array>({
-      async start(controller) {
-        let closed = false;
-        const emit = (ev: CstrGibbsStreamEvent) => {
-          if (closed || req.signal.aborted) return;
-          try {
-            controller.enqueue(encoder.encode(`data: ${JSON.stringify(ev)}\n\n`));
-          } catch {
-            closed = true;
-          }
-        };
-
-        emit({ type: 'status', text: 'Reading R-100 state...' });
-        try {
-          await streamCstrGibbsTurn(parsedCstr.data, emit, req.signal);
-        } catch (err) {
-          emit({
-            type: 'error',
-            message: err instanceof Error ? err.message : 'Unexpected tutor error',
-          });
-        } finally {
-          if (!closed) {
-            closed = true;
-            try {
-              controller.close();
-            } catch {
-              // already closed
-            }
-          }
-        }
-      },
-    });
-
-    return new Response(stream, {
-      headers: {
-        'Content-Type': 'text/event-stream; charset=utf-8',
-        'Cache-Control': 'no-cache, no-transform',
-        Connection: 'keep-alive',
-      },
-    });
-  }
-
-  if (isHeatExchanger) {
-    const parsedHx = HxGibbsRequestSchema.safeParse(bodyRes.data);
-    if (!parsedHx.success) {
-      return Response.json(
-        {
-          error: 'Validation failed for E-100 tutor request',
-          issues: parsedHx.error.issues.map((iss) => ({
-            path: iss.path.join('.'),
-            message: iss.message,
-          })),
-        },
-        { status: 400 },
-      );
-    }
-
-    if (!(process.env.GOOGLE_API_KEY ?? '').trim()) {
-      return Response.json({ error: 'GOOGLE_API_KEY is not configured' }, { status: 503 });
-    }
-
-    const encoder = new TextEncoder();
-    const stream = new ReadableStream<Uint8Array>({
-      async start(controller) {
-        let closed = false;
-        const emit = (ev: HxGibbsStreamEvent) => {
-          if (closed || req.signal.aborted) return;
-          try {
-            controller.enqueue(encoder.encode(`data: ${JSON.stringify(ev)}\n\n`));
-          } catch {
-            closed = true;
-          }
-        };
-
-        emit({ type: 'status', text: 'Reading E-100 state...' });
-        try {
-          await streamHxGibbsTurn(parsedHx.data, emit, req.signal);
-        } catch (err) {
-          emit({
-            type: 'error',
-            message: err instanceof Error ? err.message : 'Unexpected tutor error',
-          });
-        } finally {
-          if (!closed) {
-            closed = true;
-            try {
-              controller.close();
-            } catch {
-              // already closed
-            }
-          }
-        }
-      },
-    });
-
-    return new Response(stream, {
-      headers: {
-        'Content-Type': 'text/event-stream; charset=utf-8',
-        'Cache-Control': 'no-cache, no-transform',
-        Connection: 'keep-alive',
-      },
-    });
-  }
-
-  const parsed = GibbsRequestSchema.safeParse(bodyRes.data);
+  const parsed = handler.schema.safeParse(bodyRes.data);
   if (!parsed.success) {
     return Response.json(
       {
-        error: 'Validation failed for tutor request',
-        issues: parsed.error.issues.map((iss) => ({
-          path: iss.path.join('.'),
-          message: iss.message,
-        })),
+        error: `Validation failed for the ${handler.label} tutor request`,
+        issues: parsed.error.issues.map((iss) => ({ path: iss.path.join('.'), message: iss.message })),
       },
       { status: 400 },
     );
   }
 
+  // The learner profile is optional and never blocks a question: a malformed one is dropped.
+  const learnerParsed = LearnerProfileSchema.safeParse(rawBody?.learner);
+  const extras: GibbsExtras = { learner: learnerParsed.success ? learnerParsed.data : null };
+
   if (!(process.env.GOOGLE_API_KEY ?? '').trim()) {
-    return Response.json(
-      {
-        error: 'GOOGLE_API_KEY is not configured',
-      },
-      { status: 503 },
-    );
+    return Response.json({ error: 'GOOGLE_API_KEY is not configured' }, { status: 503 });
   }
 
   const encoder = new TextEncoder();
   const stream = new ReadableStream<Uint8Array>({
     async start(controller) {
       let closed = false;
-      const emit = (ev: GibbsStreamEvent) => {
+      const emit: Emit = (ev) => {
         if (closed || req.signal.aborted) return;
         try {
           controller.enqueue(encoder.encode(`data: ${JSON.stringify(ev)}\n\n`));
@@ -281,10 +113,9 @@ export async function POST(req: Request) {
         }
       };
 
-      emit({ type: 'status', text: 'Reading T-101 state...' });
-
+      emit({ type: 'status', text: handler.opening });
       try {
-        await streamGibbsTurn(parsed.data, emit, req.signal);
+        await handler.run(parsed.data as never, emit as never, req.signal, extras);
       } catch (err) {
         emit({
           type: 'error',

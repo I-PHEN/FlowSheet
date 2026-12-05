@@ -28,13 +28,48 @@ export function checkRateLimit(
   };
 }
 
+function durableStore(): { url: string; token: string } | null {
+  const url = (process.env.UPSTASH_REDIS_REST_URL ?? process.env.KV_REST_API_URL ?? '').trim();
+  const token = (process.env.UPSTASH_REDIS_REST_TOKEN ?? process.env.KV_REST_API_TOKEN ?? '').trim();
+  return url && token ? { url: url.replace(/\/$/, ''), token } : null;
+}
+
+/**
+ * Fixed-window limit shared by every server instance when an Upstash Redis (or Vercel KV) REST
+ * endpoint is configured; otherwise, or if the store cannot be reached, the in-memory limit.
+ */
 export async function checkRateLimitDurable(
   key: string,
   limit: number,
   windowMs: number,
   now = Date.now(),
 ): Promise<{ allowed: boolean; retryAfterSeconds: number }> {
-  return checkRateLimit(key, limit, windowMs, now);
+  const store = durableStore();
+  if (!store) return checkRateLimit(key, limit, windowMs, now);
+  try {
+    const res = await fetch(`${store.url}/pipeline`, {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${store.token}`, 'Content-Type': 'application/json' },
+      body: JSON.stringify([
+        ['INCR', `px:rl:${key}`],
+        ['PEXPIRE', `px:rl:${key}`, String(windowMs), 'NX'],
+        ['PTTL', `px:rl:${key}`],
+      ]),
+      signal: AbortSignal.timeout(1500),
+      cache: 'no-store',
+    });
+    if (!res.ok) throw new Error(`rate store HTTP ${res.status}`);
+    const out = (await res.json()) as Array<{ result?: number; error?: string }>;
+    const count = Number(out[0]?.result);
+    const ttl = Number(out[2]?.result);
+    if (!Number.isFinite(count)) throw new Error('rate store returned no count');
+    return {
+      allowed: count <= limit,
+      retryAfterSeconds: Math.max(1, Math.ceil((ttl > 0 ? ttl : windowMs) / 1000)),
+    };
+  } catch {
+    return checkRateLimit(key, limit, windowMs, now);
+  }
 }
 
 export async function deleteRateLimitKey(key: string): Promise<void> {

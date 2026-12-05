@@ -3,6 +3,8 @@ import type { PlantFocusId, PlantWarningCode } from './schema';
 export interface PlantRagResult {
   formatted: string;
   selectedTopicIds: string[];
+  /** Topics that matched the question, the focused unit or an active warning (not just padding). */
+  relevantTopicIds: string[];
 }
 
 interface PlantRagChunk {
@@ -84,5 +86,28 @@ export function retrievePlantContext(params: {
   return {
     formatted,
     selectedTopicIds: picked.map((c) => c.id),
+    relevantTopicIds: scored
+      .slice(0, 3)
+      .filter((s) => s.score >= 4)
+      .slice(0, 2)
+      .map((s) => s.chunk.id),
   };
+}
+
+/** Topic list for showing plant sources by name. */
+export const PLANT_KNOWLEDGE_TOPICS: Array<{ id: string; label: string }> = PLANT_RAG_CHUNKS.map(
+  (c) => ({ id: c.id, label: c.title }),
+);
+
+/** Keyword lookup used by the knowledge tool. */
+export function retrievePlantTopics(query: string, limit = 2): PlantRagChunk[] {
+  const q = query.toLowerCase();
+  return PLANT_RAG_CHUNKS.map((chunk) => ({
+    chunk,
+    score: chunk.keywords.reduce((acc, kw) => acc + (q.includes(kw) ? 1 : 0), 0),
+  }))
+    .filter((s) => s.score > 0)
+    .sort((a, b) => b.score - a.score)
+    .slice(0, limit)
+    .map((s) => s.chunk);
 }

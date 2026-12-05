@@ -14,6 +14,7 @@ import { StageLoader } from '@/components/three/StageLoader';
 import type { ArenaMode } from '@/lib/arena/types';
 import { C } from '@/lib/design/tokens';
 import type { PlantGibbsClientAction, PlantGibbsUiContext } from '@/lib/plant/gibbs';
+import { PLANT_KNOWLEDGE_TOPICS } from '@/lib/plant/rag';
 import { getPlantPresets } from '@/lib/plant/presets';
 import {
   BASELINE_PLANT_INPUT,
@@ -483,6 +484,7 @@ export function PlantArena() {
                 setWorkbenchTab('sources');
                 setDrawerOverride(true);
               }}
+              provenanceEntries={PLANT_KNOWLEDGE_TOPICS}
               quickChipsByMode={PLANT_QUICK_CHIPS}
               muted={voiceMuted}
               onMutedChange={setVoiceMuted}

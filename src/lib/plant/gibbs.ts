@@ -1,6 +1,15 @@
 import { z } from 'zod';
 import autopsyCatalogJson from '@/data/plant/autopsy-cases.json';
-import { retrievePlantContext } from './rag';
+import {
+  emitTextProgressively,
+  type GeminiContent,
+  type GibbsExtras,
+  type GibbsGroundingEvent,
+  groundingEvent,
+  runGibbsTurn,
+} from '@/lib/gibbs/engine';
+import { composeGibbsSystemPrompt } from '@/lib/gibbs/learner';
+import { retrievePlantContext, retrievePlantTopics } from './rag';
 import {
   type PlantAutopsyCasesCatalog,
   type PlantFocusId,
@@ -79,11 +88,21 @@ export type PlantGibbsClientAction =
       deltaSummary: string;
     };
 
+export interface PlantGibbsCheckCard {
+  prompt: string;
+  options: Array<{ id: 'a' | 'b' | 'c'; label: string }>;
+  correctOptionId: 'a' | 'b' | 'c';
+  explanation: string;
+  focusPartId?: string;
+}
+
 export type PlantGibbsStreamEvent =
   | { type: 'status'; text: string }
   | { type: 'action'; action: PlantGibbsClientAction }
   | { type: 'delta'; text: string }
+  | { type: 'quiz_card'; card: PlantGibbsCheckCard }
   | { type: 'citations'; provenanceIds: string[]; partIds: string[] }
+  | GibbsGroundingEvent
   | { type: 'done'; modelUsed: string }
   | { type: 'error'; message: string };
 
@@ -200,18 +219,6 @@ ${activeAutopsy.caseNumber}: "${activeAutopsy.title}". Symptom: ${activeAutopsy.
   return sections.join('\n\n');
 }
 
-interface GeminiPart {
-  text?: string;
-  functionCall?: { name: string; args?: Record<string, unknown> };
-  functionResponse?: { name: string; response: Record<string, unknown> };
-  [k: string]: unknown;
-}
-
-interface GeminiContent {
-  role: 'user' | 'model';
-  parts: GeminiPart[];
-}
-
 const PLANT_FUNCTION_DECLARATIONS = [
   {
     name: 'focus_plant_unit',
@@ -265,14 +272,77 @@ const PLANT_FUNCTION_DECLARATIONS = [
       required: ['narration'],
     },
   },
+  {
+    name: 'lookup_plant_knowledge',
+    description:
+      'Retrieve plant knowledge notes (coupling between units, R-100 multiplicity and relief, E-100 conditioning, T-101 vacuum flooding) when the snapshot does not cover the question.',
+    parameters: {
+      type: 'OBJECT',
+      properties: { query: { type: 'STRING' } },
+      required: ['query'],
+    },
+  },
+  {
+    name: 'ask_check_question',
+    description:
+      'Show the student a 3-option check card about cause and effect in the plant. Use after explaining a why/how, at most once per reply.',
+    parameters: {
+      type: 'OBJECT',
+      properties: {
+        prompt: { type: 'STRING' },
+        optionA: { type: 'STRING' },
+        optionB: { type: 'STRING' },
+        optionC: { type: 'STRING' },
+        correctOption: { type: 'STRING', description: 'a, b or c' },
+        explanation: { type: 'STRING' },
+        focusUnit: { type: 'STRING', description: 'r100, e100 or t101' },
+      },
+      required: ['prompt', 'optionA', 'optionB', 'optionC', 'correctOption', 'explanation'],
+    },
+  },
 ];
+
+interface PlantToolState {
+  ctx: PlantGibbsUiContext;
+  workingInput: PlantInput;
+  touchedUnits: PlantFocusId[];
+  touchedTopics: string[];
+}
 
 function executePlantToolCall(
   name: string,
   args: Record<string, unknown>,
-  state: { ctx: PlantGibbsUiContext; workingInput: PlantInput },
+  state: PlantToolState,
   emit: (ev: PlantGibbsStreamEvent) => void,
 ): Record<string, unknown> {
+  if (name === 'lookup_plant_knowledge') {
+    const query = typeof args.query === 'string' ? args.query : '';
+    const topics = retrievePlantTopics(query, 2);
+    state.touchedTopics.push(...topics.map((t) => t.id));
+    return { notes: topics.map((t) => ({ id: t.id, title: t.title, body: t.body })) };
+  }
+
+  if (name === 'ask_check_question') {
+    const correctOptionId =
+      args.correctOption === 'a' || args.correctOption === 'b' || args.correctOption === 'c'
+        ? args.correctOption
+        : 'b';
+    const unit = String(args.focusUnit ?? '').toLowerCase();
+    const card: PlantGibbsCheckCard = {
+      prompt: String(args.prompt ?? 'Quick check'),
+      options: [
+        { id: 'a', label: String(args.optionA ?? 'Option A') },
+        { id: 'b', label: String(args.optionB ?? 'Option B') },
+        { id: 'c', label: String(args.optionC ?? 'Option C') },
+      ],
+      correctOptionId,
+      explanation: String(args.explanation ?? ''),
+      ...(unit === 'r100' || unit === 'e100' || unit === 't101' ? { focusPartId: unit } : {}),
+    };
+    emit({ type: 'quiz_card', card });
+    return { shown: true };
+  }
+
   const narration =
     typeof args.narration === 'string' && args.narration.trim()
       ? args.narration.trim()
@@ -284,6 +354,7 @@ function executePlantToolCall(
       rawUnit === 'r100' || rawUnit === 'e100' || rawUnit === 't101'
         ? rawUnit
         : 'overview';
+    if (focusedUnit !== 'overview') state.touchedUnits.push(focusedUnit);
     const shell =
       args.shellMode === 'assembled' || args.shellMode === 'glass' || args.shellMode === 'cutaway'
         ? args.shellMode
@@ -391,6 +462,7 @@ export async function streamPlantGibbsTurn(
   req: PlantGibbsRequest,
   emit: (ev: PlantGibbsStreamEvent) => void,
   signal?: AbortSignal,
+  extras: GibbsExtras = {},
 ): Promise<void> {
   const apiKey = (process.env.GOOGLE_API_KEY ?? '').trim();
   if (!apiKey) {
@@ -399,161 +471,60 @@ export async function streamPlantGibbsTurn(
   }
 
   const solvedInitial = solvePlant(req.context.input);
-  const state = {
+  const state: PlantToolState = {
     ctx: req.context,
     workingInput: structuredClone(req.context.input),
+    touchedUnits: [],
+    touchedTopics: [],
   };
 
-  const lastUserMsg = [...req.messages].reverse().find((m) => m.role === 'user')?.content ?? '';
-  const systemPrompt = buildPlantGibbsSystemPrompt(req.context, solvedInitial, lastUserMsg);
+  const recent = req.messages.slice(-8);
+  const userTurns = recent.filter((m) => m.role === 'user').map((m) => m.content);
+  const lastUserMsg = userTurns[userTurns.length - 1] ?? '';
+  const rag = retrievePlantContext({
+    query: lastUserMsg,
+    focusedUnit: req.context.focusedUnit,
+    activeWarnings: solvedInitial.warnings,
+  });
+  const systemPrompt = composeGibbsSystemPrompt(
+    buildPlantGibbsSystemPrompt(req.context, solvedInitial, lastUserMsg),
+    extras.learner,
+  );
 
-  const contents: GeminiContent[] = req.messages.slice(-8).map((m) => ({
+  const contents: GeminiContent[] = recent.map((m) => ({
     role: m.role === 'assistant' ? 'model' : 'user',
     parts: [{ text: m.content }],
   }));
 
-  let activeModel: string = PLANT_GIBBS_MODELS[0];
-  let step1Content: GeminiContent | null = null;
-  let lastError = 'Gemini request failed';
-
-  for (let i = 0; i < PLANT_GIBBS_MODELS.length; i++) {
-    if (signal?.aborted) return;
-    const candidate = PLANT_GIBBS_MODELS[i];
-    const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(candidate)}:generateContent`;
-    try {
-      const res = await fetch(url, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json', 'x-goog-api-key': apiKey },
-        body: JSON.stringify({
-          systemInstruction: { parts: [{ text: systemPrompt }] },
-          contents,
-          tools: [{ functionDeclarations: PLANT_FUNCTION_DECLARATIONS }],
-          generationConfig: {
-            temperature: 0.25,
-            thinkingConfig: { thinkingLevel: 'MINIMAL' },
-          },
-        }),
-        signal: signal
-          ? AbortSignal.any([signal, AbortSignal.timeout(20_000)])
-          : AbortSignal.timeout(20_000),
-      });
-
-      if (!res.ok) {
-        const detail = (await res.text().catch(() => '')).slice(0, 280);
-        lastError = `Gemini (${candidate}) HTTP ${res.status}: ${detail}`;
-        if ((res.status === 404 || res.status === 429 || res.status >= 500) && i < PLANT_GIBBS_MODELS.length - 1) {
-          continue;
-        }
-        emit({ type: 'error', message: lastError });
-        return;
-      }
-
-      const payload = (await res.json()) as { candidates?: Array<{ content?: GeminiContent }> };
-      const c = payload.candidates?.[0]?.content;
-      if (c && Array.isArray(c.parts) && c.parts.length > 0) {
-        activeModel = candidate;
-        step1Content = c;
-        break;
-      }
-    } catch (err) {
-      lastError = err instanceof Error ? err.message : String(err);
-      if (i === PLANT_GIBBS_MODELS.length - 1 || signal?.aborted) {
-        emit({ type: 'error', message: lastError });
-        return;
-      }
-    }
-  }
-
-  if (!step1Content) {
-    emit({ type: 'error', message: lastError });
+  const turn = await runGibbsTurn({
+    apiKey,
+    models: PLANT_GIBBS_MODELS,
+    systemPrompt,
+    contents,
+    functionDeclarations: PLANT_FUNCTION_DECLARATIONS,
+    executeTool: (name, args) => executePlantToolCall(name, args, state, emit),
+    onStatus: (text) => emit({ type: 'status', text }),
+    groundingText: userTurns.join('\n'),
+    fallbackText: () => {
+      const s = solvePlant(state.workingInput);
+      return `Plant now: R-100 at ${s.r100.tempC.toFixed(1)} °C, S-3 leaves E-100 at ${s.streams.s3.tempC.toFixed(1)} °C, T-101 at ${(s.t101.maxFloodFrac * 100).toFixed(0)}% flood.`;
+    },
+    signal,
+  });
+  if ('error' in turn) {
+    if (!signal?.aborted) emit({ type: 'error', message: turn.error });
     return;
   }
 
-  const functionCalls = step1Content.parts.filter((p) => Boolean(p.functionCall));
-  const initialText = step1Content.parts.map((p) => p.text ?? '').join('');
+  emitTextProgressively(turn.text, (text) => emit({ type: 'delta', text }));
+  emit(groundingEvent(turn));
 
-  if (functionCalls.length === 0) {
-    if (initialText) emit({ type: 'delta', text: initialText });
-  } else {
-    emit({ type: 'status', text: 'Solving coupled plant flowsheet...' });
-    const functionResponseParts: Array<{
-      functionResponse: { name: string; response: Record<string, unknown> };
-    }> = [];
-    for (const p of functionCalls) {
-      const fc = p.functionCall!;
-      const out = executePlantToolCall(fc.name, fc.args ?? {}, state, emit);
-      functionResponseParts.push({
-        functionResponse: { name: fc.name, response: out },
-      });
-    }
-
-    const step2Contents = [
-      ...contents,
-      step1Content,
-      { role: 'user', parts: functionResponseParts },
-    ];
-    const streamUrl = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(activeModel)}:streamGenerateContent?alt=sse`;
-    try {
-      const sRes = await fetch(streamUrl, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json', 'x-goog-api-key': apiKey },
-        body: JSON.stringify({
-          systemInstruction: { parts: [{ text: systemPrompt }] },
-          contents: step2Contents,
-          tools: [{ functionDeclarations: PLANT_FUNCTION_DECLARATIONS }],
-          generationConfig: {
-            temperature: 0.25,
-            thinkingConfig: { thinkingLevel: 'MINIMAL' },
-          },
-        }),
-        signal: signal
-          ? AbortSignal.any([signal, AbortSignal.timeout(25_000)])
-          : AbortSignal.timeout(25_000),
-      });
-
-      if (!sRes.ok || !sRes.body) {
-        const s = solvePlant(state.workingInput);
-        emit({
-          type: 'delta',
-          text: `Updated plant train: R-100 at ${s.r100.tempC.toFixed(1)} °C, S-3 exits E-100 at ${s.streams.s3.tempC.toFixed(1)} °C, T-101 at ${(s.t101.maxFloodFrac * 100).toFixed(0)}% flood.`,
-        });
-      } else {
-        const reader = sRes.body.getReader();
-        const decoder = new TextDecoder();
-        let buffer = '';
-        while (true) {
-          const { done, value } = await reader.read();
-          if (done) break;
-          buffer += decoder.decode(value, { stream: true });
-          const lines = buffer.split('\n');
-          buffer = lines.pop() ?? '';
-          for (const rawLine of lines) {
-            const line = rawLine.trim();
-            if (!line.startsWith('data:')) continue;
-            const jsonStr = line.slice(5).trim();
-            if (!jsonStr || jsonStr === '[DONE]') continue;
-            try {
-              const chunk = JSON.parse(jsonStr) as {
-                candidates?: Array<{ content?: { parts?: GeminiPart[] } }>;
-              };
-              for (const part of chunk.candidates?.[0]?.content?.parts ?? []) {
-                if (part.text) emit({ type: 'delta', text: part.text });
-              }
-            } catch {
-              // ignore partial SSE chunks
-            }
-          }
-        }
-      }
-    } catch {
-      const s = solvePlant(state.workingInput);
-      emit({
-        type: 'delta',
-        text: `Updated plant train: R-100 ${s.r100.tempC.toFixed(1)} °C, S-3 ${s.streams.s3.tempC.toFixed(1)} °C, T-101 ${(s.t101.maxFloodFrac * 100).toFixed(0)}% flood.`,
-      });
-    }
-  }
-
-  emit({ type: 'citations', provenanceIds: [], partIds: [state.ctx.focusedUnit] });
-  emit({ type: 'done', modelUsed: activeModel });
+  const units = [...new Set(state.touchedUnits)];
+  if (units.length === 0 && req.context.focusedUnit !== 'overview') units.push(req.context.focusedUnit);
+  emit({
+    type: 'citations',
+    provenanceIds: [...new Set([...state.touchedTopics, ...rag.relevantTopicIds])].slice(0, 3),
+    partIds: units.slice(0, 3),
+  });
+  emit({ type: 'done', modelUsed: turn.modelUsed });
 }

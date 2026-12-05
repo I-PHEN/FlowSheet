@@ -9,6 +9,7 @@
  * - Coordinates cleanly with Guided Lab / Live Demo Director (automatic barge-in pause + Resume chip).
  */
 
+import { MathText } from '@/components/ui/MathText';
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import {
   History,
@@ -52,6 +53,16 @@ import type {
   GibbsUiContext,
 } from '@/lib/distillation/gibbs';
 import { getProvenanceCatalog } from '@/lib/distillation/knowledge';
+import {
+  forgetLearner,
+  hasLearnerMemory,
+  hasLearnerMemoryServer,
+  loadLearner,
+  recordLabVisit,
+  recordMissedCheck,
+  recordQuestion,
+  subscribeLearner,
+} from '@/lib/gibbs/learnerMemory';
 
 type GenericStreamEvent<TAction extends CaptionActionSummary> =
   | { type: 'status'; text: string }
@@ -59,6 +70,7 @@ type GenericStreamEvent<TAction extends CaptionActionSummary> =
   | { type: 'quiz_card'; card: CaptionSocraticCard }
   | { type: 'delta'; text: string }
   | { type: 'citations'; provenanceIds: string[]; partIds: string[] }
+  | { type: 'grounding'; verified: boolean; checkedNumbers: number; unmatched: string[] }
   | { type: 'done'; modelUsed: string }
   | { type: 'error'; message: string };
 
@@ -70,6 +82,7 @@ interface VoiceTurn<TAction extends CaptionActionSummary> {
   quizCard?: CaptionSocraticCard;
   selectedOptionId?: 'a' | 'b' | 'c';
   citations?: { provenanceIds: string[]; partIds: string[] };
+  grounding?: { verified: boolean; checkedNumbers: number; unmatched: string[] };
   error?: string;
 }
 
@@ -145,7 +158,7 @@ function renderInline(text: string): React.ReactNode[] {
         </code>
       );
     }
-    return <Fragment key={i}>{tok}</Fragment>;
+    return <MathText key={i} text={tok} mode="prose" />;
   });
 }
 
@@ -197,6 +210,11 @@ export function GibbsVoiceBar<
 }: GibbsVoiceBarProps<TContext, TAction>) {
   const micSupported = useSyncExternalStore(subscribeNoop, getMicSupport, getServerMicSupport);
   const quota = useSyncExternalStore(subscribeQuota, getQuotaSnapshot, getServerQuotaSnapshot);
+  const remembered = useSyncExternalStore(subscribeLearner, hasLearnerMemory, hasLearnerMemoryServer);
+
+  useEffect(() => {
+    recordLabVisit(equipment);
+  }, [equipment]);
 
   const [turns, setTurns] = useState<Array<VoiceTurn<TAction>>>([]);
   const [liveMode, setLiveMode] = useState(false);
@@ -471,12 +489,12 @@ export function GibbsVoiceBar<
       setStatusLabel(
         statusText ??
           (equipment === 'heat-exchanger'
-            ? 'Streaming E-100 telemetry...'
+            ? 'Reading E-100…'
             : equipment === 'cstr'
-              ? 'Streaming R-100 telemetry...'
+              ? 'Reading R-100…'
               : equipment === 'plant'
-                ? 'Streaming Plant Train telemetry...'
-                : 'Streaming T-101 telemetry...'),
+                ? 'Reading the plant…'
+                : 'Reading T-101…'),
       );
 
       let replyBuffer = '';
@@ -552,6 +570,7 @@ export function GibbsVoiceBar<
             equipment,
             messages: historyMessages,
             context: contextRef.current,
+            learner: loadLearner() ?? undefined,
           }),
           signal: ctrl.signal,
         });
@@ -572,6 +591,7 @@ export function GibbsVoiceBar<
         const reader = res.body.getReader();
         const decoder = new TextDecoder();
         let buffer = '';
+        let turnFailed = false;
 
         while (true) {
           const { done, value } = await reader.read();
@@ -637,10 +657,30 @@ export function GibbsVoiceBar<
                     : t,
                 ),
               );
+            } else if (ev.type === 'grounding') {
+              setTurns((prev) =>
+                prev.map((t) =>
+                  t.id === turnId
+                    ? {
+                        ...t,
+                        grounding: {
+                          verified: ev.verified,
+                          checkedNumbers: ev.checkedNumbers,
+                          unmatched: ev.unmatched,
+                        },
+                      }
+                    : t,
+                ),
+              );
             } else if (ev.type === 'error') {
+              turnFailed = true;
               setTurns((prev) => prev.map((t) => (t.id === turnId ? { ...t, error: ev.message } : t)));
             }
           }
+        }
+
+        if (!ctrl.signal.aborted && !turnFailed && replyBuffer.trim()) {
+          recordQuestion(userText);
         }
 
         if (!ctrl.signal.aborted) {
@@ -873,7 +913,7 @@ export function GibbsVoiceBar<
       )}
 
       {/* Optional Past Turns Log Popover */}
-      {historyOpen && turns.length > 0 && (
+      {historyOpen && (turns.length > 0 || remembered) && (
         <div
           className="glass-strong pointer-events-auto max-h-[210px] w-full space-y-2 overflow-y-auto rounded-[18px] p-3"
           aria-label="Gibbs voice transcript history"
@@ -883,15 +923,34 @@ export function GibbsVoiceBar<
             style={{ color: C.textMuted }}
           >
             <span>Conversation ({turns.length})</span>
-            <button
-              type="button"
-              onClick={() => setHistoryOpen(false)}
-              className="focus-ring rounded p-0.5"
-              aria-label="Close voice history"
-            >
-              <X className="h-3.5 w-3.5" aria-hidden="true" />
-            </button>
+            <span className="flex items-center gap-1.5">
+              {remembered && (
+                <button
+                  type="button"
+                  onClick={() => forgetLearner()}
+                  className="focus-ring rounded-full border px-2 py-0.5 font-sans text-[11px] font-medium tracking-normal"
+                  style={{ borderColor: C.glassBorder, color: C.textSecondary }}
+                  title="Erase what Gibbs remembers about you on this device"
+                >
+                  Forget me
+                </button>
+              )}
+              <button
+                type="button"
+                onClick={() => setHistoryOpen(false)}
+                className="focus-ring rounded p-0.5"
+                aria-label="Close voice history"
+              >
+                <X className="h-3.5 w-3.5" aria-hidden="true" />
+              </button>
+            </span>
           </div>
+          {remembered && (
+            <p className="text-[11px] leading-snug" style={{ color: C.textMuted }}>
+              Gibbs remembers your recent questions on this device so it can pick up where you
+              left off. Nothing is stored on our server.
+            </p>
+          )}
           {turns.map((t) => (
             <div
               key={t.id}
@@ -924,15 +983,23 @@ export function GibbsVoiceBar<
           quizCard={activeTurn.quizCard}
           selectedOptionId={activeTurn.selectedOptionId}
           citations={activeTurn.citations}
+          grounding={activeTurn.grounding}
           provenanceById={provenanceById}
           error={activeTurn.error}
-          onSelectQuizOption={(optId) =>
+          onSelectQuizOption={(optId) => {
+            if (
+              activeTurn.quizCard &&
+              !activeTurn.selectedOptionId &&
+              optId !== activeTurn.quizCard.correctOptionId
+            ) {
+              recordMissedCheck(activeTurn.quizCard.prompt);
+            }
             setTurns((prev) =>
               prev.map((it) =>
                 it.id === activeTurn.id ? { ...it, selectedOptionId: optId } : it,
               ),
-            )
-          }
+            );
+          }}
           onFocusPart={onFocusPart}
           onOpenProvenance={onOpenProvenance}
           onToggleCaptions={() => setCaptionsEnabled((v) => !v)}
@@ -988,10 +1055,12 @@ export function GibbsVoiceBar<
               placeholder={
                 placeholder ??
                 (equipment === 'heat-exchanger'
-                  ? 'Ask Gibbs (e.g. "Show me the baffles" or "Simulate heavy fouling")...'
+                  ? 'Ask about E-100, e.g. "What does fouling do to the outlet?"'
                   : equipment === 'cstr'
-                    ? 'Ask Gibbs (e.g. "Show me PSV-100" or "Remove baffles at 200 RPM")...'
-                    : 'Ask Gibbs (e.g. "Show me the inlet valve" or "Flood the column")...')
+                    ? 'Ask about R-100, e.g. "Why does it run away without baffles?"'
+                    : equipment === 'plant'
+                      ? 'Ask about the plant, e.g. "Why is T-101 flooding?"'
+                      : 'Ask about T-101, e.g. "What happens if I raise reflux?"')
               }
               className="focus-ring h-8 min-w-0 flex-1 rounded-full border px-3 text-[12px]"
               style={{
@@ -1232,7 +1301,7 @@ export function GibbsVoiceBar<
         </button>
 
         {/* Compact Voice Transcript History Toggle (only once turns exist) */}
-        {turns.length > 0 && (
+        {(turns.length > 0 || remembered) && (
           <button
             type="button"
             onClick={() => {
@@ -1241,7 +1310,7 @@ export function GibbsVoiceBar<
             }}
             aria-pressed={historyOpen}
             aria-label="Toggle voice transcript log"
-            title="Past turns log"
+            title="Conversation and memory"
             className="focus-ring hover-band flex h-9 items-center gap-1 rounded-full border px-2.5 text-[12.5px] font-medium tabular-nums"
             style={{
               borderColor: historyOpen ? C.accentPrimary : C.glassBorder,
@@ -1250,7 +1319,7 @@ export function GibbsVoiceBar<
             }}
           >
             <History className="h-3 w-3" aria-hidden="true" />
-            <span>{turns.length}</span>
+            {turns.length > 0 && <span>{turns.length}</span>}
           </button>
         )}
       </div>
