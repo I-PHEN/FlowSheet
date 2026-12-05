@@ -54,17 +54,17 @@ import { CstrTrendChart } from './CstrTrendChart';
 import { VanHeerdenChart } from './VanHeerdenChart';
 
 const CSTR_WARNING_META: Record<CstrWarningCode, { label: string; severity: 'critical' | 'warning' }> = {
-  EXTINGUISHED_BRANCH: { label: 'Cold Extinguished Branch', severity: 'critical' },
-  HIGH_TEMPERATURE: { label: 'Reactor Temp Above Spec', severity: 'warning' },
-  THERMAL_RUNAWAY: { label: 'Thermal Runaway Trajectory', severity: 'critical' },
-  NUCLEATE_BOILING: { label: 'Bulk Boiling / Vaporization', severity: 'critical' },
-  PSV_RELIEF_OPEN: { label: 'PSV-100 Relief Venting', severity: 'critical' },
-  AGITATOR_TRIP: { label: 'Agitator M-100 Tripped', severity: 'critical' },
-  UNBAFFLED_VORTEX: { label: 'Deep Unbaffled Vortex', severity: 'warning' },
-  JACKET_FOULING_HIGH: { label: 'Heavy Jacket Fouling', severity: 'warning' },
-  VALVE_SATURATED: { label: 'TV-100 Valve Saturated', severity: 'warning' },
-  LOW_CONVERSION: { label: 'Conversion Below Spec', severity: 'warning' },
-  PID_OSCILLATION: { label: 'PID Loop Hunting', severity: 'warning' },
+  EXTINGUISHED_BRANCH: { label: 'Reactor extinguished (cold branch)', severity: 'critical' },
+  HIGH_TEMPERATURE: { label: 'Temperature above spec', severity: 'warning' },
+  THERMAL_RUNAWAY: { label: 'Heading for thermal runaway', severity: 'critical' },
+  NUCLEATE_BOILING: { label: 'Bulk boiling', severity: 'critical' },
+  PSV_RELIEF_OPEN: { label: 'PSV-100 venting', severity: 'critical' },
+  AGITATOR_TRIP: { label: 'Agitator M-100 tripped', severity: 'critical' },
+  UNBAFFLED_VORTEX: { label: 'Deep vortex, no baffles', severity: 'warning' },
+  JACKET_FOULING_HIGH: { label: 'Heavy jacket fouling', severity: 'warning' },
+  VALVE_SATURATED: { label: 'TV-100 at its limit', severity: 'warning' },
+  LOW_CONVERSION: { label: 'Conversion below spec', severity: 'warning' },
+  PID_OSCILLATION: { label: 'PID loop hunting', severity: 'warning' },
 };
 
 export type CstrWorkbenchTab = 'operate' | 'van_heerden' | 'trends' | 'provenance';
@@ -1076,7 +1076,7 @@ export function CstrWorkbench({
                   <div className="flex items-center justify-between gap-2">
                     <span className="inline-flex items-center gap-1.5 text-[11.5px] font-semibold" style={{ color: C.textPrimary }}>
                       <AlertTriangle className="h-3.5 w-3.5 shrink-0" style={{ color: accentColor }} aria-hidden="true" />
-                      Active Process Alerts
+                      Active alerts
                     </span>
                     <span
                       className="rounded-full border px-2 py-0.5 font-mono text-[9px] font-bold"

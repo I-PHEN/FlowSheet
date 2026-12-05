@@ -36,19 +36,19 @@ import { SliderLabel } from '@/components/ui/SliderLabel';
 import type { LabMode, WorkbenchTab } from './LabTypes';
 
 const DISTILL_WARNING_LABELS: Record<string, string> = {
-  INFEASIBLE_INTERNAL_FLOWS: 'Infeasible Internal Flows',
-  JET_FLOODING: 'Fair Jet Flooding',
-  DOWNCOMER_FLOOD: 'Downcomer Froth Backup Flood',
-  NEAR_FLOOD: 'Approaching Flood Limit',
-  TRAY_DUMPING: 'Severe Tray Dumping',
-  TRAY_WEEPING: 'Sieve-Tray Weeping',
-  MASS_BALANCE_CEILING: 'Mass-Balance Ceiling',
-  PINCH_ZONE: 'Equilibrium Pinch Zone',
-  NEAR_PINCH: 'Tight Reflux Margin',
-  LOW_REFLUX_MARGIN: 'Low Reflux Margin',
-  SUBOPTIMAL_FEED_STAGE: 'Suboptimal Feed Tray',
-  COLD_FEED_HIGH_DUTY: 'Subcooled Feed Load Shift',
-  SUPERHEATED_FEED: 'Superheated Vapor Feed',
+  INFEASIBLE_INTERNAL_FLOWS: 'Infeasible internal flows',
+  JET_FLOODING: 'Jet flooding (Fair)',
+  DOWNCOMER_FLOOD: 'Downcomer backup flooding',
+  NEAR_FLOOD: 'Approaching flood',
+  TRAY_DUMPING: 'Severe tray dumping',
+  TRAY_WEEPING: 'Trays weeping',
+  MASS_BALANCE_CEILING: 'Mass-balance ceiling',
+  PINCH_ZONE: 'Equilibrium pinch',
+  NEAR_PINCH: 'Tight reflux margin',
+  LOW_REFLUX_MARGIN: 'Low reflux margin',
+  SUBOPTIMAL_FEED_STAGE: 'Feed tray off optimum',
+  COLD_FEED_HIGH_DUTY: 'Subcooled feed shifts the load',
+  SUPERHEATED_FEED: 'Superheated vapour feed',
 };
 
 const autopsyCatalog = autopsyCatalogJson as AutopsyCasesCatalog;

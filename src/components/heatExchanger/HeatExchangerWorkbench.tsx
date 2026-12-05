@@ -52,14 +52,14 @@ import {
 import { AxialTempChart } from './AxialTempChart';
 
 const HX_WARNING_META: Record<HxWarningCode, { label: string; severity: 'critical' | 'warning' }> = {
-  HIGH_FOULING: { label: 'Heavy Tube Fouling', severity: 'warning' },
-  SHELL_DP_HIGH: { label: 'Shell ΔPs Above Spec', severity: 'critical' },
-  TUBE_DP_HIGH: { label: 'Tube ΔPt Above Spec', severity: 'critical' },
-  TEMP_CROSS_PENALTY: { label: 'LMTD Temperature Cross', severity: 'warning' },
-  LOW_REYNOLDS: { label: 'Low Tube-Side Flow', severity: 'warning' },
-  PLUGGED_TUBES: { label: 'Plugged Tube Area Loss', severity: 'warning' },
-  COCURRENT_PINCH: { label: 'Co-Current Pinch Tie-In', severity: 'warning' },
-  OFF_SPEC_OUTLET: { label: 'Outlet Exceeds 70 °C Spec', severity: 'critical' },
+  HIGH_FOULING: { label: 'Heavy tube fouling', severity: 'warning' },
+  SHELL_DP_HIGH: { label: 'Shell ΔP above spec', severity: 'critical' },
+  TUBE_DP_HIGH: { label: 'Tube ΔP above spec', severity: 'critical' },
+  TEMP_CROSS_PENALTY: { label: 'Temperature cross (LMTD penalty)', severity: 'warning' },
+  LOW_REYNOLDS: { label: 'Low tube-side flow', severity: 'warning' },
+  PLUGGED_TUBES: { label: 'Plugged tubes losing area', severity: 'warning' },
+  COCURRENT_PINCH: { label: 'Co-current pinch', severity: 'warning' },
+  OFF_SPEC_OUTLET: { label: 'Outlet above 70 °C spec', severity: 'critical' },
 };
 
 export type HxWorkbenchTab = 'operate' | 'profile' | 'hydraulics' | 'provenance';
@@ -759,7 +759,7 @@ export function HeatExchangerWorkbench({
                         color: result.tubeSide.effectivePasses === p ? C.onAccentPrimary : C.textSecondary,
                       }}
                     >
-                      {p}-PASS
+                      {p}-pass
                     </button>
                   ))}
                 </div>
@@ -880,7 +880,7 @@ export function HeatExchangerWorkbench({
                   <div className="flex items-center justify-between gap-2">
                     <span className="inline-flex items-center gap-1.5 text-[11.5px] font-semibold" style={{ color: C.textPrimary }}>
                       <AlertTriangle className="h-3.5 w-3.5 shrink-0" style={{ color: accentColor }} aria-hidden="true" />
-                      Active Process Alerts
+                      Active alerts
                     </span>
                     <span
                       className="rounded-full border px-2 py-0.5 font-mono text-[9px] font-bold"
