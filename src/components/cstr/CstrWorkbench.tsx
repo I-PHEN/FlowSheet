@@ -492,7 +492,7 @@ export function CstrWorkbench({
                             >
                               <span>{ac.caseNumber}</span>
                               {ac.recommendedDynamicMode && (
-                                <span className="rounded bg-amber-500/15 px-1 py-0.5 text-[8px]">Live ODE</span>
+                                <span className="rounded bg-amber-500/15 px-1 py-0.5 text-[10px]">Live ODE</span>
                               )}
                               {solved && <CheckCircle2 className="h-3 w-3" aria-hidden="true" />}
                             </div>
@@ -615,7 +615,7 @@ export function CstrWorkbench({
                         key={q.id}
                         type="button"
                         onClick={() => onLoadQuizItem(q)}
-                        className="focus-ring h-5 w-5 rounded-full border text-[9px]"
+                        className="focus-ring h-5 w-5 rounded-full border text-[10px]"
                         style={{
                           borderColor: q.id === activeQuiz.id ? C.accentPrimary : C.glassBorder,
                           backgroundColor: quizCompletedIds.includes(q.id)
@@ -742,7 +742,7 @@ export function CstrWorkbench({
 
               {dynamicMode && (
                 <div className="space-y-1.5">
-                  <div className="flex items-center justify-between gap-1 font-mono text-[9px]">
+                  <div className="flex items-center justify-between gap-1 font-mono text-[10px]">
                     <span style={{ color: C.textMuted }}>Sim speed</span>
                     <div className="flex gap-1">
                       {[1, 10, 30, 60].map((spd) => (
@@ -869,7 +869,7 @@ export function CstrWorkbench({
             {/* Toggle Row: Branch Preference, Control Mode, Wall Baffles */}
             <div className="grid grid-cols-3 gap-1.5">
               <div className="space-y-1">
-                <div className="font-mono text-[8.5px] font-bold" style={{ color: C.textMuted }}>
+                <div className="font-mono text-[10px] font-bold" style={{ color: C.textMuted }}>
                   Branch
                 </div>
                 <button
@@ -880,7 +880,7 @@ export function CstrWorkbench({
                       input.branchPreference === 'ignited' ? 'extinguished' : 'ignited',
                     )
                   }
-                  className="focus-ring flex w-full items-center justify-center gap-1 rounded-full border py-1 font-mono text-[9px] font-extrabold"
+                  className="focus-ring flex w-full items-center justify-center gap-1 rounded-full border py-1 font-mono text-[10px] font-extrabold"
                   style={{
                     borderColor: input.branchPreference === 'ignited' ? C.accentPrimary : '#38bdf8',
                     backgroundColor: C.bgElevated,
@@ -893,7 +893,7 @@ export function CstrWorkbench({
               </div>
 
               <div className="space-y-1">
-                <div className="font-mono text-[8.5px] font-bold" style={{ color: C.textMuted }}>
+                <div className="font-mono text-[10px] font-bold" style={{ color: C.textMuted }}>
                   TIC-100 loop
                 </div>
                 <button
@@ -901,7 +901,7 @@ export function CstrWorkbench({
                   onClick={() =>
                     patchInput('controlMode', input.controlMode === 'manual' ? 'auto_pid' : 'manual')
                   }
-                  className="focus-ring flex w-full items-center justify-center gap-1 rounded-full border py-1 font-mono text-[9px] font-extrabold"
+                  className="focus-ring flex w-full items-center justify-center gap-1 rounded-full border py-1 font-mono text-[10px] font-extrabold"
                   style={{
                     borderColor: input.controlMode === 'auto_pid' ? C.statusSuccess : C.glassBorder,
                     backgroundColor: input.controlMode === 'auto_pid' ? C.statusSuccess : C.bgElevated,
@@ -914,13 +914,13 @@ export function CstrWorkbench({
               </div>
 
               <div className="space-y-1">
-                <div className="font-mono text-[8.5px] font-bold" style={{ color: C.textMuted }}>
+                <div className="font-mono text-[10px] font-bold" style={{ color: C.textMuted }}>
                   BF-100 baffles
                 </div>
                 <button
                   type="button"
                   onClick={() => patchInput('bafflesInstalled', !input.bafflesInstalled)}
-                  className="focus-ring flex w-full items-center justify-center rounded-full border py-1 font-mono text-[9px] font-extrabold"
+                  className="focus-ring flex w-full items-center justify-center rounded-full border py-1 font-mono text-[10px] font-extrabold"
                   style={{
                     borderColor: input.bafflesInstalled ? C.glassBorder : C.statusWarning,
                     backgroundColor: input.bafflesInstalled ? C.bgElevated : 'rgba(245,158,11,0.14)',
@@ -1078,7 +1078,7 @@ export function CstrWorkbench({
                       Active alerts
                     </span>
                     <span
-                      className="rounded-full border px-2 py-0.5 font-mono text-[9px] font-bold"
+                      className="rounded-full border px-2 py-0.5 font-mono text-[10px] font-bold"
                       style={{ borderColor: accentColor, color: accentColor }}
                     >
                       {result.warnings.length}

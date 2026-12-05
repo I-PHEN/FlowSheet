@@ -253,7 +253,7 @@ export function VanHeerdenChart({
             MIXING HYDRODYNAMICS (AG-100)
           </span>
           <span
-            className="rounded-full px-2 py-0.5 text-[9px] font-bold uppercase"
+            className="rounded-full px-2 py-0.5 text-[10px] font-bold uppercase"
             style={{ backgroundColor: C.bgElevated, color: C.accentPrimary }}
           >
             {mix.flowRegime}
@@ -262,7 +262,7 @@ export function VanHeerdenChart({
 
         <div className="grid grid-cols-2 gap-1.5 font-mono text-[10px]">
           <div className="rounded-lg border px-2 py-1" style={{ borderColor: C.glassBorder, backgroundColor: C.bgElevated }}>
-            <div className="text-[8.5px]" style={{ color: C.textMuted }}>
+            <div className="text-[10px]" style={{ color: C.textMuted }}>
               <MathText text="Re_i / N_p" />
             </div>
             <strong style={{ color: C.textPrimary }}>
@@ -270,7 +270,7 @@ export function VanHeerdenChart({
             </strong>
           </div>
           <div className="rounded-lg border px-2 py-1" style={{ borderColor: C.glassBorder, backgroundColor: C.bgElevated }}>
-            <div className="text-[8.5px]" style={{ color: C.textMuted }}>
+            <div className="text-[10px]" style={{ color: C.textMuted }}>
               <MathText text="Shaft Power / θ_95" />
             </div>
             <strong style={{ color: C.textPrimary }}>
@@ -278,7 +278,7 @@ export function VanHeerdenChart({
             </strong>
           </div>
           <div className="rounded-lg border px-2 py-1" style={{ borderColor: C.glassBorder, backgroundColor: C.bgElevated }}>
-            <div className="text-[8.5px]" style={{ color: C.textMuted }}>
+            <div className="text-[10px]" style={{ color: C.textMuted }}>
               Vortex Depth / <i className="italic">Fr</i>
             </div>
             <strong style={{ color: mix.vortexDepthNorm > 0.35 ? C.statusWarning : C.textPrimary }}>
@@ -286,7 +286,7 @@ export function VanHeerdenChart({
             </strong>
           </div>
           <div className="rounded-lg border px-2 py-1" style={{ borderColor: C.glassBorder, backgroundColor: C.bgElevated }}>
-            <div className="text-[8.5px]" style={{ color: C.textMuted }}>Active Mix / Hotspot</div>
+            <div className="text-[10px]" style={{ color: C.textMuted }}>Active Mix / Hotspot</div>
             <strong style={{ color: mix.effectiveMixFrac < 0.85 ? C.statusError : C.textPrimary }}>
               {(mix.effectiveMixFrac * 100).toFixed(0)}% · +{mix.hotspotDeltaC.toFixed(1)}°C
             </strong>

@@ -178,7 +178,7 @@ export function QuizPanel({
                 <div className="flex items-center gap-1.5">
                   {done && (
                     <span
-                      className="inline-flex items-center gap-1 rounded-full px-2 py-0.5 font-mono text-[9px]"
+                      className="inline-flex items-center gap-1 rounded-full px-2 py-0.5 font-mono text-[10px]"
                       style={{ backgroundColor: 'rgba(22, 101, 52, 0.14)', color: C.statusSuccess }}
                     >
                       <CheckCircle2 className="h-2.5 w-2.5" aria-hidden="true" />
@@ -488,7 +488,7 @@ export function QuizPanel({
                   key={p.id}
                   type="button"
                   onClick={() => onOpenProvenance(p.id)}
-                  className="focus-ring rounded-full border px-2 py-0.5 font-mono text-[9px] font-bold"
+                  className="focus-ring rounded-full border px-2 py-0.5 font-mono text-[10px] font-bold"
                   style={{ backgroundColor: st.bg, color: st.color, borderColor: st.border }}
                 >
                   {p.label}

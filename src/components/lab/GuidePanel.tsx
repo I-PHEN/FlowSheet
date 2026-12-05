@@ -153,7 +153,7 @@ export function GuidePanel({
 
               <div className="flex items-center gap-1.5">
                 <span
-                  className="inline-flex items-center gap-1 rounded-full border px-2 py-0.5 font-mono text-[8.5px] font-bold"
+                  className="inline-flex items-center gap-1 rounded-full border px-2 py-0.5 font-mono text-[10px] font-bold"
                   style={{ borderColor: C.glassBorder, color: C.textSecondary }}
                 >
                   <Volume2 className="h-2.5 w-2.5" style={{ color: C.accentPrimary }} aria-hidden="true" />
@@ -192,7 +192,7 @@ export function GuidePanel({
                     <span className="truncate">
                       {bIdx + 1}. {b.title}
                     </span>
-                    <span className="ml-2 shrink-0 text-[8.5px] opacity-75">
+                    <span className="ml-2 shrink-0 text-[10px] opacity-75">
                       {isCurBeat && isPlaying ? 'LIVE' : 'JUMP'}
                     </span>
                   </button>

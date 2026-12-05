@@ -210,7 +210,7 @@ export const SpatialCallout = memo(function SpatialCallout({
                 type="button"
                 onClick={onToggleGhost}
                 aria-pressed={ghostActive}
-                className="focus-ring inline-flex items-center gap-1 rounded-full border px-2 py-0.5 font-mono text-[9px] font-extrabold tracking-wider"
+                className="focus-ring inline-flex items-center gap-1 rounded-full border px-2 py-0.5 font-mono text-[10px] font-extrabold tracking-wider"
                 style={{
                   borderColor: ghostActive ? accentHex : neutralBorder,
                   backgroundColor: ghostActive ? 'rgba(245, 158, 11, 0.16)' : subBg,
@@ -227,7 +227,7 @@ export const SpatialCallout = memo(function SpatialCallout({
                 type="button"
                 onClick={onToggleIsolate}
                 aria-pressed={isolateActive}
-                className="focus-ring inline-flex items-center gap-1 rounded-full border px-2 py-0.5 font-mono text-[9px] font-extrabold tracking-wider"
+                className="focus-ring inline-flex items-center gap-1 rounded-full border px-2 py-0.5 font-mono text-[10px] font-extrabold tracking-wider"
                 style={{
                   borderColor: isolateActive ? accentHex : neutralBorder,
                   backgroundColor: isolateActive ? 'rgba(245, 158, 11, 0.16)' : subBg,
@@ -247,7 +247,7 @@ export const SpatialCallout = memo(function SpatialCallout({
                     `Explain ${target.tag} (${target.title}) and its role in the current operating state.`,
                   )
                 }
-                className="focus-ring inline-flex items-center gap-1 rounded-full border px-2 py-0.5 font-mono text-[9px] font-extrabold tracking-wider"
+                className="focus-ring inline-flex items-center gap-1 rounded-full border px-2 py-0.5 font-mono text-[10px] font-extrabold tracking-wider"
                 style={{
                   borderColor: cardBorder,
                   backgroundColor: dark ? 'rgba(245, 158, 11, 0.14)' : 'rgba(245, 158, 11, 0.12)',

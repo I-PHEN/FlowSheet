@@ -101,7 +101,7 @@ export function CstrTrendChart({
           TRANSIENT PROCESS TRENDS
         </span>
         <span
-          className="rounded-full border px-2 py-0.5 text-[9px] font-bold"
+          className="rounded-full border px-2 py-0.5 text-[10px] font-bold"
           style={{
             borderColor: isLiveDynamic ? C.statusSuccess : C.glassBorder,
             color: isLiveDynamic ? C.statusSuccess : C.textMuted,

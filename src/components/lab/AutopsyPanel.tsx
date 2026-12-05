@@ -194,7 +194,7 @@ export function AutopsyPanel({
                 <div className="flex items-center gap-1.5">
                   {solved && (
                     <span
-                      className="inline-flex items-center gap-1 rounded-full px-2 py-0.5 font-mono text-[9px] font-bold"
+                      className="inline-flex items-center gap-1 rounded-full px-2 py-0.5 font-mono text-[10px] font-bold"
                       style={{ backgroundColor: 'rgba(22, 101, 52, 0.14)', color: C.statusSuccess }}
                     >
                       <CheckCircle2 className="h-2.5 w-2.5" aria-hidden="true" />
@@ -396,7 +396,7 @@ export function AutopsyPanel({
                   <button
                     type="button"
                     onClick={() => onSelectStagePart(clue.focusPart)}
-                    className="focus-ring inline-flex items-center gap-1 rounded-full border px-2 py-0.5 font-mono text-[9px] font-bold"
+                    className="focus-ring inline-flex items-center gap-1 rounded-full border px-2 py-0.5 font-mono text-[10px] font-bold"
                     style={{ borderColor: C.glassBorder, color: C.textPrimary }}
                   >
                     <Crosshair className="h-2.5 w-2.5" aria-hidden="true" />
@@ -616,7 +616,7 @@ export function AutopsyPanel({
                   key={p.id}
                   type="button"
                   onClick={() => onOpenProvenance(p.id)}
-                  className="focus-ring rounded-full border px-2 py-0.5 font-mono text-[9px] font-bold"
+                  className="focus-ring rounded-full border px-2 py-0.5 font-mono text-[10px] font-bold"
                   style={{ backgroundColor: st.bg, color: st.color, borderColor: st.border }}
                 >
                   {p.label}

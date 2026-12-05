@@ -321,15 +321,15 @@ export function PlantWorkbench({
         style={{ borderColor: C.glassBorder }}
       >
         <div>
-          <div className="text-[9px] uppercase" style={{ color: C.textMuted }}>
+          <div className="text-[10px] uppercase" style={{ color: C.textMuted }}>
             PG Output
           </div>
           <div className="text-[12px] font-extrabold" style={{ color: C.statusSuccess }}>
-            {result.pgProdKgH.toFixed(0)} <span className="text-[9px] font-normal">kg/h</span>
+            {result.pgProdKgH.toFixed(0)} <span className="text-[10px] font-normal">kg/h</span>
           </div>
         </div>
         <div>
-          <div className="text-[9px]" style={{ color: C.textMuted }}>
+          <div className="text-[10px]" style={{ color: C.textMuted }}>
             R-100 <MathText text="T / X_A" />
           </div>
           <div className="text-[12px] font-extrabold" style={{ color: C.textPrimary }}>
@@ -337,7 +337,7 @@ export function PlantWorkbench({
           </div>
         </div>
         <div>
-          <div className="text-[9px]" style={{ color: C.textMuted }}>
+          <div className="text-[10px]" style={{ color: C.textMuted }}>
             S-3 <MathText text="T / q" mode="equation" />
           </div>
           <div
@@ -348,7 +348,7 @@ export function PlantWorkbench({
           </div>
         </div>
         <div>
-          <div className="text-[9px] uppercase" style={{ color: C.textMuted }}>
+          <div className="text-[10px] uppercase" style={{ color: C.textMuted }}>
             T-101 Flood
           </div>
           <div
@@ -410,7 +410,7 @@ export function PlantWorkbench({
                       </span>
                     </div>
                     <span
-                      className="rounded-full border px-2 py-0.5 font-mono text-[9px] font-bold uppercase tracking-[0.06em]"
+                      className="rounded-full border px-2 py-0.5 font-mono text-[10px] font-bold uppercase tracking-[0.06em]"
                       style={{
                         borderColor: 'rgba(239, 68, 68, 0.35)',
                         backgroundColor: 'rgba(239, 68, 68, 0.12)',
@@ -442,7 +442,7 @@ export function PlantWorkbench({
                         <div className="min-w-0 flex-1 pb-0.5">
                           <div className="flex flex-wrap items-center gap-1.5">
                             <span
-                              className="rounded-md border px-1.5 py-0.5 font-mono text-[9px] font-bold"
+                              className="rounded-md border px-1.5 py-0.5 font-mono text-[10px] font-bold"
                               style={{
                                 borderColor: C.glassBorder,
                                 backgroundColor: C.bgBase,

@@ -1071,7 +1071,7 @@ export function DistillationLabArena() {
             </span>
             {displayedResult.hydraulics.regime !== 'normal' && (
               <span
-                className="whitespace-nowrap rounded-full px-1.5 py-0.5 text-[9px]"
+                className="whitespace-nowrap rounded-full px-1.5 py-0.5 text-[10px]"
                 style={{
                   backgroundColor:
                     displayedResult.hydraulics.regime === 'flooding' ||

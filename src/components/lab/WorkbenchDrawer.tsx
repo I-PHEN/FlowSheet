@@ -304,21 +304,21 @@ export function WorkbenchDrawer({
                   <button
                     type="button"
                     onClick={onClearBaseline}
-                    className="focus-ring hover-band inline-flex items-center gap-1 rounded-full border px-2.5 py-1 font-mono text-[10px] font-bold"
+                    className="focus-ring hover-band inline-flex items-center gap-1 rounded-full border px-2.5 py-1 text-[12px] font-medium"
                     style={{ borderColor: C.accentPrimary, color: C.accentPrimary, backgroundColor: C.bgBase }}
                   >
                     <PinOff className="h-3 w-3" aria-hidden="true" />
-                    Clear baseline
+                    Unpin
                   </button>
                 ) : (
                   <button
                     type="button"
                     onClick={onPinBaseline}
-                    className="focus-ring hover-band inline-flex items-center gap-1 rounded-full border px-2.5 py-1 font-mono text-[10px] font-bold"
+                    className="focus-ring hover-band inline-flex items-center gap-1 rounded-full border px-2.5 py-1 text-[12px] font-medium"
                     style={{ borderColor: C.glassBorder, color: C.textPrimary, backgroundColor: C.bgBase }}
                   >
                     <Pin className="h-3 w-3" aria-hidden="true" />
-                    Pin as baseline
+                    Pin baseline
                   </button>
                 )}
               </div>
@@ -326,11 +326,11 @@ export function WorkbenchDrawer({
               <button
                 type="button"
                 onClick={onResetToBaseline}
-                className="focus-ring hover-band inline-flex items-center gap-1 rounded-full border px-2.5 py-1 font-mono text-[10px] font-bold"
+                className="focus-ring hover-band inline-flex items-center gap-1 rounded-full border px-2.5 py-1 text-[12px] font-medium"
                 style={{ borderColor: C.glassBorder, color: C.textSecondary }}
               >
                 <RotateCcw className="h-3 w-3" aria-hidden="true" />
-                Design point
+                Reset
               </button>
             </div>
 

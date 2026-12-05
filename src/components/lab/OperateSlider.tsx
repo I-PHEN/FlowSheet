@@ -85,7 +85,7 @@ export function OperateSlider({
           {label}
           {aiHighlighted && (
             <span
-              className="rounded-full px-1.5 py-0.5 font-mono text-[8.5px] font-extrabold tracking-wider"
+              className="rounded-full px-1.5 py-0.5 font-mono text-[10px] font-extrabold tracking-wider"
               style={{ backgroundColor: C.accentPrimary, color: C.onAccentPrimary }}
             >
               GIBBS
@@ -93,7 +93,7 @@ export function OperateSlider({
           )}
           {lockedBadge && (
             <span
-              className="rounded-full border px-1.5 py-0.5 font-mono text-[8.5px] font-bold tracking-wider"
+              className="rounded-full border px-1.5 py-0.5 font-mono text-[10px] font-bold tracking-wider"
               style={{ borderColor: C.glassBorder, color: C.statusWarning }}
             >
               {lockedBadge}

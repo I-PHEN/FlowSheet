@@ -121,22 +121,22 @@ function CstrTelemetryStrip({
   const tempOk = result.tempC >= CSTR_SPEC_MIN_TEMP && result.tempC <= CSTR_SPEC_MAX_TEMP;
   const convOk = result.conversion >= CSTR_SPEC_MIN_CONV;
 
-  let badgeLabel = 'IN SPEC';
+  let badgeLabel = 'In spec';
   let badgeColor: string = C.statusSuccess;
   if (result.safety.regime === 'relief_venting') {
-    badgeLabel = 'PSV VENTING';
+    badgeLabel = 'Relief venting';
     badgeColor = C.statusError;
   } else if (result.safety.regime === 'boiling') {
-    badgeLabel = 'BOILING';
+    badgeLabel = 'Boiling';
     badgeColor = C.statusError;
   } else if (result.safety.regime === 'runaway') {
-    badgeLabel = 'RUNAWAY';
+    badgeLabel = 'Runaway';
     badgeColor = C.statusError;
   } else if (result.safety.regime === 'extinguished') {
-    badgeLabel = 'EXTINGUISHED';
+    badgeLabel = 'Extinguished';
     badgeColor = '#38bdf8';
   } else if (!result.inSpec) {
-    badgeLabel = result.safety.regime === 'elevated' ? 'ELEVATED' : 'OFF SPEC';
+    badgeLabel = result.safety.regime === 'elevated' ? 'Elevated' : 'Off spec';
     badgeColor = C.statusWarning;
   }
 
@@ -155,7 +155,7 @@ function CstrTelemetryStrip({
       )}
       {dynamicMode && (
         <span
-          className="rounded-full px-1.5 py-0.5 text-[9px] font-extrabold tracking-wider"
+          className="rounded-full px-1.5 py-0.5 text-[10px] font-extrabold tracking-wider"
           style={{ backgroundColor: 'rgba(245,158,11,0.18)', color: C.accentPrimary }}
         >
           ODE

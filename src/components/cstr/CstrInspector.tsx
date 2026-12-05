@@ -177,7 +177,7 @@ export function CstrInspector({
               className="rounded-lg border px-2 py-1"
               style={{ borderColor: C.glassBorder, backgroundColor: C.bgBase }}
             >
-              <div className="truncate text-[8.5px]" style={{ color: C.textMuted }}>
+              <div className="truncate text-[10px]" style={{ color: C.textMuted }}>
                 <MathText text={CSTR_TELEMETRY_LABELS[k] ?? k} />
               </div>
               <strong style={{ color: C.textPrimary }}>
@@ -220,7 +220,7 @@ export function CstrInspector({
               key={pid}
               type="button"
               onClick={() => onOpenProvenance(pid)}
-              className="focus-ring inline-flex items-center gap-0.5 rounded-full border px-2 py-0.5 font-mono text-[9px] font-bold"
+              className="focus-ring inline-flex items-center gap-0.5 rounded-full border px-2 py-0.5 font-mono text-[10px] font-bold"
               style={{ borderColor: C.glassBorder, color: C.accentPrimary }}
             >
               {pid}
