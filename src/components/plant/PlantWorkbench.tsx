@@ -17,6 +17,7 @@ import {
 } from 'lucide-react';
 import { OperateSlider } from '@/components/lab/OperateSlider';
 import { EquationBlock, formatSciNotation, MathText } from '@/components/ui/MathText';
+import { SliderLabel } from '@/components/ui/SliderLabel';
 import autopsyCatalogJson from '@/data/plant/autopsy-cases.json';
 import type { ArenaMode } from '@/lib/arena/types';
 import { C } from '@/lib/design/tokens';
@@ -277,10 +278,10 @@ export function PlantWorkbench({
         <div className="flex flex-wrap items-center gap-1" role="tablist" aria-label="Plant workbench tabs">
           {(
             [
-              ['operate', 'OPERATE'],
-              ['streams', 'STREAMS'],
-              ['autopsy', 'AUTOPSY'],
-              ['sources', 'SOURCES'],
+              ['operate', 'Operate'],
+              ['streams', 'Streams'],
+              ['autopsy', 'Autopsy'],
+              ['sources', 'Sources'],
             ] as const
           ).map(([id, label]) => {
             const active = tab === id;
@@ -291,7 +292,7 @@ export function PlantWorkbench({
                 role="tab"
                 aria-selected={active}
                 onClick={() => onTabChange(id)}
-                className="focus-ring rounded-full px-2.5 py-1 font-mono text-[10px] font-extrabold tracking-[0.08em] transition-colors"
+                className="focus-ring rounded-full px-2.5 py-1 text-[12px] font-semibold transition-colors"
                 style={{
                   backgroundColor: active ? C.accentPrimary : 'transparent',
                   color: active ? C.onAccentPrimary : C.textSecondary,
@@ -469,32 +470,32 @@ export function PlantWorkbench({
             {/* 1-Click Cascading Plant Scenarios */}
             <div>
               <div className="mb-1.5 flex items-center justify-between">
-                <span className="font-mono text-[9.5px] font-bold tracking-[0.12em]" style={{ color: C.textMuted }}>
-                  1-CLICK CASCADE SCENARIOS
+                <span className="text-[12px] font-medium tracking-[0.12em]" style={{ color: C.textMuted }}>
+                  Try a scenario
                 </span>
                 <div className="flex items-center gap-1">
                   <button
                     type="button"
                     onClick={baselineInput ? onClearBaseline : onPinBaseline}
-                    className="focus-ring hover-band inline-flex items-center gap-1 rounded-full border px-2 py-0.5 font-mono text-[9.5px] font-bold"
+                    className="focus-ring hover-band inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[12px] font-medium"
                     style={{ borderColor: C.glassBorder, color: baselineInput ? C.accentPrimary : C.textSecondary }}
                   >
                     {baselineInput ? <PinOff className="h-2.5 w-2.5" /> : <Pin className="h-2.5 w-2.5" />}
-                    {baselineInput ? 'UNPIN' : 'PIN'}
+                    {baselineInput ? 'Unpin' : 'PIN'}
                   </button>
                   <button
                     type="button"
                     onClick={onResetToBaseline}
-                    className="focus-ring hover-band inline-flex items-center gap-1 rounded-full border px-2 py-0.5 font-mono text-[9.5px] font-bold"
+                    className="focus-ring hover-band inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[12px] font-medium"
                     style={{ borderColor: C.glassBorder, color: C.textSecondary }}
                   >
                     <RotateCcw className="h-2.5 w-2.5" />
-                    RESET
+                    Reset
                   </button>
                 </div>
               </div>
 
-              <div className="grid grid-cols-2 gap-1.5 font-mono text-[9.5px] font-bold">
+              <div className="grid grid-cols-2 gap-1.5 text-[12px] font-medium">
                 <button
                   type="button"
                   onClick={() => onTriggerScenario('baseline')}
@@ -533,8 +534,8 @@ export function PlantWorkbench({
             {/* Unit Selector Synced With 3D Focus */}
             <div className="border-t pt-3" style={{ borderColor: C.glassBorder }}>
               <div className="mb-2 flex items-center justify-between">
-                <span className="font-mono text-[9.5px] font-bold tracking-[0.12em]" style={{ color: C.textMuted }}>
-                  ACTIVE UNIT CONTROLS
+                <span className="text-[12px] font-medium tracking-[0.12em]" style={{ color: C.textMuted }}>
+                  Unit controls
                 </span>
                 <Link
                   href={
@@ -544,10 +545,10 @@ export function PlantWorkbench({
                         ? '/lab/heat-exchanger'
                         : '/lab/distillation'
                   }
-                  className="inline-flex items-center gap-1 font-mono text-[9.5px] font-bold hover:underline"
+                  className="inline-flex items-center gap-1 text-[12px] font-medium hover:underline"
                   style={{ color: C.accentPrimary }}
                 >
-                  Standalone Lab <ArrowUpRight className="h-3 w-3" />
+                  Open unit lab <ArrowUpRight className="h-3 w-3" />
                 </Link>
               </div>
 
@@ -605,7 +606,7 @@ export function PlantWorkbench({
                 </div>
 
                 <OperateSlider
-                  label="Jacket Coolant (TV-100)"
+                  label={<SliderLabel name="Jacket coolant" tag="TV-100" />}
                   value={input.r100.coolantFlowKgS}
                   unit="kg/s"
                   min={0.05}
@@ -615,7 +616,7 @@ export function PlantWorkbench({
                   onChange={(v) => updateR100('coolantFlowKgS', v)}
                 />
                 <OperateSlider
-                  label="S-1 Feed Flow (FV-100)"
+                  label={<SliderLabel name="S-1 feed flow" tag="FV-100" />}
                   value={input.r100.feedFlowM3s * 1000}
                   unit="L/s"
                   min={1.5}
@@ -625,7 +626,7 @@ export function PlantWorkbench({
                   onChange={(v) => updateR100('feedFlowM3s', v / 1000)}
                 />
                 <OperateSlider
-                  label={<MathText text="Feed PO Conc (C_A0)" />}
+                  label={<SliderLabel name="Feed PO concentration" sym="C_A0" />}
                   ariaLabel="Feed PO Concentration C_A0"
                   value={input.r100.feedConcMolM3}
                   unit="mol/m³"
@@ -636,7 +637,7 @@ export function PlantWorkbench({
                   onChange={(v) => updateR100('feedConcMolM3', Math.round(v))}
                 />
                 <OperateSlider
-                  label={<MathText text="Feed Temp (T_0)" />}
+                  label={<SliderLabel name="Feed temperature" sym="T_0" />}
                   ariaLabel="Feed Temperature T_0"
                   value={input.r100.feedTempC}
                   unit="°C"
@@ -647,7 +648,7 @@ export function PlantWorkbench({
                   onChange={(v) => updateR100('feedTempC', v)}
                 />
                 <OperateSlider
-                  label="Agitator Speed (M-100)"
+                  label={<SliderLabel name="Agitator speed" tag="M-100" />}
                   value={input.r100.agitatorRpm}
                   unit="RPM"
                   min={0}
@@ -688,7 +689,7 @@ export function PlantWorkbench({
                 </div>
 
                 <OperateSlider
-                  label={<MathText text="Tube Fouling (R_f × 10^4)" />}
+                  label={<SliderLabel name="Tube fouling" sym="R_f × 10^4" />}
                   ariaLabel="Tube Fouling Resistance R_f"
                   value={input.e100.foulingFactor * 1e4}
                   unit="m²·K/W"
@@ -699,7 +700,7 @@ export function PlantWorkbench({
                   onChange={(v) => updateE100('foulingFactor', v * 1e-4)}
                 />
                 <OperateSlider
-                  label={<MathText text="CW Flowrate (m_cw)" />}
+                  label={<SliderLabel name="Cooling water flow" sym="ṁ_cw" />}
                   ariaLabel="Cooling Water Flowrate"
                   value={input.e100.mColdKgS}
                   unit="kg/s"
@@ -710,7 +711,7 @@ export function PlantWorkbench({
                   onChange={(v) => updateE100('mColdKgS', v)}
                 />
                 <OperateSlider
-                  label={<MathText text="CW Inlet Temp (T_cw,in)" />}
+                  label={<SliderLabel name="Cooling water inlet" sym="T_cw,in" />}
                   ariaLabel="Cooling Water Inlet Temperature"
                   value={input.e100.tColdInC}
                   unit="°C"
@@ -721,7 +722,7 @@ export function PlantWorkbench({
                   onChange={(v) => updateE100('tColdInC', v)}
                 />
                 <OperateSlider
-                  label="Plugged Tubes"
+                  label="Plugged tubes"
                   value={input.e100.pluggedTubePct}
                   unit="%"
                   min={0}
@@ -731,7 +732,7 @@ export function PlantWorkbench({
                   onChange={(v) => updateE100('pluggedTubePct', v)}
                 />
                 <OperateSlider
-                  label="Segmental Baffles"
+                  label="Segmental baffles"
                   value={input.e100.baffleCount}
                   unit="baffles"
                   min={3}
@@ -747,7 +748,7 @@ export function PlantWorkbench({
             {controlUnit === 't101' && (
               <div className="space-y-3">
                 <OperateSlider
-                  label={<MathText text="Reboiler Boilup (V_strip)" />}
+                  label={<SliderLabel name="Reboiler boilup" sym="V_strip" />}
                   ariaLabel="Reboiler Boilup V_strip"
                   value={input.t101.boilupKmolH}
                   unit="kmol/h"
@@ -758,7 +759,7 @@ export function PlantWorkbench({
                   onChange={(v) => updateT101('boilupKmolH', v)}
                 />
                 <OperateSlider
-                  label="Vacuum Top Pressure"
+                  label="Top pressure"
                   value={input.t101.topPressureBar}
                   unit="bar"
                   min={0.3}
@@ -768,7 +769,7 @@ export function PlantWorkbench({
                   onChange={(v) => updateT101('topPressureBar', v)}
                 />
                 <OperateSlider
-                  label="Distillate Cut (D/F)"
+                  label={<SliderLabel name="Distillate cut" sym="D/F" />}
                   value={input.t101.distillateFrac}
                   unit="mol/mol"
                   min={0.12}
@@ -778,7 +779,7 @@ export function PlantWorkbench({
                   onChange={(v) => updateT101('distillateFrac', v)}
                 />
                 <OperateSlider
-                  label={<MathText text="Column Diameter (D_c)" />}
+                  label={<SliderLabel name="Column diameter" sym="D_c" />}
                   ariaLabel="Column Diameter D_c"
                   value={input.t101.columnDiameterM}
                   unit="m"
@@ -789,7 +790,7 @@ export function PlantWorkbench({
                   onChange={(v) => updateT101('columnDiameterM', v)}
                 />
                 <OperateSlider
-                  label={<MathText text="Feed Stage (N_F)" />}
+                  label={<SliderLabel name="Feed stage" sym="N_F" />}
                   ariaLabel="Feed Stage N_F"
                   value={input.t101.feedStage}
                   unit={`/ ${input.t101.stages}`}
@@ -806,7 +807,7 @@ export function PlantWorkbench({
 
         {tab === 'streams' && (
           <div className="space-y-3">
-            <div className="flex flex-wrap items-center gap-1.5 font-mono text-[9.5px] font-bold">
+            <div className="flex flex-wrap items-center gap-1.5 text-[12px] font-medium">
               <span
                 className="inline-flex items-center gap-1 rounded-full border px-2 py-0.5"
                 style={{ borderColor: C.glassBorder, color: C.statusSuccess }}
@@ -885,11 +886,11 @@ export function PlantWorkbench({
                   }}
                 >
                   <div className="flex items-center justify-between gap-2">
-                    <span className="font-mono text-[9.5px] font-extrabold tracking-[0.08em]" style={{ color: ac.severity === 'critical' ? C.statusError : C.statusWarning }}>
+                    <span className="text-[11.5px] font-medium" style={{ color: ac.severity === 'critical' ? C.statusError : C.statusWarning }}>
                       {ac.caseNumber} · {ac.faultUnit === 'r100' ? 'R-100' : ac.faultUnit === 'e100' ? 'E-100' : 'T-101'}
                     </span>
                     {solved && (
-                      <span className="inline-flex items-center gap-1 font-mono text-[9.5px] font-bold" style={{ color: C.statusSuccess }}>
+                      <span className="inline-flex items-center gap-1 text-[12px] font-medium" style={{ color: C.statusSuccess }}>
                         <CheckCircle2 className="h-3 w-3" />
                         SOLVED
                       </span>
@@ -913,13 +914,13 @@ export function PlantWorkbench({
                         color: selected ? C.accentPrimary : C.onAccentPrimary,
                       }}
                     >
-                      {selected ? 'CLEAR CASE' : 'LOAD UPSET'}
+                      {selected ? 'Clear case' : 'Load upset'}
                     </button>
                     {selected && (
                       <button
                         type="button"
                         onClick={() => onAskGibbs(`Give me a diagnostic clue for ${ac.caseNumber} without spoiling the root fault.`)}
-                        className="focus-ring inline-flex items-center gap-1 rounded-full border px-2.5 py-1 font-mono text-[9.5px] font-bold"
+                        className="focus-ring inline-flex items-center gap-1 rounded-full border px-2.5 py-1 text-[12px] font-medium"
                         style={{ borderColor: C.glassBorder, color: C.textPrimary }}
                       >
                         <Sparkles className="h-3 w-3" style={{ color: C.accentPrimary }} />
@@ -941,7 +942,7 @@ export function PlantWorkbench({
                           <button
                             type="button"
                             onClick={() => onRevealAutopsyClue(ac.id, revealedClueCount + 1)}
-                            className="focus-ring inline-flex items-center gap-1 font-mono text-[9.5px] font-bold"
+                            className="focus-ring inline-flex items-center gap-1 text-[12px] font-medium"
                             style={{ color: C.accentPrimary }}
                           >
                             <Eye className="h-3 w-3" />
@@ -952,7 +953,7 @@ export function PlantWorkbench({
 
                       {recovery && (
                         <div className="space-y-1">
-                          <div className="font-mono text-[9.5px] font-bold" style={{ color: C.textMuted }}>
+                          <div className="text-[12px] font-medium" style={{ color: C.textMuted }}>
                             RECOVERY TARGETS
                           </div>
                           {recovery.checks.map((chk, idx) => (

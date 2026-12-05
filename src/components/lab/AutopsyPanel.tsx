@@ -24,6 +24,7 @@ import {
 import { TIER_STYLE } from './LabTypes';
 import { OperateSlider } from './OperateSlider';
 import { MathText } from '@/components/ui/MathText';
+import { SliderLabel } from '@/components/ui/SliderLabel';
 
 const ROOT_CAUSE_OPTIONS: Array<{
   id: string;
@@ -503,7 +504,7 @@ export function AutopsyPanel({
 
         <div className="mt-3 space-y-3">
           <OperateSlider
-            label={<MathText text="Reflux ratio R" mode="equation" />}
+            label={<SliderLabel name="Reflux ratio" sym="R" />}
             ariaLabel="Reflux ratio R"
             value={input.refluxRatio}
             unit={
@@ -557,7 +558,7 @@ export function AutopsyPanel({
             aiHighlighted={aiHighlightedFields?.has('feedStage')}
           />
           <OperateSlider
-            label={<MathText text="Feed benzene z_F" />}
+            label={<SliderLabel name="Feed benzene" sym="z_F" />}
             ariaLabel="Feed benzene z_F"
             value={input.zFeed}
             unit="mol %"

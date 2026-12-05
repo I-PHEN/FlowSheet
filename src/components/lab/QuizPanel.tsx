@@ -22,6 +22,7 @@ import {
 import { TIER_STYLE } from './LabTypes';
 import { OperateSlider } from './OperateSlider';
 import { MathText } from '@/components/ui/MathText';
+import { SliderLabel } from '@/components/ui/SliderLabel';
 
 export interface QuizPanelProps {
   items: QuizItem[];
@@ -383,7 +384,7 @@ export function QuizPanel({
                   aiHighlighted={aiHighlightedFields?.has('distillateFrac')}
                 />
                 <OperateSlider
-                  label={<MathText text="Reflux ratio R" mode="equation" />}
+                  label={<SliderLabel name="Reflux ratio" sym="R" />}
                   ariaLabel="Reflux ratio R"
                   value={input.refluxRatio}
                   unit={

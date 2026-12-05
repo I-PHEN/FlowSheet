@@ -173,7 +173,7 @@ export const SpatialCallout = memo(function SpatialCallout({
           <div className="flex items-start justify-between gap-1.5">
             <div className="min-w-0">
               <div
-                className="truncate font-mono text-[9.5px] font-extrabold tracking-[0.12em]"
+                className="truncate text-[11.5px] font-medium"
                 style={{ color: accentHex }}
               >
                 {target.tag}
@@ -218,7 +218,7 @@ export const SpatialCallout = memo(function SpatialCallout({
                 }}
               >
                 <Layers className="h-2.5 w-2.5" aria-hidden="true" />
-                {ghostActive ? 'GHOSTING' : 'GHOST OTHERS'}
+                {ghostActive ? 'GHOSTING' : 'Ghost others'}
               </button>
             )}
 
@@ -255,7 +255,7 @@ export const SpatialCallout = memo(function SpatialCallout({
                 }}
               >
                 <Sparkles className="h-2.5 w-2.5" aria-hidden="true" />
-                ASK GIBBS
+                Ask Gibbs
               </button>
             )}
           </div>
@@ -298,7 +298,7 @@ export const PidTagsOverlay = memo(function PidTagsOverlay({
               onPointerDown={(e) => e.stopPropagation()}
               onClick={() => onSelectPart?.(t.id)}
               title={`${t.tag} · ${t.title}`}
-              className="focus-ring pointer-events-auto inline-flex items-center gap-1 whitespace-nowrap rounded-full border px-2 py-0.5 font-mono text-[9.5px] font-extrabold tracking-[0.1em] shadow-sm transition-transform hover:scale-105"
+              className="focus-ring pointer-events-auto inline-flex items-center gap-1 whitespace-nowrap rounded-full border px-2 py-0.5 text-[11.5px] font-medium shadow-sm transition-transform hover:scale-105"
               style={{
                 backgroundColor: pillBg,
                 borderColor: pillBorder,

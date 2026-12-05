@@ -927,3 +927,15 @@ html:has(#journey) {
     transform: none;
   }
 }
+
+/* KaTeX inside ProcessX panels: inline symbols sit at text size, display lines a touch larger. */
+.px-tex .katex {
+  font-size: 1.12em;
+  line-height: 1.2;
+}
+.px-tex-inline .katex {
+  font-size: 1.04em;
+}
+.px-tex .katex-display {
+  margin: 0;
+}

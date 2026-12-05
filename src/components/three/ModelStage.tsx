@@ -1211,7 +1211,7 @@ export default function ModelStage({
         <div
           ref={perfHudRef}
           data-testid="perf-hud"
-          className="pointer-events-none absolute right-3 top-[56px] z-40 whitespace-nowrap rounded-full border px-2.5 py-0.5 font-mono text-[9.5px] font-bold tracking-[0.06em] md:bottom-auto md:left-3 md:right-auto md:top-[146px]"
+          className="pointer-events-none absolute right-3 top-[56px] z-40 whitespace-nowrap rounded-full border px-2.5 py-0.5 text-[11.5px] font-medium md:bottom-auto md:left-3 md:right-auto md:top-[146px]"
           style={{
             background: theme.dark ? '#18202A' : '#FFFFFF',
             borderColor: theme.bandLine,
@@ -1225,7 +1225,7 @@ export default function ModelStage({
       {/* Cursor-following hover identification tooltip (z-50 clears all UI cards) */}
       <div
         ref={tooltipRef}
-        className={`pointer-events-none absolute left-0 top-0 z-50 whitespace-nowrap rounded-full border px-3 py-1 font-mono text-[10px] font-bold tracking-[0.12em] shadow-md transition-opacity duration-75 ${
+        className={`pointer-events-none absolute left-0 top-0 z-50 whitespace-nowrap rounded-full border px-3 py-1 text-[11.5px] font-medium shadow-md transition-opacity duration-75 ${
           isReady && !preview && hoveredPart ? 'opacity-100' : 'opacity-0'
         }`}
         style={{
@@ -1235,7 +1235,7 @@ export default function ModelStage({
           transform: 'translate3d(16px, 16px, 0)',
         }}
       >
-        {hoveredPart ? `CLICK TO INSPECT · ${hoveredPart.label}` : ''}
+        {hoveredPart ? `Click to inspect · ${hoveredPart.label}` : ''}
       </div>
     </div>
   );

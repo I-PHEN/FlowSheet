@@ -25,6 +25,8 @@ import provenanceCatalogJson from '@/data/heat-exchanger/provenance.json';
 import quizCatalogJson from '@/data/heat-exchanger/quiz-items.json';
 import { OperateSlider } from '@/components/lab/OperateSlider';
 import { EquationBlock, formatSciNotation, MathText } from '@/components/ui/MathText';
+import { SliderLabel } from '@/components/ui/SliderLabel';
+import { Tex } from '@/components/ui/Tex';
 import type { DirectorPlaybackStatus } from '@/lib/arena/directorTypes';
 import type { ArenaMode } from '@/lib/arena/types';
 import { C } from '@/lib/design/tokens';
@@ -249,13 +251,13 @@ export function HeatExchangerWorkbench({
         className="flex items-center justify-between gap-2 border-b px-3 py-2"
         style={{ borderColor: C.glassBorder }}
       >
-        <div className="flex items-center gap-1 font-mono text-[9.5px] font-extrabold tracking-[0.06em]">
+        <div className="flex items-center gap-1 text-[11.5px] font-medium">
           {(
             [
-              ['operate', 'OPERATE'],
-              ['profile', 'PROFILE'],
-              ['hydraulics', 'HYDRAULICS'],
-              ['provenance', 'SOURCES'],
+              ['operate', 'Operate'],
+              ['profile', 'Profile'],
+              ['hydraulics', 'Hydraulics'],
+              ['provenance', 'Sources'],
             ] as const
           ).map(([id, label]) => (
             <button
@@ -383,7 +385,7 @@ export function HeatExchangerWorkbench({
                                 else if (pausedThis) onResumeGuidedLab?.();
                                 else onPlayGuidedLab(ch, 0);
                               }}
-                              className="focus-ring inline-flex shrink-0 items-center gap-1 rounded-full border px-2.5 py-1 font-mono text-[9.5px] font-bold"
+                              className="focus-ring inline-flex shrink-0 items-center gap-1 rounded-full border px-2.5 py-1 text-[12px] font-medium"
                               style={{
                                 borderColor: playingThis ? C.accentPrimary : C.ctaBorder,
                                 backgroundColor: playingThis ? C.accentPrimary : C.ctaBg,
@@ -439,7 +441,7 @@ export function HeatExchangerWorkbench({
                     <button
                       type="button"
                       onClick={onClearAutopsyCase}
-                      className="focus-ring font-mono text-[9.5px] font-bold"
+                      className="focus-ring text-[12px] font-medium"
                       style={{ color: C.textMuted }}
                     >
                       ALL CASES
@@ -460,7 +462,7 @@ export function HeatExchangerWorkbench({
                           style={{ borderColor: C.glassBorder, backgroundColor: C.bgElevated }}
                         >
                           <div>
-                            <div className="flex items-center gap-1.5 font-mono text-[9.5px] font-bold" style={{ color: solved ? C.statusSuccess : C.statusWarning }}>
+                            <div className="flex items-center gap-1.5 text-[12px] font-medium" style={{ color: solved ? C.statusSuccess : C.statusWarning }}>
                               <span>{ac.caseNumber}</span>
                               {solved && <CheckCircle2 className="h-3 w-3" aria-hidden="true" />}
                             </div>
@@ -479,7 +481,7 @@ export function HeatExchangerWorkbench({
                 ) : (
                   <div className="space-y-2">
                     <div className="rounded-xl border p-2" style={{ borderColor: C.statusWarning, backgroundColor: 'rgba(245,158,11,0.08)' }}>
-                      <div className="font-mono text-[9.5px] font-bold" style={{ color: C.statusWarning }}>
+                      <div className="text-[12px] font-medium" style={{ color: C.statusWarning }}>
                         {activeAutopsy.caseNumber} · {activeAutopsy.title}
                       </div>
                       <p className="mt-0.5 text-[11.5px]" style={{ color: C.textPrimary }}>
@@ -515,7 +517,7 @@ export function HeatExchangerWorkbench({
                           className="focus-ring w-full rounded-xl border p-2 text-left"
                           style={{ borderColor: C.glassBorder, backgroundColor: C.bgElevated }}
                         >
-                          <div className="flex items-center justify-between font-mono text-[9.5px] font-bold" style={{ color: C.accentPrimary }}>
+                          <div className="flex items-center justify-between text-[12px] font-medium" style={{ color: C.accentPrimary }}>
                             <span>CLUE · {cl.title}</span>
                             <Compass className="h-3 w-3" aria-hidden="true" />
                           </div>
@@ -528,7 +530,7 @@ export function HeatExchangerWorkbench({
                         <button
                           type="button"
                           onClick={() => onRevealAutopsyClue(activeAutopsy.id, revealedClueCount + 1)}
-                          className="focus-ring hover-band inline-flex items-center gap-1 rounded-full border px-2.5 py-1 font-mono text-[9.5px] font-bold"
+                          className="focus-ring hover-band inline-flex items-center gap-1 rounded-full border px-2.5 py-1 text-[12px] font-medium"
                           style={{ borderColor: C.glassBorder, color: C.textPrimary }}
                         >
                           <Eye className="h-3 w-3" aria-hidden="true" />
@@ -551,7 +553,7 @@ export function HeatExchangerWorkbench({
 
                     {autopsySolvedIds.includes(activeAutopsy.id) && (
                       <div className="rounded-xl border p-2 text-[11px]" style={{ borderColor: C.statusSuccess, backgroundColor: 'rgba(22,163,74,0.1)' }}>
-                        <div className="font-mono text-[9.5px] font-bold" style={{ color: C.statusSuccess }}>
+                        <div className="text-[12px] font-medium" style={{ color: C.statusSuccess }}>
                           SOLVED · {activeAutopsy.faultLabel}
                         </div>
                         <p className="mt-0.5" style={{ color: C.textPrimary }}>
@@ -569,7 +571,7 @@ export function HeatExchangerWorkbench({
                 className="space-y-2 rounded-[16px] border p-2.5"
                 style={{ borderColor: C.glassBorder, backgroundColor: C.bgBase }}
               >
-                <div className="flex items-center justify-between font-mono text-[9.5px] font-bold">
+                <div className="flex items-center justify-between text-[12px] font-medium">
                   <span style={{ color: C.accentPrimary }}>
                     E-100 QUIZ ({quizCompletedIds.length}/{quizCatalog.items.length})
                   </span>
@@ -654,41 +656,41 @@ export function HeatExchangerWorkbench({
                   <button
                     type="button"
                     onClick={onClearBaseline}
-                    className="focus-ring hover-band inline-flex items-center gap-1 rounded-full border px-2.5 py-1 font-mono text-[9.5px] font-bold"
+                    className="focus-ring hover-band inline-flex items-center gap-1 rounded-full border px-2.5 py-1 text-[12px] font-medium"
                     style={{ borderColor: C.accentPrimary, color: C.accentPrimary }}
                   >
                     <PinOff className="h-3 w-3" aria-hidden="true" />
-                    UNPIN BASELINE
+                    Unpin baseline
                   </button>
                 ) : (
                   <button
                     type="button"
                     onClick={onPinBaseline}
-                    className="focus-ring hover-band inline-flex items-center gap-1 rounded-full border px-2.5 py-1 font-mono text-[9.5px] font-bold"
+                    className="focus-ring hover-band inline-flex items-center gap-1 rounded-full border px-2.5 py-1 text-[12px] font-medium"
                     style={{ borderColor: C.glassBorder, color: C.textSecondary }}
                   >
                     <Pin className="h-3 w-3" aria-hidden="true" />
-                    PIN BASELINE
+                    Pin baseline
                   </button>
                 )}
                 <button
                   type="button"
                   onClick={onResetToBaseline}
-                  className="focus-ring hover-band inline-flex items-center gap-1 rounded-full border px-2.5 py-1 font-mono text-[9.5px] font-bold"
+                  className="focus-ring hover-band inline-flex items-center gap-1 rounded-full border px-2.5 py-1 text-[12px] font-medium"
                   style={{ borderColor: C.glassBorder, color: C.textSecondary }}
                 >
                   <RotateCcw className="h-3 w-3" aria-hidden="true" />
-                  RESET
+                  Reset
                 </button>
               </div>
               <button
                 type="button"
                 onClick={() => onAskGibbs('Analyze the current E-100 operating point, resistance breakdown, and outlet margin.')}
-                className="focus-ring hover-band inline-flex items-center gap-1 rounded-full border px-2.5 py-1 font-mono text-[9.5px] font-bold"
+                className="focus-ring hover-band inline-flex items-center gap-1 rounded-full border px-2.5 py-1 text-[12px] font-medium"
                 style={{ borderColor: C.ctaBorder, backgroundColor: C.ctaBg, color: C.ctaText }}
               >
                 <Sparkles className="h-3 w-3" aria-hidden="true" />
-                DIAGNOSE
+                Diagnose
               </button>
             </div>
 
@@ -712,14 +714,14 @@ export function HeatExchangerWorkbench({
             {/* Arrangement & Tube Passes Toggles */}
             <div className="grid grid-cols-2 gap-2">
               <div className="space-y-1">
-                <div className="font-mono text-[9.5px] font-bold" style={{ color: C.textMuted }}>
-                  FLOW ARRANGEMENT
+                <div className="text-[12px] font-medium" style={{ color: C.textMuted }}>
+                  Flow arrangement
                 </div>
                 <div className="grid grid-cols-2 overflow-hidden rounded-full border font-mono text-[9.5px] font-extrabold" style={{ borderColor: C.glassBorder }}>
                   {(
                     [
-                      ['counter-current', 'COUNTER'],
-                      ['co-current', 'CO-CURR'],
+                      ['counter-current', 'Counter'],
+                      ['co-current', 'Co-current'],
                     ] as const
                   ).map(([val, lbl], idx) => (
                     <button
@@ -740,8 +742,8 @@ export function HeatExchangerWorkbench({
               </div>
 
               <div className="space-y-1">
-                <div className="font-mono text-[9.5px] font-bold" style={{ color: C.textMuted }}>
-                  TUBE PASSES
+                <div className="text-[12px] font-medium" style={{ color: C.textMuted }}>
+                  Tube passes
                 </div>
                 <div className="grid grid-cols-2 overflow-hidden rounded-full border font-mono text-[9.5px] font-extrabold" style={{ borderColor: C.glassBorder }}>
                   {([1, 2] as const).map((p, idx) => (
@@ -767,7 +769,7 @@ export function HeatExchangerWorkbench({
             {/* Primary Thermal & Mechanical Sliders */}
             <div className="space-y-2.5">
               <OperateSlider
-                label={<MathText text="Hot Toluene Flow (m_h)" />}
+                label={<SliderLabel name="Hot toluene flow" sym="ṁ_h" />}
                 ariaLabel="Hot Toluene Flow m_h"
                 value={input.mHotKgS}
                 unit="kg/s"
@@ -779,7 +781,7 @@ export function HeatExchangerWorkbench({
                 onChange={(v) => patchInput('mHotKgS', v)}
               />
               <OperateSlider
-                label={<MathText text="Hot Inlet Temp (T_h,in)" />}
+                label={<SliderLabel name="Hot inlet temperature" sym="T_h,in" />}
                 ariaLabel="Hot Inlet Temperature T_h,in"
                 value={input.tHotInC}
                 unit="°C"
@@ -791,7 +793,7 @@ export function HeatExchangerWorkbench({
                 onChange={(v) => patchInput('tHotInC', v)}
               />
               <OperateSlider
-                label={<MathText text="Cooling Water Flow (m_c)" />}
+                label={<SliderLabel name="Cooling water flow" sym="ṁ_c" />}
                 ariaLabel="Cooling Water Flow m_c"
                 value={input.mColdKgS}
                 unit="kg/s"
@@ -803,7 +805,7 @@ export function HeatExchangerWorkbench({
                 onChange={(v) => patchInput('mColdKgS', v)}
               />
               <OperateSlider
-                label={<MathText text="CW Inlet Temp (T_c,in)" />}
+                label={<SliderLabel name="Cooling water inlet" sym="T_c,in" />}
                 ariaLabel="Cooling Water Inlet Temperature T_c,in"
                 value={input.tColdInC}
                 unit="°C"
@@ -815,7 +817,7 @@ export function HeatExchangerWorkbench({
                 onChange={(v) => patchInput('tColdInC', v)}
               />
               <OperateSlider
-                label={<MathText text="Fouling Factor (R_f × 10^-4)" />}
+                label={<SliderLabel name="Fouling factor" sym="R_f × 10^4" />}
                 ariaLabel="Fouling Factor R_f"
                 value={Number((input.foulingFactor * 1e4).toFixed(2))}
                 unit="m²·K/W"
@@ -827,7 +829,7 @@ export function HeatExchangerWorkbench({
                 onChange={(v) => patchInput('foulingFactor', v / 1e4)}
               />
               <OperateSlider
-                label={<MathText text="Segmental Baffles (N_b)" />}
+                label={<SliderLabel name="Segmental baffles" sym="N_b" />}
                 ariaLabel="Segmental Baffles N_b"
                 value={input.baffleCount}
                 unit="plates"
@@ -839,7 +841,7 @@ export function HeatExchangerWorkbench({
                 onChange={(v) => patchInput('baffleCount', Math.round(v))}
               />
               <OperateSlider
-                label="Baffle Window Cut"
+                label="Baffle window cut"
                 value={input.baffleCutPct}
                 unit="%"
                 min={15}
@@ -850,7 +852,7 @@ export function HeatExchangerWorkbench({
                 onChange={(v) => patchInput('baffleCutPct', v)}
               />
               <OperateSlider
-                label="Plugged Tubes"
+                label="Plugged tubes"
                 value={input.pluggedTubePct}
                 unit="%"
                 min={0}
@@ -929,7 +931,7 @@ export function HeatExchangerWorkbench({
                 <button
                   type="button"
                   onClick={() => onSelectStagePart('baffles')}
-                  className="focus-ring inline-flex items-center gap-1 font-mono text-[9.5px] font-bold"
+                  className="focus-ring inline-flex items-center gap-1 text-[12px] font-medium"
                   style={{ color: C.accentPrimary }}
                 >
                   FOCUS BAFFLES
@@ -1000,7 +1002,7 @@ export function HeatExchangerWorkbench({
                 <button
                   type="button"
                   onClick={() => onSelectStagePart('tubesheet_front')}
-                  className="focus-ring inline-flex items-center gap-1 font-mono text-[9.5px] font-bold"
+                  className="focus-ring inline-flex items-center gap-1 text-[12px] font-medium"
                   style={{ color: C.accentPrimary }}
                 >
                   TUBESHEET
@@ -1093,7 +1095,7 @@ export function HeatExchangerWorkbench({
                       backgroundColor: focused ? C.bgElevated : C.bgBase,
                     }}
                   >
-                    <div className="flex items-center justify-between gap-2 font-mono text-[9.5px] font-bold">
+                    <div className="flex items-center justify-between gap-2 text-[12px] font-medium">
                       <span
                         className="rounded-full border px-2 py-0.5 uppercase tracking-[0.06em]"
                         style={{ borderColor: C.glassBorder, color: C.accentPrimary }}
@@ -1126,10 +1128,14 @@ export function HeatExchangerWorkbench({
       >
         <span className="inline-flex items-center gap-1">
           <Wrench className="h-3 w-3" aria-hidden="true" />
-          E-100 TEMA-AES · 128 Copper Tubes
+          E-100 TEMA AES · 128 copper tubes
         </span>
         <span>
-          <MathText text="Q = U·A·Ft·ΔTlm" mode="equation" />
+          <Tex
+            notation="Q = U·A·F_t·ΔT_lm"
+            className="px-tex-inline"
+            fallback={<MathText text="Q = U·A·Ft·ΔTlm" mode="equation" />}
+          />
         </span>
       </div>
     </aside>
