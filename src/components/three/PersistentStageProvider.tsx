@@ -15,6 +15,7 @@ import {
 import { createPortal } from 'react-dom';
 import dynamic from 'next/dynamic';
 import type { ModelStageProps } from '@/components/three/ModelStage';
+import type { ProbeStageEvent } from '@/lib/three/probe';
 import type { SpatialTarget } from '@/lib/three/spatialRegistry';
 import { DISTILLATION_MODEL_ENTRY } from '@/lib/three/types';
 
@@ -87,6 +88,9 @@ function areStagePropsEqual(a: ModelStageProps, b: ModelStageProps): boolean {
     a.frameContentAspect !== b.frameContentAspect ||
     a.frameLongAxis !== b.frameLongAxis ||
     a.frameAxisMaxDeg !== b.frameAxisMaxDeg ||
+    Boolean(a.probeMode) !== Boolean(b.probeMode) ||
+    a.probePins !== b.probePins ||
+    a.probeVolume !== b.probeVolume ||
     Boolean(a.cinemaMode) !== Boolean(b.cinemaMode)
   ) {
     return false;
@@ -120,6 +124,7 @@ export function PersistentStageProvider({ children }: { children: ReactNode }) {
   const onPlantFocusUnitCallbackRef = useRef<
     ((unit: 'overview' | 'r100' | 'e100' | 't101') => void) | undefined
   >(undefined);
+  const onProbeEventCallbackRef = useRef<((ev: ProbeStageEvent) => void) | undefined>(undefined);
 
   const [portalTarget, setPortalTarget] = useState<HTMLDivElement | null>(null);
   const [isParked, setIsParked] = useState(true);
@@ -146,6 +151,7 @@ export function PersistentStageProvider({ children }: { children: ReactNode }) {
     onToggleIsolateCallbackRef.current = props.onToggleIsolate;
     onAskGibbsCallbackRef.current = props.onAskGibbs;
     onPlantFocusUnitCallbackRef.current = props.onPlantFocusUnit;
+    onProbeEventCallbackRef.current = props.onProbeEvent;
   };
 
   const mountSlot = useCallback(
@@ -231,6 +237,10 @@ export function PersistentStageProvider({ children }: { children: ReactNode }) {
     [],
   );
 
+  const handleProbeEvent = useCallback((ev: ProbeStageEvent) => {
+    onProbeEventCallbackRef.current?.(ev);
+  }, []);
+
   const actionsValue = useMemo<PersistentStageActionsValue>(
     () => ({
       mountSlot,
@@ -265,6 +275,7 @@ export function PersistentStageProvider({ children }: { children: ReactNode }) {
             onToggleIsolate={handleToggleIsolate}
             onAskGibbs={handleAskGibbs}
             onPlantFocusUnit={handlePlantFocusUnit}
+            onProbeEvent={handleProbeEvent}
           />,
           portalTarget,
         )}
@@ -288,6 +299,7 @@ export function PersistentStageViewport(props: ModelStageProps) {
   const onToggleIsolateRef = useRef(props.onToggleIsolate);
   const onAskGibbsRef = useRef(props.onAskGibbs);
   const onPlantFocusUnitRef = useRef(props.onPlantFocusUnit);
+  const onProbeEventRef = useRef(props.onProbeEvent);
 
   useEffect(() => {
     onReadyRef.current = props.onReady;
@@ -296,6 +308,7 @@ export function PersistentStageViewport(props: ModelStageProps) {
     onToggleIsolateRef.current = props.onToggleIsolate;
     onAskGibbsRef.current = props.onAskGibbs;
     onPlantFocusUnitRef.current = props.onPlantFocusUnit;
+    onProbeEventRef.current = props.onProbeEvent;
   }, [
     props.onReady,
     props.onPartSelect,
@@ -303,6 +316,7 @@ export function PersistentStageViewport(props: ModelStageProps) {
     props.onToggleIsolate,
     props.onAskGibbs,
     props.onPlantFocusUnit,
+    props.onProbeEvent,
   ]);
 
   const stableOnReady = useCallback(() => {
@@ -332,6 +346,10 @@ export function PersistentStageViewport(props: ModelStageProps) {
     [],
   );
 
+  const stableOnProbeEvent = useCallback((ev: ProbeStageEvent) => {
+    onProbeEventRef.current?.(ev);
+  }, []);
+
   useLayoutEffect(() => {
     const el = containerRef.current;
     if (!actions || !el) return;
@@ -343,6 +361,7 @@ export function PersistentStageViewport(props: ModelStageProps) {
       onToggleIsolate: stableOnToggleIsolate,
       onAskGibbs: stableOnAskGibbs,
       onPlantFocusUnit: stableOnPlantFocusUnit,
+      onProbeEvent: stableOnProbeEvent,
     };
     lastSentPropsRef.current = initialWrapped;
     actions.mountSlot(slotId, el, initialWrapped);
@@ -359,6 +378,7 @@ export function PersistentStageViewport(props: ModelStageProps) {
     stableOnToggleIsolate,
     stableOnAskGibbs,
     stableOnPlantFocusUnit,
+    stableOnProbeEvent,
   ]);
 
   useEffect(() => {
@@ -372,6 +392,7 @@ export function PersistentStageViewport(props: ModelStageProps) {
       onToggleIsolate: stableOnToggleIsolate,
       onAskGibbs: stableOnAskGibbs,
       onPlantFocusUnit: stableOnPlantFocusUnit,
+      onProbeEvent: stableOnProbeEvent,
     };
     const prev = lastSentPropsRef.current;
     if (prev && areStagePropsEqual(prev, wrapped)) {

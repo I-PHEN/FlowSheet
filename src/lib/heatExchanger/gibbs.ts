@@ -10,7 +10,7 @@ import {
   groundingEvent,
   runGibbsTurn,
 } from '@/lib/gibbs/engine';
-import { composeGibbsSystemPrompt } from '@/lib/gibbs/learner';
+import { composeGibbsSystemPrompt, GibbsProbesSchema } from '@/lib/gibbs/learner';
 import type { ColorMode3D, ShellMode } from '@/lib/three/types';
 import { compareHeatExchangerRuns, HX_SPEC_MAX_SHELL_DP, HX_SPEC_MAX_TH_OUT, HX_SPEC_MAX_TUBE_DP, HX_SPEC_MIN_FT } from './compare';
 import { getHxComponentRecord, getHxProvenanceCatalog, normalizeHxComponentId } from './knowledge';
@@ -74,6 +74,7 @@ export const HxGibbsUiContextSchema = z.object({
   }),
   activePresetId: z.string(),
   selectedPartId: z.string().nullable(),
+  probes: GibbsProbesSchema.optional(),
   chapterIndex: z.number().int().min(0).max(10).default(0),
   activeAutopsyId: z.string().nullable().default(null),
   revealedClueCount: z.number().int().min(0).max(10).default(0),
@@ -873,6 +874,7 @@ export async function streamHxGibbsTurn(
   const systemPrompt = composeGibbsSystemPrompt(
     buildHxGibbsSystemPrompt(req.context, initialSolved, latestQuery, recentTurns),
     extras.learner,
+    req.context.probes,
   );
   const contents = toGeminiConversation(trimmed);
 

@@ -48,6 +48,7 @@ import {
   type ShellMode,
   type StageOverlays3D,
 } from '@/lib/three/types';
+import type { StageProbeHit } from '@/lib/three/probe';
 
 export { getDistillationPresets };
 
@@ -1414,7 +1415,7 @@ export const DistillationColumnModel = memo(function DistillationColumnModel({
   dark?: boolean;
   selectedPartId?: string | null;
   highlightedPartId?: string | null;
-  onPartSelect?: (partId: string | null) => void;
+  onPartSelect?: (partId: string | null, hit?: StageProbeHit) => void;
   onPartHover?: (part: { id: string; label: string } | null) => void;
   onAssembliesReady?: () => void;
 }) {
@@ -2691,7 +2692,10 @@ export const DistillationColumnModel = memo(function DistillationColumnModel({
       ? {
           onClick: (e: ThreeEvent<MouseEvent>) => {
             e.stopPropagation();
-            onPartSelect?.(selectedPartId === id ? null : id);
+            onPartSelect?.(selectedPartId === id ? null : id, {
+            partId: id,
+            point: [e.point.x, e.point.y, e.point.z],
+          });
           },
           onPointerOver: (e: ThreeEvent<PointerEvent>) => {
             e.stopPropagation();
@@ -2710,7 +2714,10 @@ export const DistillationColumnModel = memo(function DistillationColumnModel({
           e.stopPropagation();
           if (e.instanceId === undefined) return;
           const id = `tray_${String(e.instanceId + 1).padStart(2, '0')}`;
-          onPartSelect?.(selectedPartId === id ? null : id);
+          onPartSelect?.(selectedPartId === id ? null : id, {
+            partId: id,
+            point: [e.point.x, e.point.y, e.point.z],
+          });
         },
         onPointerMove: (e: ThreeEvent<PointerEvent>) => {
           e.stopPropagation();
@@ -2724,7 +2731,7 @@ export const DistillationColumnModel = memo(function DistillationColumnModel({
             distillState?.stageTempC[idx] ?? 89 + (idx / Math.max(1, totalStages - 1)) * 32;
           onPartHover?.({
             id,
-            label: `TRAY ${stageNum}${stageNum === nf ? ' (FEED)' : ''} · x ${(xVal * 100).toFixed(1)}% · ${tVal.toFixed(1)} °C`,
+            label: `Tray ${stageNum}${stageNum === nf ? ' (feed)' : ''} · x ${(xVal * 100).toFixed(1)}% · ${tVal.toFixed(1)} °C`,
           });
         },
         onPointerOut: (e: ThreeEvent<PointerEvent>) => {

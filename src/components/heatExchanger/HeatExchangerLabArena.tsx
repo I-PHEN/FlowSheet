@@ -1,5 +1,7 @@
 'use client';
 
+import { sampleHeatExchangerProbe } from '@/lib/heatExchanger/probe';
+import { useSpatialProbe } from '@/lib/three/useSpatialProbe';
 import { useCallback, useDeferredValue, useEffect, useMemo, useRef, useState } from 'react';
 import { useSearchParams } from 'next/navigation';
 import { AlertTriangle, CheckCircle2 } from 'lucide-react';
@@ -222,6 +224,7 @@ export function HeatExchangerLabArena() {
   const activeInput = viewingBaseline && baselineInput ? baselineInput : input;
   const deferredInput = useDeferredValue(activeInput);
   const liveResult = useMemo(() => solveHeatExchanger(activeInput), [activeInput]);
+  const probe = useSpatialProbe(liveResult, sampleHeatExchangerProbe);
   const chartResult = useMemo(() => solveHeatExchanger(deferredInput), [deferredInput]);
   const baselineResult = useMemo(
     () => (baselineInput ? solveHeatExchanger(baselineInput) : null),
@@ -556,6 +559,7 @@ export function HeatExchangerLabArena() {
       },
       activePresetId,
       selectedPartId,
+      probes: probe.gibbsProbes,
       chapterIndex,
       activeAutopsyId,
       revealedClueCount: activeAutopsyId ? revealedCluesByCase[activeAutopsyId] ?? 0 : 0,
@@ -573,6 +577,7 @@ export function HeatExchangerLabArena() {
           : null,
     }),
     [
+      probe.gibbsProbes,
       activeAutopsyId,
       activePresetId,
       activeQuizId,
@@ -658,9 +663,27 @@ export function HeatExchangerLabArena() {
   return (
     <>
       <EquipmentArenaShell
+        probe={{
+          active: probe.active,
+          count: probe.count,
+          onToggle: probe.toggle,
+          onClear: probe.clear,
+          pins: probe.pins,
+          onRemove: (id) => probe.onProbeEvent({ kind: 'remove', id }),
+          onAsk: () =>
+            handleAskGibbs(
+              probe.count >= 2
+                ? 'Why are my two probe readings different?'
+                : 'What does my probe reading tell me about this spot?',
+            ),
+          hint: 'Click along E-100 to read the hot and cold sides at that spot.',
+        }}
         stageSlot={
           <div className="absolute inset-0">
             <PersistentStageViewport
+              probeMode={probe.active}
+              probePins={probe.pins}
+              onProbeEvent={probe.onProbeEvent}
               model={SHELL_AND_TUBE_MODEL_ENTRY}
               shellMode={shellMode}
               colorMode={colorMode}

@@ -33,6 +33,7 @@ import {
   type ShellMode,
   type StageOverlays3D,
 } from '@/lib/three/types';
+import type { StageProbeHit } from '@/lib/three/probe';
 import { useSafeDispose } from '@/lib/three/useDispose';
 
 const NO_RAYCAST: THREE.Object3D['raycast'] = () => null;
@@ -452,7 +453,7 @@ export interface ShellAndTubeModelProps {
   preview?: boolean;
   selectedPartId?: string | null;
   highlightedPartId?: string | null;
-  onPartSelect?: (partId: string | null) => void;
+  onPartSelect?: (partId: string | null, hit?: StageProbeHit) => void;
   onPartHover?: (part: { id: string; label: string } | null) => void;
 }
 
@@ -1210,7 +1211,10 @@ export function ShellAndTubeModel({
     return {
       onClick: (e: ThreeEvent<MouseEvent>) => {
         e.stopPropagation();
-        onPartSelect?.(selectedPartId === id ? null : id);
+        onPartSelect?.(selectedPartId === id ? null : id, {
+            partId: id,
+            point: [e.point.x, e.point.y, e.point.z],
+          });
       },
       onPointerOver: (e: ThreeEvent<PointerEvent>) => {
         e.stopPropagation();

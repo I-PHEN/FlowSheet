@@ -3,7 +3,8 @@
  * tool-calling turn against a fake Gemini. Run with `bun scripts/test-gibbs-engine.ts`.
  */
 import { checkReplyNumbers, runGibbsTurn } from '../src/lib/gibbs/engine';
-import { composeGibbsSystemPrompt, LearnerProfileSchema } from '../src/lib/gibbs/learner';
+import { composeGibbsSystemPrompt, GibbsProbesSchema, LearnerProfileSchema } from '../src/lib/gibbs/learner';
+import { probeVolumeHit } from '../src/lib/three/probe';
 
 let failures = 0;
 function expect(label: string, ok: boolean, detail?: unknown) {
@@ -38,6 +39,19 @@ expect('includes missed check', prompt.includes('reflux ratio'));
 expect('includes teaching style', prompt.includes('HOW YOU TEACH'));
 expect('empty learner adds no block', !composeGibbsSystemPrompt('BASE', null).includes('STUDENT'));
 expect('bad learner rejected', !LearnerProfileSchema.safeParse({ name: 'x'.repeat(80) }).success);
+
+console.log('probes');
+const probes = GibbsProbesSchema.parse([
+  { title: 'Probe 1: Tray 4 (rectifying)', readings: ['Temperature 97.3 °C'] },
+  { title: 'Probe 2: Tray 12 (stripping)', readings: ['Temperature 117.4 °C', 'change from probe 1, Temperature +20.1 °C'] },
+]);
+const withProbes = composeGibbsSystemPrompt('BASE', null, probes);
+expect('probe block in prompt', withProbes.includes('PROBES THE STUDENT PLACED') && withProbes.includes('117.4'));
+expect('probe values count as grounded', checkReplyNumbers('Tray 12 reads 117.4 °C, about 20.1 °C hotter.', withProbes).length === 0);
+const vol = { axis: 'y' as const, center: [0, 0] as [number, number], radius: 0.5, range: [0.8, 5.3] as [number, number], partId: 'tower_shell' };
+const through = probeVolumeHit([0, 3, 10], [0, 0, -1], vol);
+expect('ray through the column lands on its axis', Boolean(through) && Math.abs(through!.point[2]) < 1e-6 && through!.point[1] === 3);
+expect('ray beside the column misses', probeVolumeHit([2, 3, 10], [0, 0, -1], vol) === null);
 
 console.log('turn with tools and a rewrite');
 const replies = [

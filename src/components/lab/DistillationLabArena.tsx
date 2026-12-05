@@ -1,5 +1,7 @@
 'use client';
 
+import { DISTILLATION_PROBE_VOLUME, sampleDistillationProbe } from '@/lib/distillation/probe';
+import { useSpatialProbe } from '@/lib/three/useSpatialProbe';
 import { useCallback, useDeferredValue, useEffect, useMemo, useRef, useState } from 'react';
 import { useSearchParams } from 'next/navigation';
 import { CinematicCaptionOverlay } from '@/components/arena/CinematicCaptionOverlay';
@@ -172,6 +174,7 @@ export function DistillationLabArena() {
   );
 
   const displayedResult = viewingBaseline && baselineResult ? baselineResult : currentResult;
+  const probe = useSpatialProbe(displayedResult, sampleDistillationProbe);
   const displayedResultRef = useRef(displayedResult);
   useEffect(() => {
     displayedResultRef.current = displayedResult;
@@ -713,6 +716,7 @@ export function DistillationLabArena() {
       trayExtractEnabled,
       activePresetId,
       selectedPartId,
+      probes: probe.gibbsProbes,
       chapterIndex,
       activeAutopsyId,
       revealedClueCount: activeAutopsyId ? revealedCluesByCase[activeAutopsyId] ?? 0 : 0,
@@ -730,6 +734,7 @@ export function DistillationLabArena() {
           : null,
     }),
     [
+      probe.gibbsProbes,
       mode,
       workbenchTab,
       drawerOpen,
@@ -776,9 +781,28 @@ export function DistillationLabArena() {
   return (
     <>
       <EquipmentArenaShell
+        probe={{
+          active: probe.active,
+          count: probe.count,
+          onToggle: probe.toggle,
+          onClear: probe.clear,
+          pins: probe.pins,
+          onRemove: (id) => probe.onProbeEvent({ kind: 'remove', id }),
+          onAsk: () =>
+            handleAskGibbs(
+              probe.count >= 2
+                ? 'Why are my two probe readings different?'
+                : 'What does my probe reading tell me about this spot?',
+            ),
+          hint: 'Click a tray or the column wall to read that tray.',
+        }}
       stageSlot={
         <div className="relative h-full w-full">
           <PersistentStageViewport
+              probeMode={probe.active}
+              probePins={probe.pins}
+              onProbeEvent={probe.onProbeEvent}
+              probeVolume={DISTILLATION_PROBE_VOLUME}
             model={DISTILLATION_MODEL_ENTRY}
             shellMode={shellMode}
             colorMode={colorMode}

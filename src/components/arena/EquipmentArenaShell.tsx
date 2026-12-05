@@ -1,11 +1,13 @@
 'use client';
 
 import { useSyncExternalStore, type ReactNode } from 'react';
-import { Box, Laptop, X } from 'lucide-react';
+import { Box, Crosshair, Laptop, X } from 'lucide-react';
 import { C } from '@/lib/design/tokens';
+import type { ProbePin } from '@/lib/three/probe';
 import type { CameraPreset } from '@/lib/three/types';
 import { ArenaBottomDock } from './ArenaBottomDock';
 import { ArenaHeader, type ArenaHeaderProps } from './ArenaHeader';
+import { ProbeReadingsPanel } from './ProbeReadingsPanel';
 import {
   ArenaPrincipleAidsBar,
   type ArenaPrincipleAidsBarProps,
@@ -53,6 +55,18 @@ export interface EquipmentArenaShellProps {
   cameraPresets: CameraPreset[];
   activePresetId: string;
   onSelectPreset: (presetId: string) => void;
+  /** Spatial probe controls; omit to hide the Probe button. */
+  probe?: {
+    active: boolean;
+    count: number;
+    onToggle: () => void;
+    onClear: () => void;
+    /** e.g. "Click the column to drop a probe." */
+    hint: string;
+    pins: ProbePin[];
+    onRemove: (id: string) => void;
+    onAsk?: () => void;
+  };
 }
 
 /**
@@ -73,6 +87,7 @@ export function EquipmentArenaShell({
   cameraPresets,
   activePresetId,
   onSelectPreset,
+  probe,
 }: EquipmentArenaShellProps) {
   const tipDismissed = useSyncExternalStore(
     subscribeLaptopTip,
@@ -95,20 +110,69 @@ export function EquipmentArenaShell({
           onOpenFeedback={headerProps.onOpenFeedback}
           belowBarSlot={
             !inspectorOpen && !headerProps.cinemaMode ? (
-              <div className="pointer-events-none hidden items-center gap-2 md:flex">
-                <button
-                  type="button"
-                  onClick={onOpenInspector}
-                  className="glass focus-ring hover-band pointer-events-auto inline-flex items-center gap-1.5 rounded-full px-3.5 py-2 text-[13px] font-semibold"
-                  style={{ color: C.textPrimary }}
-                >
-                  <Box className="h-3.5 w-3.5" aria-hidden="true" />
-                  Inspector
-                </button>
+              <div className="pointer-events-none flex flex-col items-start gap-2">
+                <div className="pointer-events-none flex items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={onOpenInspector}
+                    className="glass focus-ring hover-band pointer-events-auto hidden items-center gap-1.5 rounded-full px-3.5 py-2 text-[13px] font-semibold md:inline-flex"
+                    style={{ color: C.textPrimary }}
+                  >
+                    <Box className="h-3.5 w-3.5" aria-hidden="true" />
+                    Inspector
+                  </button>
+                  {probe && (
+                    <button
+                      type="button"
+                      onClick={probe.onToggle}
+                      aria-pressed={probe.active}
+                      title="Drop pins on the equipment to read live values"
+                      className="glass focus-ring hover-band pointer-events-auto inline-flex items-center gap-1.5 rounded-full px-3.5 py-2 text-[13px] font-semibold"
+                      style={{
+                        color: probe.active ? C.accentPrimary : C.textPrimary,
+                        boxShadow: probe.active ? `inset 0 0 0 1.5px ${C.accentPrimary}` : undefined,
+                      }}
+                    >
+                      <Crosshair className="h-3.5 w-3.5" aria-hidden="true" />
+                      {probe.active ? 'Probing' : 'Probe'}
+                    </button>
+                  )}
+                  {probe && probe.count > 0 && (
+                    <button
+                      type="button"
+                      onClick={probe.onClear}
+                      className="glass focus-ring hover-band pointer-events-auto inline-flex items-center rounded-full px-3 py-2 text-[12.5px] font-medium"
+                      style={{ color: C.textSecondary }}
+                    >
+                      Clear pins
+                    </button>
+                  )}
+                </div>
+                {probe && (
+                  <ProbeReadingsPanel pins={probe.pins} onRemove={probe.onRemove} onAsk={probe.onAsk} />
+                )}
               </div>
             ) : undefined
           }
         />
+
+        {probe?.active && !headerProps.cinemaMode && (
+          <div className="pointer-events-none absolute inset-x-0 top-[152px] z-30 flex justify-center px-3 md:top-[76px]">
+            <div
+              className={`glass rounded-full px-3.5 py-1.5 text-center text-[12.5px] font-medium ${
+                probe.count > 0 ? 'hidden md:block' : ''
+              }`}
+              style={{ color: C.textPrimary }}
+              role="status"
+            >
+              {probe.count === 0
+                ? probe.hint
+                : probe.count === 1
+                  ? 'Drop a second pin to compare the two spots.'
+                  : 'A new pin replaces the oldest. Readings follow the controls live.'}
+            </div>
+          </div>
+        )}
 
         {workbenchSlot}
 

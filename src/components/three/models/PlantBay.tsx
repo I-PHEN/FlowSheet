@@ -26,6 +26,7 @@ import {
   type ShellMode,
   type StageOverlays3D,
 } from '@/lib/three/types';
+import type { StageProbeHit } from '@/lib/three/probe';
 import { useSafeDispose } from '@/lib/three/useDispose';
 import { CstrReactorModel } from './CstrReactor';
 import { DistillationColumnModel } from './DistillationColumn';
@@ -111,7 +112,7 @@ export interface PlantBayModelProps {
   dark?: boolean;
   selectedPartId?: string | null;
   highlightedPartId?: string | null;
-  onPartSelect?: (partId: string | null) => void;
+  onPartSelect?: (partId: string | null, hit?: StageProbeHit) => void;
   onPartHover?: (part: { id: string; label: string } | null) => void;
   onFocusUnit?: (unit: 'overview' | 'r100' | 'e100' | 't101') => void;
 }

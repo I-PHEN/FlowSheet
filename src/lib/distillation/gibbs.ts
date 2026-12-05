@@ -11,7 +11,7 @@ import {
   groundingEvent,
   runGibbsTurn,
 } from '@/lib/gibbs/engine';
-import { composeGibbsSystemPrompt } from '@/lib/gibbs/learner';
+import { composeGibbsSystemPrompt, GibbsProbesSchema } from '@/lib/gibbs/learner';
 import type { ColorMode3D, ShellMode } from '@/lib/three/types';
 import { compareDistillationRuns, SPEC_MAX_XB, SPEC_MIN_XD } from './compare';
 import { getComponentRecord, getProvenanceCatalog, normalizeComponentId } from './knowledge';
@@ -81,6 +81,7 @@ export const GibbsUiContextSchema = z.object({
   trayExtractEnabled: z.boolean(),
   activePresetId: z.string(),
   selectedPartId: z.string().nullable(),
+  probes: GibbsProbesSchema.optional(),
   chapterIndex: z.number().int().min(0).max(10).default(0),
   activeAutopsyId: z.string().nullable().default(null),
   revealedClueCount: z.number().int().min(0).max(10).default(0),
@@ -1306,6 +1307,7 @@ export async function streamGibbsTurn(
     recentUserTurns,
   ),
     extras.learner,
+    req.context.probes,
   );
   const contents = toGeminiConversation(trimmedHistory);
 

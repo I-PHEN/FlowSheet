@@ -55,6 +55,14 @@ import { CstrReactorModel } from './models/CstrReactor';
 import { DistillationColumnModel } from './models/DistillationColumn';
 import { PlantBayModel } from './models/PlantBay';
 import { ShellAndTubeModel } from './models/ShellAndTube';
+import {
+  type ProbePin,
+  type ProbeStageEvent,
+  type ProbeVolume,
+  probeVolumeHit,
+  type StageProbeHit,
+} from '@/lib/three/probe';
+import { ProbePins } from './ProbePins';
 import { PidTagsOverlay, SpatialCallout } from './SpatialCallout';
 import { StageLoader } from './StageLoader';
 
@@ -757,6 +765,12 @@ export interface ModelStageProps {
   selectedPartId?: string | null;
   highlightedPartId?: string | null;
   onPartSelect?: (partId: string | null) => void;
+  /** Spatial probe: clicks drop pins instead of selecting parts. */
+  probeMode?: boolean;
+  probePins?: ProbePin[];
+  onProbeEvent?: (ev: ProbeStageEvent) => void;
+  /** Vessel volume used when a probe click lands in open space inside a cutaway. */
+  probeVolume?: ProbeVolume;
   onPlantFocusUnit?: (unit: 'overview' | 'r100' | 'e100' | 't101') => void;
   focusTarget?: SpatialTarget | null;
   useTargetCamera?: boolean;
@@ -856,6 +870,19 @@ class StageCanvasErrorBoundary extends Component<
   }
 }
 
+/** Hands the R3F store getter to DOM-level handlers (used by the probe fallback ray). */
+function ThreeStateBridge({
+  stateRef,
+}: {
+  stateRef: React.MutableRefObject<(() => { camera: THREE.Camera; gl: THREE.WebGLRenderer }) | null>;
+}) {
+  const get = useThree((s) => s.get);
+  useEffect(() => {
+    stateRef.current = get;
+  }, [get, stateRef]);
+  return null;
+}
+
 export default function ModelStage({
   model,
   cutaway = false,
@@ -878,6 +905,10 @@ export default function ModelStage({
   selectedPartId = null,
   highlightedPartId = null,
   onPartSelect,
+  probeMode = false,
+  probePins,
+  onProbeEvent,
+  probeVolume,
   onPlantFocusUnit,
   focusTarget = null,
   useTargetCamera = false,
@@ -964,12 +995,21 @@ export default function ModelStage({
     tip.style.transform = `translate3d(${x}px, ${y}px, 0)`;
   }, []);
 
+  const threeStateRef = useRef<(() => { camera: THREE.Camera; gl: THREE.WebGLRenderer }) | null>(
+    null,
+  );
+
   const handlePartSelect = useCallback(
-    (id: string | null) => {
+    (id: string | null, hit?: StageProbeHit) => {
+      if (probeMode) {
+        if (hit) onProbeEvent?.({ kind: 'place', hit });
+        return;
+      }
       onPartSelect?.(id);
     },
-    [onPartSelect],
+    [onPartSelect, onProbeEvent, probeMode],
   );
+
 
   const handleSceneReady = useCallback(() => {
     setReadyModelId(model.id);
@@ -1083,7 +1123,7 @@ export default function ModelStage({
       onPointerMove={preview ? undefined : handlePointerMove}
       className="relative h-full w-full overflow-hidden"
       style={{
-        cursor: hoveredPart && !preview ? 'pointer' : 'grab',
+        cursor: probeMode && !preview ? 'crosshair' : hoveredPart && !preview ? 'pointer' : 'grab',
         touchAction: preview ? 'pan-y' : 'none',
       }}
     >
@@ -1113,7 +1153,28 @@ export default function ModelStage({
             onCreated={({ gl }) => setCanvasEl(gl.domElement)}
             onPointerDown={stopPreviewSpin}
             onWheel={preview ? undefined : stopPreviewSpin}
-            onPointerMissed={() => handlePartSelect(null)}
+            onPointerMissed={(e) => {
+              if (!probeMode) {
+                handlePartSelect(null);
+                return;
+              }
+              const getState = threeStateRef.current;
+              if (!probeVolume || !getState) return;
+              const { camera, gl } = getState();
+              const rect = gl.domElement.getBoundingClientRect();
+              const ndc = new THREE.Vector2(
+                ((e.clientX - rect.left) / rect.width) * 2 - 1,
+                -((e.clientY - rect.top) / rect.height) * 2 + 1,
+              );
+              const ray = new THREE.Raycaster();
+              ray.setFromCamera(ndc, camera);
+              const hit = probeVolumeHit(
+                ray.ray.origin.toArray() as [number, number, number],
+                ray.ray.direction.toArray() as [number, number, number],
+                probeVolume,
+              );
+              if (hit) onProbeEvent?.({ kind: 'place', hit });
+            }}
           >
             {!effectiveLowPower && !preview && (
               <PerformanceMonitor
@@ -1124,6 +1185,7 @@ export default function ModelStage({
               />
             )}
             <ShadowThrottle enabled={!effectiveLowPower && !preview} />
+            <ThreeStateBridge stateRef={threeStateRef} />
             <StudioEnvironment dark={theme.dark} plantMode={isPlantBay} />
             <StudioLights
               dark={theme.dark}
@@ -1147,6 +1209,10 @@ export default function ModelStage({
                 onAskGibbs={onAskGibbs}
                 onClose={() => handlePartSelect(null)}
               />
+            )}
+
+            {!preview && probePins && probePins.length > 0 && (
+              <ProbePins pins={probePins} dark={theme.dark} />
             )}
 
             {!preview && overlays.pidTags && primaryTags.length > 0 && (
@@ -1235,7 +1301,7 @@ export default function ModelStage({
           transform: 'translate3d(16px, 16px, 0)',
         }}
       >
-        {hoveredPart ? `Click to inspect · ${hoveredPart.label}` : ''}
+        {hoveredPart ? `${probeMode ? 'Click to probe' : 'Click to inspect'} · ${hoveredPart.label}` : ''}
       </div>
     </div>
   );

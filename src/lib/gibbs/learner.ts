@@ -54,6 +54,32 @@ export const GIBBS_TUTOR_STYLE = `## HOW YOU TEACH
 - When the student asks why or how, close with one short check question they can answer by looking at the model or moving one control.
 - Sound like a patient senior engineer sitting next to them: warm, direct, no hype, no filler.`;
 
-export function composeGibbsSystemPrompt(base: string, learner?: LearnerProfile | null): string {
-  return [base, GIBBS_TUTOR_STYLE, learnerPromptBlock(learner)].filter(Boolean).join('\n\n');
+/** Probe pins the student dropped on the 3D model, with readings as shown on screen. */
+export const GibbsProbesSchema = z
+  .array(
+    z.object({
+      title: z.string().max(120),
+      readings: z.array(z.string().max(80)).max(8),
+    }),
+  )
+  .max(2);
+
+export type GibbsProbes = z.infer<typeof GibbsProbesSchema>;
+
+export function probesPromptBlock(probes: GibbsProbes | null | undefined): string {
+  if (!probes || probes.length === 0) return '';
+  const lines = probes.map((p) => `- ${p.title}: ${p.readings.join('; ')}`);
+  return `## PROBES THE STUDENT PLACED ON THE 3D MODEL
+${lines.join('\n')}
+These are live solver values at the spots they chose. When they ask "why is this different" or "what am I looking at", explain using these pins first.`;
+}
+
+export function composeGibbsSystemPrompt(
+  base: string,
+  learner?: LearnerProfile | null,
+  probes?: GibbsProbes | null,
+): string {
+  return [base, probesPromptBlock(probes), GIBBS_TUTOR_STYLE, learnerPromptBlock(learner)]
+    .filter(Boolean)
+    .join('\n\n');
 }

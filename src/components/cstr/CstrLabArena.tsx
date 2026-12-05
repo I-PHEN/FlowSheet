@@ -1,5 +1,7 @@
 'use client';
 
+import { CSTR_PROBE_VOLUME, sampleCstrProbe } from '@/lib/cstr/probe';
+import { useSpatialProbe } from '@/lib/three/useSpatialProbe';
 import { useCallback, useDeferredValue, useEffect, useMemo, useRef, useState } from 'react';
 import { useSearchParams } from 'next/navigation';
 import { AlertTriangle, CheckCircle2, Flame } from 'lucide-react';
@@ -280,6 +282,7 @@ export function CstrLabArena() {
     () => (baselineInput ? solveCstrSteadyState(baselineInput) : null),
     [baselineInput],
   );
+  const probe = useSpatialProbe(liveResult, sampleCstrProbe);
 
   const previewTrendPoints = useMemo(() => {
     if (dynamicMode) return trendHistory;
@@ -768,6 +771,7 @@ export function CstrLabArena() {
       },
       activePresetId,
       selectedPartId,
+      probes: probe.gibbsProbes,
       chapterIndex,
       activeAutopsyId,
       revealedClueCount: activeAutopsyId ? revealedCluesByCase[activeAutopsyId] ?? 0 : 0,
@@ -785,6 +789,7 @@ export function CstrLabArena() {
           : null,
     }),
     [
+      probe.gibbsProbes,
       activeAutopsyId,
       activePresetId,
       activeQuizId,
@@ -877,9 +882,28 @@ export function CstrLabArena() {
   return (
     <>
       <EquipmentArenaShell
+        probe={{
+          active: probe.active,
+          count: probe.count,
+          onToggle: probe.toggle,
+          onClear: probe.clear,
+          pins: probe.pins,
+          onRemove: (id) => probe.onProbeEvent({ kind: 'remove', id }),
+          onAsk: () =>
+            handleAskGibbs(
+              probe.count >= 2
+                ? 'Why are my two probe readings different?'
+                : 'What does my probe reading tell me about this spot?',
+            ),
+          hint: 'Click anywhere on R-100 to drop a probe: the liquid, the jacket, the agitator.',
+        }}
         stageSlot={
           <div className="absolute inset-0">
             <PersistentStageViewport
+              probeMode={probe.active}
+              probePins={probe.pins}
+              onProbeEvent={probe.onProbeEvent}
+              probeVolume={CSTR_PROBE_VOLUME}
               model={CSTR_MODEL_ENTRY}
               shellMode={shellMode}
               colorMode={colorMode}
