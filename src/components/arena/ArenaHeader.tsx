@@ -3,7 +3,7 @@
 import { useState, type ReactNode } from 'react';
 import Link from 'next/link';
 import { ArrowLeft, ChevronDown, Cpu, Layers, Maximize2, MessageSquare, Minimize2, PanelRight, PanelRightClose } from 'lucide-react';
-import { ProcessXMark } from '@/components/brand/ProcessXMark';
+import { ProcessXMark, ProcessXName } from '@/components/brand/ProcessXMark';
 import { ThemeToggle } from '@/components/ThemeToggle';
 import { EQUIPMENT_REGISTRY } from '@/lib/arena/equipmentRegistry';
 import type { ArenaMode } from '@/lib/arena/types';
@@ -87,7 +87,7 @@ export function ArenaHeader({
               className="font-display hidden text-[17px] font-medium tracking-tight min-[480px]:inline"
               style={{ color: C.textPrimary }}
             >
-              ProcessX
+              <ProcessXName />
             </span>
             <span className="hidden sm:inline">{equipmentTag.split('·')[0]?.trim() || equipmentTag}</span>
             <ChevronDown className="h-2.5 w-2.5 shrink-0" aria-hidden="true" />

@@ -44,7 +44,14 @@ const eslintConfig = [...nextCoreWebVitals, ...nextTypescript, {
     "no-useless-escape": "off",
   },
 }, {
-  ignores: ["node_modules/**", ".next/**", "out/**", "build/**", "next-env.d.ts", "examples/**", "skills"]
+  // Three.js scene components mutate GPU materials/uniforms imperatively inside
+  // useFrame; that is the intended R3F pattern, not React state mutation.
+  files: ["src/components/three/**/*.tsx"],
+  rules: {
+    "react-hooks/immutability": "off",
+  },
+}, {
+  ignores: ["node_modules/**", ".next/**", "out/**", "build/**", "next-env.d.ts", "skills"]
 }];
 
 export default eslintConfig;

@@ -9,19 +9,31 @@ const geistSans = Geist({
   subsets: ["latin"],
 });
 
+// Mono is only used for small labels, so it loads after first paint.
 const geistMono = Geist_Mono({
   variable: "--font-geist-mono",
   subsets: ["latin"],
+  preload: false,
 });
 
+// Headlines only ever use the 500 weight; a single static weight is far smaller
+// than the full variable font with its optical-size axis.
 const newsreader = Newsreader({
   variable: "--font-display",
   subsets: ["latin"],
+  weight: "500",
   style: ["normal", "italic"],
 });
 
+const siteUrl =
+  process.env.NEXT_PUBLIC_SITE_URL ??
+  (process.env.VERCEL_PROJECT_PRODUCTION_URL
+    ? `https://${process.env.VERCEL_PROJECT_PRODUCTION_URL}`
+    : "http://localhost:3001");
+
 export const metadata: Metadata = {
-  title: "ProcessX — Interactive 3D Process Engineering Lab",
+  metadataBase: new URL(siteUrl),
+  title: "ProcessX — See inside the plant",
   description:
     "Inspect cutaway 3D process equipment, run first-principles thermodynamic solvers, diagnose plant upsets in Equipment Autopsy, and interrogate live engineering telemetry with Gibbs.",
   keywords: [
@@ -37,7 +49,7 @@ export const metadata: Metadata = {
   ],
   authors: [{ name: "ProcessX" }],
   openGraph: {
-    title: "ProcessX — Interactive 3D Process Engineering Lab",
+    title: "ProcessX — See inside the plant",
     description:
       "Inspect cutaway 3D process equipment, run first-principles thermodynamic solvers, diagnose plant upsets in Equipment Autopsy, and interrogate live engineering telemetry with Gibbs.",
     type: "website",
@@ -47,13 +59,13 @@ export const metadata: Metadata = {
         url: "/og-processx.png",
         width: 1200,
         height: 630,
-        alt: "ProcessX — Interactive 3D Process Engineering Lab",
+        alt: "ProcessX — See inside the plant. Interactive 3D chemical engineering lab.",
       },
     ],
   },
   twitter: {
     card: "summary_large_image",
-    title: "ProcessX — Interactive 3D Process Engineering Lab",
+    title: "ProcessX — See inside the plant",
     description:
       "Inspect cutaway 3D process equipment, run first-principles thermodynamic solvers, diagnose plant upsets in Equipment Autopsy, and interrogate live engineering telemetry with Gibbs.",
     images: ["/og-processx.png"],

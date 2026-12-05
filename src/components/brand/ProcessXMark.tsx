@@ -5,14 +5,23 @@ export interface ProcessXMarkProps {
   className?: string;
 }
 
+const BOLT_COUNT = 8;
+const BOLT_RADIUS = 11.4;
+const BOLTS = Array.from({ length: BOLT_COUNT }, (_, i) => {
+  const a = (i * Math.PI * 2) / BOLT_COUNT + Math.PI / BOLT_COUNT;
+  return [16 + BOLT_RADIUS * Math.cos(a), 16 + BOLT_RADIUS * Math.sin(a)] as const;
+});
+
 /**
- * Geometric ProcessX brand emblem: precision P×X flow-node monogram
- * engineered to stay crisp from 16×16 favicons up to header & cover displays.
+ * ProcessX sight-glass mark: the bolted window fitted to a process vessel so
+ * operators can see the liquid inside. The flange takes `currentColor`, the
+ * liquid takes the theme accent, and the bolt holes and glass are cut out so
+ * the mark sits cleanly on any surface.
  */
 export function ProcessXMark({ size = 28, className }: ProcessXMarkProps) {
   const uid = useId().replace(/:/g, '');
-  const bgId = `px-bg-${uid}`;
-  const flowId = `px-flow-${uid}`;
+  const maskId = `px-flange-${uid}`;
+  const glassId = `px-glass-${uid}`;
 
   return (
     <svg
@@ -25,58 +34,44 @@ export function ProcessXMark({ size = 28, className }: ProcessXMarkProps) {
       aria-hidden="true"
     >
       <defs>
-        <linearGradient id={bgId} x1="2" y1="2" x2="30" y2="30" gradientUnits="userSpaceOnUse">
-          <stop offset="0%" stopColor="#162235" />
-          <stop offset="100%" stopColor="#0B111C" />
-        </linearGradient>
-        <linearGradient id={flowId} x1="16" y1="24" x2="25" y2="11" gradientUnits="userSpaceOnUse">
-          <stop offset="0%" stopColor="#10B981" />
-          <stop offset="100%" stopColor="#06B6D4" />
-        </linearGradient>
+        <mask id={maskId}>
+          <rect width="32" height="32" fill="#fff" />
+          <circle cx="16" cy="16" r="8.2" fill="#000" />
+          {BOLTS.map(([x, y]) => (
+            <circle key={`${x}-${y}`} cx={x} cy={y} r="1.05" fill="#000" />
+          ))}
+        </mask>
+        <clipPath id={glassId}>
+          <circle cx="16" cy="16" r="8.2" />
+        </clipPath>
       </defs>
 
-      <rect
-        x="1"
-        y="1"
-        width="30"
-        height="30"
-        rx="7.5"
-        fill={`url(#${bgId})`}
-        stroke="#334155"
-        strokeWidth="1.2"
-      />
-
-      {/* Precision P vessel stem + return loop */}
+      <circle cx="16" cy="16" r="14" fill="currentColor" mask={`url(#${maskId})`} />
+      <g clipPath={`url(#${glassId})`}>
+        <path
+          d="M6 16.6C9 15.2 12 18 16 16.6S23 15.2 26 16.6V26H6Z"
+          fill="var(--accent-primary, #F59E0B)"
+        />
+      </g>
       <path
-        d="M7.5 23.5V8.5H13C15.7 8.5 17.3 10.1 17.3 12.6C17.3 15.1 15.7 16.7 13 16.7H7.5"
-        stroke="#F8FAFC"
-        strokeWidth="2.75"
-        strokeLinecap="round"
-        strokeLinejoin="round"
-      />
-
-      {/* Counter-current X cross arms */}
-      <line
-        x1="16.4"
-        y1="12.2"
-        x2="24.4"
-        y2="23.5"
-        stroke="#CBD5E1"
-        strokeWidth="2.55"
+        d="M11.2 13.4A5.6 5.6 0 0 1 14.6 10.6"
+        stroke="currentColor"
+        strokeOpacity="0.4"
+        strokeWidth="1.3"
         strokeLinecap="round"
       />
-      <line
-        x1="16.4"
-        y1="23.5"
-        x2="24.4"
-        y2="12.2"
-        stroke={`url(#${flowId})`}
-        strokeWidth="2.8"
-        strokeLinecap="round"
-      />
-
-      {/* Center process junction node */}
-      <circle cx="20.4" cy="17.85" r="2.25" fill="#10B981" stroke="#0B111C" strokeWidth="1" />
     </svg>
+  );
+}
+
+/** "ProcessX" set as the brand wordmark: roman "Process", italic accent "X". */
+export function ProcessXName() {
+  return (
+    <>
+      Process
+      <span className="italic" style={{ color: 'var(--accent-primary)' }}>
+        X
+      </span>
+    </>
   );
 }

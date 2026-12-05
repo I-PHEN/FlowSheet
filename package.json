@@ -13,6 +13,7 @@
     "validate:cstr": "bun scripts/validate-cstr.ts",
     "validate:plant": "bun scripts/validate-plant.ts",
     "test:poison": "bun scripts/poison-test.ts",
+    "posters:hero": "node scripts/capture-hero-posters.mjs",
     "generate:guide-audio": "bun scripts/generate-guide-audio.ts",
     "generate:hx-audio": "bun scripts/generate-guide-audio.ts --equipment=heat-exchanger",
     "generate:cstr-audio": "bun scripts/generate-guide-audio.ts --equipment=cstr"
@@ -52,8 +53,6 @@
     "clsx": "^2.1.1",
     "cmdk": "^1.1.1",
     "date-fns": "^4.1.0",
-    "embla-carousel-react": "^8.6.0",
-    "framer-motion": "^12.23.2",
     "input-otp": "^1.4.2",
     "lucide-react": "^0.525.0",
     "next": "16.1.3",
