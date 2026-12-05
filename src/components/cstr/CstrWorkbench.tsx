@@ -1065,11 +1065,10 @@ export function CstrWorkbench({
               const accentColor = hasCritical ? C.statusError : C.statusWarning;
               return (
                 <div
-                  className="rounded-2xl border border-l-[3px] p-2.5"
+                  className="rounded-2xl border p-2.5"
                   role="alert"
                   style={{
                     borderColor: hasCritical ? 'rgba(239,68,68,0.28)' : 'rgba(245,158,11,0.3)',
-                    borderLeftColor: accentColor,
                     backgroundColor: hasCritical ? 'rgba(239,68,68,0.06)' : 'rgba(245,158,11,0.07)',
                   }}
                 >

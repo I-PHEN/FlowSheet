@@ -216,8 +216,8 @@ export function MissionPanel<I, R>({ ctl, result, onAskGibbs }: MissionPanelProp
                 {a.def.explain}
               </p>
               <p
-                className="mt-2 rounded-lg border-l-[3px] px-2.5 py-1.5 text-[12.5px] font-semibold leading-snug"
-                style={{ borderLeftColor: C.accentPrimary, backgroundColor: C.bgBase }}
+                className="mt-2 rounded-lg border px-2.5 py-1.5 text-[12.5px] font-semibold leading-snug"
+                style={{ borderColor: C.glassBorder, backgroundColor: C.bgBase }}
               >
                 {a.def.takeaway}
               </p>

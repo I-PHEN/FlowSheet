@@ -390,11 +390,10 @@ export function PlantWorkbench({
               const steps = buildCascadeSteps(result);
               return (
                 <div
-                  className="rounded-2xl border border-l-[3px] p-3"
+                  className="rounded-2xl border p-3"
                   role="alert"
                   style={{
                     borderColor: 'rgba(239, 68, 68, 0.28)',
-                    borderLeftColor: C.statusError,
                     backgroundColor: 'rgba(239, 68, 68, 0.055)',
                   }}
                 >

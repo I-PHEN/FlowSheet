@@ -487,10 +487,9 @@ export function WorkbenchDrawer({
                   return (
                     <div
                       key={w.code}
-                      className="flex items-start gap-2 rounded-xl border border-l-[3px] px-3 py-2 text-[11.5px] leading-snug"
+                      className="flex items-start gap-2 rounded-xl border px-3 py-2 text-[11.5px] leading-snug"
                       style={{
                         borderColor: isError ? 'rgba(239, 68, 68, 0.28)' : 'rgba(245, 158, 11, 0.30)',
-                        borderLeftColor: accent,
                         backgroundColor: isError ? 'rgba(239, 68, 68, 0.055)' : 'rgba(245, 158, 11, 0.07)',
                         color: C.textPrimary,
                       }}

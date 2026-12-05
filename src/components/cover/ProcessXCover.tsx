@@ -393,7 +393,9 @@ export function ProcessXCover({ stats, cases }: { stats: CoverStats; cases: Cove
               </div>
             </div>
 
-            {/* 2–4 · The journey through the plant */}
+            {/* 2–4 · The journey through the plant. Each card sits a fixed gap below the last
+                (17% of the screen on phones, 28% on desktop) so the story reads as one run;
+                T-101 keeps its old space before "Break it on purpose". */}
             {STORY_COPY.map((s, i) => (
               <div
                 key={s.id}
@@ -402,7 +404,9 @@ export function ProcessXCover({ stats, cases }: { stats: CoverStats; cases: Cove
                   stepRefs.current[s.id] = el;
                 }}
                 data-step={s.id}
-                className="pointer-events-none mx-auto flex min-h-[72svh] w-full max-w-[1320px] items-end px-5 pb-10 sm:px-8 lg:min-h-[82svh] lg:items-center lg:pb-0"
+                className={`pointer-events-none mx-auto flex w-full max-w-[1320px] items-end px-5 pb-10 pt-[17svh] sm:px-8 lg:items-center ${
+                  s.id === 'r100' ? 'lg:pt-[4svh]' : 'lg:pt-[28svh]'
+                } ${s.id === 't101' ? 'lg:pb-[20svh]' : 'lg:pb-0'}`}
               >
                 <article className="px-story-card px-reveal pointer-events-auto w-full max-w-[440px] rounded-[22px] p-6 sm:p-7">
                   <div className="flex items-center gap-2 font-mono text-[11px] font-semibold tracking-[0.14em]">

@@ -410,12 +410,11 @@ export function EquationBlock({
 
   return (
     <div
-      className={`rounded-xl border border-l-[3px] ${
+      className={`rounded-xl border ${
         compact ? 'px-3 py-2 text-[12px]' : 'px-3.5 py-2.5 text-[13px]'
       } ${className}`}
       style={{
         borderColor: C.glassBorder,
-        borderLeftColor: C.accentPrimary,
         backgroundColor: C.bgBase,
         color: C.textPrimary,
       }}
