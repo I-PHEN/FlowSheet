@@ -11,7 +11,7 @@
  *
  * Needs Playwright with Chromium (npm i -D playwright && npx playwright install chromium).
  * Set BASE_URL to capture from another server, OUT_DIR to write elsewhere and
- * SHAPES=wide,narrow,portrait to render only some screen shapes.
+ * SHAPES=wide,narrow,portrait,cards to render only some of the sets.
  */
 import { mkdir } from 'node:fs/promises';
 import path from 'node:path';
@@ -34,6 +34,16 @@ const SHAPES = {
     suffix: '-portrait',
     quality: 70,
   },
+  // Lab card pictures: phone framing (unit centred, upper half) rendered on a
+  // 4:3 screen, then cropped to a 4:3 close-up around the unit.
+  cards: {
+    viewport: { width: 1000, height: 750 },
+    deviceScaleFactor: 2,
+    prefix: 'card',
+    steps: ['r100', 'e100', 't101'],
+    crop: { top: 0, height: 0.62 },
+    quality: 74,
+  },
 };
 
 let chromium;
@@ -49,7 +59,9 @@ await mkdir(OUT_DIR, { recursive: true });
 const browser = await chromium.launch({ args: ['--enable-unsafe-swiftshader'] });
 
 const only = process.env.SHAPES?.split(',');
-for (const [shape, { suffix, quality, ...contextOptions }] of Object.entries(SHAPES)) {
+for (const [shape, { suffix = '', prefix = 'plant', steps = STEPS, crop, quality, ...contextOptions }] of Object.entries(
+  SHAPES,
+)) {
   if (only && !only.includes(shape)) continue;
   for (const theme of THEMES) {
     const context = await browser.newContext(contextOptions);
@@ -60,7 +72,7 @@ for (const [shape, { suffix, quality, ...contextOptions }] of Object.entries(SHA
     await page.waitForSelector('canvas', { timeout: 60_000 });
     await page.waitForTimeout(8_000);
 
-    for (const step of STEPS) {
+    for (const step of steps) {
       await page.evaluate((id) => {
         const el = document.querySelector(`[data-step="${id}"]`);
         const r = el.getBoundingClientRect();
@@ -69,8 +81,15 @@ for (const [shape, { suffix, quality, ...contextOptions }] of Object.entries(SHA
       // Camera tweens take 1.1 s; leave time for streaming textures too.
       await page.waitForTimeout(4_000);
       const png = await page.screenshot();
-      const file = path.join(OUT_DIR, `plant-${step}-${theme}${suffix}.webp`);
-      await sharp(png).webp({ quality, effort: 6 }).toFile(file);
+      const file = path.join(OUT_DIR, `${prefix}-${step}-${theme}${suffix}.webp`);
+      let image = sharp(png);
+      if (crop) {
+        const { width, height } = await image.metadata();
+        const h = Math.round(height * crop.height);
+        const w = Math.min(width, Math.round((h * 4) / 3));
+        image = sharp(png).extract({ left: Math.round((width - w) / 2), top: Math.round(height * crop.top), width: w, height: h });
+      }
+      await image.webp({ quality, effort: 6 }).toFile(file);
       console.log(`✓ ${shape} ${theme} ${step} → ${path.relative(process.cwd(), file)}`);
     }
     await context.close();

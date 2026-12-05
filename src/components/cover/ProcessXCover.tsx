@@ -45,7 +45,7 @@ const STORY_COPY: StoryCopy[] = [
     tag: 'R-100',
     unit: 'Jacketed CSTR',
     title: 'It starts with a reaction.',
-    body: 'Propylene oxide and water react inside a 2.5 m³ jacketed vessel. The reaction releases heat, and the cooling jacket has to carry it away fast enough to stay stable.',
+    body: 'Propylene oxide meets water in a jacketed reactor.',
     stat: (s) => `${fmt(s.conversionPct, 1)}% conversion at ${fmt(s.reactorTempC, 1)} °C`,
   },
   {
@@ -53,7 +53,7 @@ const STORY_COPY: StoryCopy[] = [
     tag: 'E-100',
     unit: 'Shell & tube exchanger',
     title: 'The heat has to go somewhere.',
-    body: 'The hot product runs through 128 copper tubes while cooling water flows around them. Foul those tubes and every unit downstream feels it.',
+    body: '128 tubes of cooling water pull the heat back out.',
     stat: (s) => `${fmt(s.dutyKW)} kW removed · leaves at ${fmt(s.coolerOutC, 1)} °C`,
   },
   {
@@ -61,25 +61,26 @@ const STORY_COPY: StoryCopy[] = [
     tag: 'T-101',
     unit: 'Distillation column',
     title: 'Then the column pulls it apart.',
-    body: 'Sieve trays separate propylene glycol from what is left. Push too much vapour up the column and the trays flood.',
+    body: 'Trays split out the glycol. Push too hard and they flood.',
     stat: (s) => `${fmt(s.pgKgH)} kg/h of glycol · trays at ${fmt(s.floodPct)}% of flooding`,
   },
 ];
 
-const PROVENANCE = [
-  {
-    label: 'Literature',
-    body: 'Physical constants and correlations cited to their textbooks and papers.',
-  },
-  {
-    label: 'First principles',
-    body: 'Mass, energy and equilibrium solved live, so changes ripple through honestly.',
-  },
-  {
-    label: 'Idealised',
-    body: 'Where a model simplifies, the assumption is stated next to the number.',
-  },
+// The methods behind the numbers, shown as chips rather than paragraphs.
+const METHODS = [
+  'Peng–Robinson EOS',
+  'McCabe–Thiele',
+  'Fair flooding',
+  'Bell–Delaware',
+  'Gnielinski',
+  'ε–NTU',
+  'Van Heerden',
+  'RK4 + PID',
+  'API 520 relief',
 ];
+
+// Close-up picture used on each lab card (public/hero/card-*.webp).
+const LAB_ART: Record<string, StoryStepId> = { 'R-100': 'r100', 'E-100': 'e100', 'T-101': 't101' };
 
 const SEVERITY_COLOR: Record<CoverCase['severity'], string> = {
   critical: C.statusError,
@@ -259,7 +260,6 @@ export function ProcessXCover({ stats, cases }: { stats: CoverStats; cases: Cove
   const liveLabs = EQUIPMENT_REGISTRY.filter((e) => e.status === 'live').sort(
     (a, b) => PROCESS_ORDER.indexOf(a.tag) - PROCESS_ORDER.indexOf(b.tag),
   );
-  const nextLab = EQUIPMENT_REGISTRY.find((e) => e.status !== 'live');
 
   return (
     <div className="relative min-h-dvh" style={{ backgroundColor: C.bgBase, color: C.textPrimary }}>
@@ -373,10 +373,9 @@ export function ProcessXCover({ stats, cases }: { stats: CoverStats; cases: Cove
                     the plant.
                   </span>
                 </h1>
-                <p className="px-rise px-delay-2 mt-6 max-w-[470px] text-[16.5px] leading-relaxed sm:text-[17.5px]" style={{ color: C.textSecondary }}>
-                  Cut open a reactor, a heat exchanger and a distillation column. Run real physics, break
-                  them on purpose, and let <span style={{ color: C.textPrimary }}>Gibbs</span>, your AI
-                  tutor, talk you through what happened.
+                <p className="px-rise px-delay-2 mt-6 max-w-[440px] text-[16.5px] leading-relaxed sm:text-[17.5px]" style={{ color: C.textSecondary }}>
+                  Cut open real equipment, run real physics and break it on purpose, with{' '}
+                  <span style={{ color: C.textPrimary }}>Gibbs</span>, your AI tutor, beside you.
                 </p>
                 <div className="px-rise px-delay-3 mt-8 flex flex-wrap items-center gap-3">
                   <Link href="/plant" className="px-btn-primary focus-ring px-6 py-3 text-[15px]">
@@ -389,7 +388,7 @@ export function ProcessXCover({ stats, cases }: { stats: CoverStats; cases: Cove
                   </a>
                 </div>
                 <p className="px-rise px-delay-4 mt-7 text-[13px]" style={{ color: C.textMuted }}>
-                  Peng–Robinson · Bell–Delaware · Van Heerden — every number traced to its source.
+                  Peng–Robinson · Bell–Delaware · Van Heerden
                 </p>
               </div>
             </div>
@@ -480,35 +479,30 @@ export function ProcessXCover({ stats, cases }: { stats: CoverStats; cases: Cove
 
         {/* 5 · Break it on purpose */}
         <section aria-labelledby="autopsy-title" className="px-section">
-          <div className="mx-auto grid w-full max-w-[1320px] gap-10 px-5 sm:px-8 lg:grid-cols-12">
+          <div className="mx-auto grid w-full max-w-[1320px] items-center gap-10 px-5 sm:px-8 lg:grid-cols-12">
             <div className="px-reveal lg:col-span-5">
               <p className="px-kicker">Autopsy mode</p>
               <h2 id="autopsy-title" className="px-h2">
                 Break it <span className="italic" style={{ color: C.accentPrimary }}>on purpose.</span>
               </h2>
-              <p className="px-lead">
-                Every lab hides real faults. Read the symptoms, find the cause, then rescue the plant before
-                the alarms take over. It is the plant trip you can afford to cause.
-              </p>
+              <p className="px-lead">Find the hidden fault before the plant trips.</p>
               <Link href="/plant" className="px-btn-secondary focus-ring mt-7 px-5 py-2.5 text-[14px]">
                 Try an autopsy
                 <ArrowRight className="h-4 w-4" aria-hidden="true" />
               </Link>
             </div>
-            <ul className="grid gap-3 lg:col-span-7">
+            <ul className="grid gap-2.5 lg:col-span-7">
               {cases.map((c) => (
-                <li key={c.id} className="px-panel px-reveal rounded-[18px] p-5">
-                  <div className="flex items-center gap-2 font-mono text-[11px] font-semibold tracking-[0.12em]">
-                    <span className="h-1.5 w-1.5 rounded-full" style={{ backgroundColor: SEVERITY_COLOR[c.severity] }} aria-hidden="true" />
-                    <span style={{ color: SEVERITY_COLOR[c.severity] }} className="uppercase">
-                      {c.severity}
-                    </span>
-                    <span style={{ color: C.textMuted }}>· {c.caseNumber}</span>
-                  </div>
-                  <h3 className="mt-2 text-[16px] font-semibold leading-snug">{c.title}</h3>
-                  <p className="mt-1.5 text-[14px] leading-relaxed" style={{ color: C.textSecondary }}>
-                    {c.symptom}
-                  </p>
+                <li key={c.id} className="px-panel px-reveal flex items-center gap-4 rounded-[16px] px-5 py-4">
+                  <span
+                    className="bd-pulse h-2.5 w-2.5 shrink-0 rounded-full"
+                    style={{ backgroundColor: SEVERITY_COLOR[c.severity], boxShadow: `0 0 12px ${SEVERITY_COLOR[c.severity]}` }}
+                    aria-hidden="true"
+                  />
+                  <span className="min-w-0 flex-1 text-[15px] font-semibold leading-snug">{c.title}</span>
+                  <span className="shrink-0 font-mono text-[11px] font-semibold tracking-[0.12em]" style={{ color: C.textMuted }}>
+                    {c.caseNumber}
+                  </span>
                 </li>
               ))}
             </ul>
@@ -523,121 +517,104 @@ export function ProcessXCover({ stats, cases }: { stats: CoverStats; cases: Cove
               <h2 id="gibbs-title" className="px-h2">
                 A tutor that can <span className="italic" style={{ color: C.accentPrimary }}>see the plant.</span>
               </h2>
-              <p className="px-lead">
-                Ask out loud or type. Gibbs reads the live simulation, turns the camera to the part that
-                matters, and explains the engineering in plain words.
-              </p>
+              <p className="px-lead">Ask out loud. Gibbs reads the live plant and points the camera at the answer.</p>
             </div>
             <figure className="px-panel px-reveal rounded-[22px] p-5 sm:p-6 lg:order-1 lg:col-span-6">
               <div className="flex justify-end">
-                <p className="max-w-[85%] rounded-[16px] rounded-br-[6px] px-4 py-3 text-[14.5px] leading-relaxed" style={{ backgroundColor: C.chipBg, color: C.textPrimary }}>
-                  I fouled E-100 and now T-101 is flooding. Why?
+                <p className="rounded-[16px] rounded-br-[6px] px-4 py-2.5 text-[15px]" style={{ backgroundColor: C.chipBg, color: C.textPrimary }}>
+                  Why is T-101 flooding?
                 </p>
               </div>
-              <div className="mt-4 flex gap-3">
-                <span className="mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-full border" style={{ borderColor: C.chipBorder, color: C.accentPrimary }}>
+              <div className="mt-4 flex items-start gap-3">
+                <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full border" style={{ borderColor: C.chipBorder, color: C.accentPrimary }}>
                   <Mic className="h-3.5 w-3.5" aria-hidden="true" />
                 </span>
-                <div className="text-[14.5px] leading-relaxed" style={{ color: C.textSecondary }}>
-                  <p className="font-mono text-[11px] font-semibold tracking-[0.12em]" style={{ color: C.textPrimary }}>
-                    GIBBS
-                  </p>
-                  <p className="mt-1">
-                    Fouling lowered E-100&apos;s heat-transfer coefficient, so stream S-3 now reaches the column
-                    hotter and partly vaporised. That extra vapour loads the rectifying trays past 93% of
-                    flooding. Clean the exchanger or raise the cooling-water flow to bring S-3 back down.
-                  </p>
-                </div>
+                <p className="pt-1 text-[15px] leading-relaxed" style={{ color: C.textSecondary }}>
+                  E-100 is fouled, so S-3 reaches the column hotter and loads the trays past{' '}
+                  <span className="font-mono" style={{ color: C.textPrimary }}>93%</span> of flooding. Clean the exchanger.
+                </p>
               </div>
-              <figcaption className="mt-5 border-t pt-3 text-[12.5px]" style={{ borderColor: C.glassBorder, color: C.textMuted }}>
-                Example exchange based on autopsy case P-01.
-              </figcaption>
+              <figcaption className="sr-only">Example exchange based on autopsy case P-01.</figcaption>
             </figure>
           </div>
         </section>
 
         {/* 7 · Built on real engineering */}
         <section aria-labelledby="engineering-title" className="px-section">
-          <div className="mx-auto w-full max-w-[1320px] px-5 sm:px-8">
-            <div className="px-reveal max-w-[640px]">
-              <p className="px-kicker">Under the hood</p>
-              <h2 id="engineering-title" className="px-h2">
-                Built on real <span className="italic" style={{ color: C.accentPrimary }}>engineering.</span>
-              </h2>
-              <p className="px-lead">
-                Every number on screen comes from a first-principles solver, and every constant points back
-                to where it came from.
-              </p>
-            </div>
-            <div className="mt-10 grid gap-3 md:grid-cols-3">
-              {liveLabs.map((e) => (
-                <div key={e.id} className="px-panel px-reveal rounded-[18px] p-5">
-                  <p className="font-mono text-[11px] font-semibold tracking-[0.14em]" style={{ color: C.accentPrimary }}>
-                    {e.tag}
-                  </p>
-                  <h3 className="mt-2 text-[16px] font-semibold">{e.shortTitle}</h3>
-                  <p className="mt-1.5 text-[14px] leading-relaxed" style={{ color: C.textSecondary }}>
-                    {e.physicsSummary}
-                  </p>
-                </div>
+          <div className="px-reveal mx-auto w-full max-w-[1320px] px-5 text-center sm:px-8">
+            <p className="px-kicker">Under the hood</p>
+            <h2 id="engineering-title" className="px-h2">
+              Built on real <span className="italic" style={{ color: C.accentPrimary }}>engineering.</span>
+            </h2>
+            <p className="px-lead mx-auto">Every number is solved live, and every constant cites its source.</p>
+            <ul className="mx-auto mt-8 flex max-w-[860px] flex-wrap justify-center gap-2" aria-label="Methods used">
+              {METHODS.map((m) => (
+                <li key={m} className="px-chip font-mono text-[12.5px]">
+                  {m}
+                </li>
               ))}
-            </div>
-            <dl className="mt-3 grid gap-3 md:grid-cols-3">
-              {PROVENANCE.map((p) => (
-                <div key={p.label} className="px-reveal rounded-[18px] border p-5" style={{ borderColor: C.glassBorder }}>
-                  <dt className="text-[14px] font-semibold">{p.label}</dt>
-                  <dd className="mt-1 text-[14px] leading-relaxed" style={{ color: C.textSecondary }}>
-                    {p.body}
-                  </dd>
-                </div>
-              ))}
-            </dl>
+            </ul>
           </div>
         </section>
 
         {/* 8 · Labs */}
         <section id="labs" aria-labelledby="labs-title" className="px-section scroll-mt-20">
           <div className="mx-auto w-full max-w-[1320px] px-5 sm:px-8">
-            <div className="px-reveal flex flex-wrap items-end justify-between gap-4">
-              <div>
-                <p className="px-kicker">The labs</p>
-                <h2 id="labs-title" className="px-h2">
-                  Pick a unit. <span className="italic" style={{ color: C.accentPrimary }}>Open it up.</span>
-                </h2>
-              </div>
-              {nextLab && (
-                <p className="text-[13px]" style={{ color: C.textMuted }}>
-                  Next: {nextLab.shortTitle}
-                </p>
-              )}
+            <div className="px-reveal">
+              <p className="px-kicker">The labs</p>
+              <h2 id="labs-title" className="px-h2">
+                Pick a unit. <span className="italic" style={{ color: C.accentPrimary }}>Open it up.</span>
+              </h2>
             </div>
-            <div className="mt-8 grid gap-3 md:grid-cols-2 lg:grid-cols-4">
-              <Link href="/plant" className="px-lab-card px-lab-card-featured focus-ring px-reveal rounded-[20px] p-5 md:col-span-2 lg:col-span-1 lg:row-span-1">
-                <p className="font-mono text-[11px] font-semibold tracking-[0.14em]" style={{ color: C.statusSuccess }}>
-                  CONNECTED PLANT
-                </p>
-                <h3 className="font-display mt-3 text-[1.45rem] font-medium leading-tight">Propylene glycol train</h3>
-                <p className="mt-2 text-[14px] leading-relaxed" style={{ color: C.textSecondary }}>
-                  All three units coupled live. Upset one and watch the cascade travel downstream.
-                </p>
-                <span className="inline-flex items-center gap-1.5 text-[14px] font-semibold" style={{ color: C.accentPrimary }}>
-                  Open the plant <ArrowRight className="h-4 w-4" aria-hidden="true" />
+            <div className="mt-8 grid gap-3 md:grid-cols-3">
+              <Link
+                href="/plant"
+                className="px-lab-card focus-ring px-reveal group relative aspect-[4/3] overflow-hidden rounded-[22px] md:col-span-3 md:aspect-[21/8]"
+              >
+                <span
+                  className={`px-card-art absolute inset-0 ${postersArmed ? 'px-poster-overview' : ''}`}
+                  aria-hidden="true"
+                />
+                <span className="px-card-shade absolute inset-0" aria-hidden="true" />
+                <span className="relative mt-auto flex flex-wrap items-end justify-between gap-3 p-5 sm:p-7">
+                  <span>
+                    <span className="px-chip px-chip-live font-mono text-[11px]">Connected plant · live</span>
+                    <span className="font-display mt-3 block text-[1.9rem] font-medium leading-tight sm:text-[2.4rem]">
+                      Propylene glycol train
+                    </span>
+                  </span>
+                  <span className="px-btn-primary px-5 py-2.5 text-[14px]">
+                    Open the plant <ArrowRight className="h-4 w-4" aria-hidden="true" />
+                  </span>
                 </span>
               </Link>
-              {liveLabs.map((e) => (
-                <Link key={e.id} href={e.href} className="px-lab-card focus-ring px-reveal rounded-[20px] p-5">
-                  <p className="font-mono text-[11px] font-semibold tracking-[0.14em]" style={{ color: C.accentPrimary }}>
-                    {e.tag}
-                  </p>
-                  <h3 className="font-display mt-3 text-[1.45rem] font-medium leading-tight">{e.shortTitle}</h3>
-                  <p className="mt-2 text-[14px] leading-relaxed" style={{ color: C.textSecondary }}>
-                    {e.systemSummary}
-                  </p>
-                  <span className="inline-flex items-center gap-1.5 text-[14px] font-semibold" style={{ color: C.textPrimary }}>
-                    Open lab <ArrowRight className="h-4 w-4" aria-hidden="true" />
-                  </span>
-                </Link>
-              ))}
+              {liveLabs.map((e) => {
+                const art = LAB_ART[e.tag];
+                return (
+                  <Link
+                    key={e.id}
+                    href={e.href}
+                    className="px-lab-card focus-ring px-reveal group relative aspect-[4/3] overflow-hidden rounded-[22px]"
+                  >
+                    <span
+                      className={`px-card-art absolute inset-0 ${postersArmed && art ? `px-card-${art}` : ''}`}
+                      aria-hidden="true"
+                    />
+                    <span className="px-card-shade absolute inset-0" aria-hidden="true" />
+                    <span className="relative mt-auto flex items-end justify-between gap-3 p-5">
+                      <span>
+                        <span className="font-mono text-[11px] font-semibold tracking-[0.14em]" style={{ color: C.accentPrimary }}>
+                          {e.tag}
+                        </span>
+                        <span className="font-display mt-1 block text-[1.5rem] font-medium leading-tight">{e.shortTitle}</span>
+                      </span>
+                      <span className="px-icon-btn h-10 w-10" style={{ color: C.textPrimary }}>
+                        <ArrowRight className="h-4 w-4" aria-hidden="true" />
+                      </span>
+                    </span>
+                  </Link>
+                );
+              })}
             </div>
           </div>
         </section>

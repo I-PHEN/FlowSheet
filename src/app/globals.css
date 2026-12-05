@@ -702,7 +702,7 @@ html:has(#journey) {
 
   .px-section {
     position: relative;
-    padding-block: clamp(5rem, 10vw, 8.5rem);
+    padding-block: clamp(3.5rem, 6vw, 5.5rem);
   }
   .px-kicker {
     font-family: var(--font-mono), ui-monospace, monospace;
@@ -743,25 +743,57 @@ html:has(#journey) {
       border-color 0.3s ease,
       box-shadow 0.3s ease;
   }
-  .px-lab-card > span:last-child {
-    margin-top: auto;
-    padding-top: 1.25rem;
-  }
   .px-lab-card:hover {
     transform: translateY(-3px);
     border-color: color-mix(in srgb, var(--accent-primary) 45%, transparent);
     box-shadow: var(--glass-shadow);
   }
-  .px-lab-card-featured {
-    background-image: linear-gradient(
-      160deg,
-      color-mix(in srgb, var(--accent-primary) 16%, transparent) 0%,
-      transparent 70%
+  /* Lab cards are pictures first: a poster frame, a shade for the title, one action. */
+  .px-card-art {
+    background-color: var(--bg-elevated);
+    background-repeat: no-repeat;
+    background-size: cover;
+    background-position: 74% 50%;
+    transition: transform 0.7s var(--px-ease);
+  }
+  .px-lab-card:hover .px-card-art {
+    transform: scale(1.04);
+  }
+  .px-card-shade {
+    background: linear-gradient(
+      0deg,
+      var(--bg-base) 0%,
+      color-mix(in srgb, var(--bg-base) 72%, transparent) 26%,
+      transparent 60%
     );
+  }
+
+  .px-chip {
+    display: inline-flex;
+    align-items: center;
+    border-radius: 999px;
+    border: 1px solid var(--glass-border);
+    background-color: var(--px-panel-bg);
+    padding: 0.42rem 0.85rem;
+    color: var(--text-secondary);
+    white-space: nowrap;
+  }
+  .px-chip-live {
+    font-weight: 600;
+    letter-spacing: 0.1em;
+    text-transform: uppercase;
+    color: var(--status-success);
+    border-color: color-mix(in srgb, var(--status-success) 40%, transparent);
+    background-color: color-mix(in srgb, var(--bg-base) 70%, transparent);
+    -webkit-backdrop-filter: blur(8px);
+    backdrop-filter: blur(8px);
   }
 }
 
 @media (max-width: 1023px) {
+  .px-card-art {
+    background-position: 50% 10%;
+  }
   .px-stage-scrim {
     background:
       linear-gradient(
@@ -815,6 +847,14 @@ html:has(#journey) {
   .px-poster-t101 { background-image: url(/hero/plant-t101-light-portrait.webp); }
   .dark .px-poster-t101 { background-image: url(/hero/plant-t101-dark-portrait.webp); }
 }
+
+/* Lab card close-ups (4:3, unit centred). */
+.px-card-r100 { background-image: url(/hero/card-r100-light.webp); }
+.dark .px-card-r100 { background-image: url(/hero/card-r100-dark.webp); }
+.px-card-e100 { background-image: url(/hero/card-e100-light.webp); }
+.dark .px-card-e100 { background-image: url(/hero/card-e100-dark.webp); }
+.px-card-t101 { background-image: url(/hero/card-t101-light.webp); }
+.dark .px-card-t101 { background-image: url(/hero/card-t101-dark.webp); }
 
 /* Entrance: starts at first paint, no JavaScript involved. Opacity starts just
    above zero so the browser still counts the headline as painted for LCP. */
@@ -882,7 +922,8 @@ html:has(#journey) {
   }
   .px-btn-primary:hover,
   .px-btn-secondary:hover,
-  .px-lab-card:hover {
+  .px-lab-card:hover,
+  .px-lab-card:hover .px-card-art {
     transform: none;
   }
 }
