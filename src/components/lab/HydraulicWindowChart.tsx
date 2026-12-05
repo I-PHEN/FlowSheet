@@ -608,7 +608,7 @@ export function HydraulicWindowChart({
                 })
               }
               aria-label="Reset tray hardware geometry"
-              className="focus-ring hover-band inline-flex items-center gap-1 rounded-full border px-2 py-0.5 font-mono text-[9px] font-bold"
+              className="focus-ring hover-band inline-flex items-center gap-1 rounded-full border px-2 py-0.5 font-mono text-[10px] font-bold"
               style={{ borderColor: C.glassBorder, color: C.textSecondary, backgroundColor: C.bgElevated }}
             >
               <RotateCcw className="h-2.5 w-2.5" aria-hidden="true" />

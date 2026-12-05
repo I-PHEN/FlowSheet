@@ -103,7 +103,7 @@ export function ArenaHeader({
             role="menu"
             aria-label="Available 3D equipment labs"
           >
-            <div className="px-2 py-1 font-mono text-[9px] font-bold tracking-[0.12em]" style={{ color: C.textMuted }}>
+            <div className="px-2 py-1 font-mono text-[10px] font-bold tracking-[0.12em]" style={{ color: C.textMuted }}>
               CONNECTED TRAIN
             </div>
             <Link
@@ -124,7 +124,7 @@ export function ArenaHeader({
                 </div>
               </div>
               <span
-                className="rounded-full border px-1.5 py-0.5 font-mono text-[8.5px] font-bold"
+                className="rounded-full border px-1.5 py-0.5 font-mono text-[10px] font-bold"
                 style={{
                   borderColor: C.accentPrimary,
                   color: C.accentPrimary,
@@ -134,7 +134,7 @@ export function ArenaHeader({
               </span>
             </Link>
 
-            <div className="mt-1.5 px-2 py-1 font-mono text-[9px] font-bold tracking-[0.12em]" style={{ color: C.textMuted }}>
+            <div className="mt-1.5 px-2 py-1 font-mono text-[10px] font-bold tracking-[0.12em]" style={{ color: C.textMuted }}>
               UNIT OPERATIONS LABS
             </div>
             {liveUnits.map((u) => {
@@ -158,7 +158,7 @@ export function ArenaHeader({
                     </div>
                   </div>
                   <span
-                    className="rounded-full border px-1.5 py-0.5 font-mono text-[8.5px] font-bold"
+                    className="rounded-full border px-1.5 py-0.5 font-mono text-[10px] font-bold"
                     style={{
                       borderColor: current ? C.accentPrimary : C.glassBorder,
                       color: current ? C.accentPrimary : C.textMuted,

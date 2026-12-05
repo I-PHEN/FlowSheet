@@ -140,7 +140,7 @@ export function PartsQuickJump({
         {vessels.length > 0 && (
           <div>
             <div
-              className="mb-1 font-mono text-[9px] font-extrabold tracking-[0.12em]"
+              className="mb-1 font-mono text-[10px] font-extrabold tracking-[0.12em]"
               style={{ color: C.textMuted }}
             >
               VESSELS &amp; UNITS ({vessels.length})
@@ -178,7 +178,7 @@ export function PartsQuickJump({
         {valvesInstruments.length > 0 && (
           <div>
             <div
-              className="mb-1 font-mono text-[9px] font-extrabold tracking-[0.12em]"
+              className="mb-1 font-mono text-[10px] font-extrabold tracking-[0.12em]"
               style={{ color: C.textMuted }}
             >
               VALVES, PUMPS &amp; INSTRUMENTS ({valvesInstruments.length})
@@ -216,7 +216,7 @@ export function PartsQuickJump({
         {trays.length > 0 && (
           <div>
             <div
-              className="mb-1 font-mono text-[9px] font-extrabold tracking-[0.12em]"
+              className="mb-1 font-mono text-[10px] font-extrabold tracking-[0.12em]"
               style={{ color: C.textMuted }}
             >
               {trays.some((t) => t.id.startsWith('tray_'))

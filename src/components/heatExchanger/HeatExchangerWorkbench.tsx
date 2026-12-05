@@ -581,7 +581,7 @@ export function HeatExchangerWorkbench({
                         key={q.id}
                         type="button"
                         onClick={() => onLoadQuizItem(q)}
-                        className="focus-ring h-5 w-5 rounded-full border text-[9px]"
+                        className="focus-ring h-5 w-5 rounded-full border text-[10px]"
                         style={{
                           borderColor: q.id === activeQuiz.id ? C.accentPrimary : C.glassBorder,
                           backgroundColor: quizCompletedIds.includes(q.id)
@@ -882,7 +882,7 @@ export function HeatExchangerWorkbench({
                       Active alerts
                     </span>
                     <span
-                      className="rounded-full border px-2 py-0.5 font-mono text-[9px] font-bold"
+                      className="rounded-full border px-2 py-0.5 font-mono text-[10px] font-bold"
                       style={{ borderColor: accentColor, color: accentColor }}
                     >
                       {result.warnings.length}
@@ -940,13 +940,13 @@ export function HeatExchangerWorkbench({
 
               <div className="mt-2 grid grid-cols-2 gap-1.5 font-mono text-[10.5px]">
                 <div className="rounded-lg border px-2 py-1.5" style={{ borderColor: C.glassBorder, backgroundColor: C.bgElevated }}>
-                  <div className="text-[9px]" style={{ color: C.textMuted }}>
+                  <div className="text-[10px]" style={{ color: C.textMuted }}>
                     Shell Film <MathText text="h_o" />
                   </div>
                   <strong style={{ color: C.textPrimary }}>{result.bellDelaware.hoWm2K.toFixed(1)} W/(m²·K)</strong>
                 </div>
                 <div className="rounded-lg border px-2 py-1.5" style={{ borderColor: C.glassBorder, backgroundColor: C.bgElevated }}>
-                  <div className="text-[9px]" style={{ color: C.textMuted }}>
+                  <div className="text-[10px]" style={{ color: C.textMuted }}>
                     Shell <MathText text="ΔPs" /> (≤ 70 kPa)
                   </div>
                   <strong style={{ color: result.bellDelaware.deltaPShellKPa > 70 ? C.statusError : C.textPrimary }}>
@@ -954,7 +954,7 @@ export function HeatExchangerWorkbench({
                   </strong>
                 </div>
                 <div className="rounded-lg border px-2 py-1.5" style={{ borderColor: C.glassBorder, backgroundColor: C.bgElevated }}>
-                  <div className="text-[9px]" style={{ color: C.textMuted }}>
+                  <div className="text-[10px]" style={{ color: C.textMuted }}>
                     <MathText text="Shell Re_s / v_s" />
                   </div>
                   <strong style={{ color: C.textPrimary }}>
@@ -962,7 +962,7 @@ export function HeatExchangerWorkbench({
                   </strong>
                 </div>
                 <div className="rounded-lg border px-2 py-1.5" style={{ borderColor: C.glassBorder, backgroundColor: C.bgElevated }}>
-                  <div className="text-[9px]" style={{ color: C.textMuted }}>Bypass Fraction</div>
+                  <div className="text-[10px]" style={{ color: C.textMuted }}>Bypass Fraction</div>
                   <strong style={{ color: result.bellDelaware.bypassFraction > 0.25 ? C.statusWarning : C.textPrimary }}>
                     {(result.bellDelaware.bypassFraction * 100).toFixed(0)}%
                   </strong>
@@ -1011,13 +1011,13 @@ export function HeatExchangerWorkbench({
 
               <div className="mt-2 grid grid-cols-2 gap-1.5 font-mono text-[10.5px]">
                 <div className="rounded-lg border px-2 py-1.5" style={{ borderColor: C.glassBorder, backgroundColor: C.bgElevated }}>
-                  <div className="text-[9px]" style={{ color: C.textMuted }}>
+                  <div className="text-[10px]" style={{ color: C.textMuted }}>
                     Tube Film <MathText text="h_i" />
                   </div>
                   <strong style={{ color: C.textPrimary }}>{Math.round(result.tubeSide.hiWm2K)} W/(m²·K)</strong>
                 </div>
                 <div className="rounded-lg border px-2 py-1.5" style={{ borderColor: C.glassBorder, backgroundColor: C.bgElevated }}>
-                  <div className="text-[9px]" style={{ color: C.textMuted }}>
+                  <div className="text-[10px]" style={{ color: C.textMuted }}>
                     Tube <MathText text="ΔPt" /> (≤ 35 kPa)
                   </div>
                   <strong style={{ color: result.tubeSide.deltaPTubeKPa > 35 ? C.statusError : C.textPrimary }}>
@@ -1025,7 +1025,7 @@ export function HeatExchangerWorkbench({
                   </strong>
                 </div>
                 <div className="rounded-lg border px-2 py-1.5" style={{ borderColor: C.glassBorder, backgroundColor: C.bgElevated }}>
-                  <div className="text-[9px]" style={{ color: C.textMuted }}>
+                  <div className="text-[10px]" style={{ color: C.textMuted }}>
                     <MathText text="Tube Re_t / v_t" />
                   </div>
                   <strong style={{ color: C.textPrimary }}>
@@ -1033,7 +1033,7 @@ export function HeatExchangerWorkbench({
                   </strong>
                 </div>
                 <div className="rounded-lg border px-2 py-1.5" style={{ borderColor: C.glassBorder, backgroundColor: C.bgElevated }}>
-                  <div className="text-[9px]" style={{ color: C.textMuted }}>Active Tubes</div>
+                  <div className="text-[10px]" style={{ color: C.textMuted }}>Active Tubes</div>
                   <strong style={{ color: result.inputs.pluggedTubePct >= 20 ? C.statusWarning : C.textPrimary }}>
                     {result.tubeSide.activeTubes}/128 ({result.tubeSide.effectivePasses}P)
                   </strong>

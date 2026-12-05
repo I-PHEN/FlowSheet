@@ -158,7 +158,7 @@ export function HeatExchangerInspector({
               className="rounded-xl border px-2 py-1.5"
               style={{ borderColor: C.glassBorder, backgroundColor: C.bgBase }}
             >
-              <div className="font-mono text-[9px] tracking-wider" style={{ color: C.textMuted }}>
+              <div className="font-mono text-[10px] tracking-wider" style={{ color: C.textMuted }}>
                 <MathText text={HX_TELEMETRY_LABELS[k] ?? k} />
               </div>
               <div className="mt-0.5 font-mono text-[12px] font-bold" style={{ color: C.textPrimary }}>
@@ -201,7 +201,7 @@ export function HeatExchangerInspector({
             key={pid}
             type="button"
             onClick={() => onOpenProvenance(pid)}
-            className="focus-ring hover-band inline-flex items-center gap-0.5 rounded-full border px-2 py-1 font-mono text-[9px] font-bold"
+            className="focus-ring hover-band inline-flex items-center gap-0.5 rounded-full border px-2 py-1 font-mono text-[10px] font-bold"
             style={{ borderColor: C.glassBorder, color: C.textSecondary }}
           >
             {pid}

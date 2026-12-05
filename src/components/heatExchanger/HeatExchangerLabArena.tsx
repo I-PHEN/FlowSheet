@@ -148,12 +148,12 @@ function HeatExchangerTelemetryStrip({
       {inSpec ? (
         <span className="flex items-center gap-1 font-bold" style={{ color: C.statusSuccess }}>
           <CheckCircle2 className="h-3.5 w-3.5" aria-hidden="true" />
-          IN SPEC
+          In spec
         </span>
       ) : (
         <span className="flex items-center gap-1 font-bold" style={{ color: C.statusWarning }}>
           <AlertTriangle className="h-3.5 w-3.5" aria-hidden="true" />
-          {thOk ? 'HIGH ΔP' : 'OFF SPEC'}
+          {thOk ? 'High ΔP' : 'Off spec'}
         </span>
       )}
     </div>

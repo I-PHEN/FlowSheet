@@ -54,20 +54,20 @@ const PLANT_QUICK_CHIPS: Record<ArenaMode, string[]> = {
 };
 
 function PlantTelemetryBadge({ result }: { result: PlantResult }) {
-  let label = 'TRAIN IN SPEC';
+  let label = 'Train in spec';
   let color: string = C.statusSuccess;
   let icon = <CheckCircle2 className="h-3 w-3 shrink-0" aria-hidden="true" />;
 
   if (result.overallStatus === 'alarm') {
     label = result.warnings.includes('T101_JET_FLOODING')
-      ? 'CASCADE FLOOD'
+      ? 'Cascade flooding'
       : result.warnings.includes('R100_RUNAWAY_RELIEF')
-        ? 'PSV RUNAWAY'
-        : 'TRAIN ALARM';
+        ? 'Runaway, relief open'
+        : 'Train alarm';
     color = C.statusError;
     icon = <Flame className="h-3 w-3 shrink-0" aria-hidden="true" />;
   } else if (result.overallStatus === 'warning') {
-    label = 'OFF SPEC';
+    label = 'Off spec';
     color = C.statusWarning;
     icon = <AlertTriangle className="h-3 w-3 shrink-0" aria-hidden="true" />;
   }
