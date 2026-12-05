@@ -18,7 +18,7 @@ import {
   Sparkles,
   Wrench,
 } from 'lucide-react';
-import { ProcessXMark } from '@/components/brand/ProcessXMark';
+import { ProcessXMark, ProcessXName } from '@/components/brand/ProcessXMark';
 import { CoverColumnBackdrop } from '@/components/cover/CoverColumnBackdrop';
 import { FeedbackModal } from '@/components/feedback/FeedbackModal';
 import { ThemeToggle } from '@/components/ThemeToggle';
@@ -160,7 +160,7 @@ export function ProcessXCover() {
         <div className="flex items-center gap-2.5">
           <ProcessXMark size={28} />
           <span className="font-display text-2xl font-medium tracking-tight" style={{ color: C.textPrimary }}>
-            ProcessX
+            <ProcessXName />
           </span>
           <span
             className="glass-pill hidden rounded-full px-2.5 py-0.5 font-mono text-[10.5px] font-bold tracking-[0.14em] sm:inline-flex"

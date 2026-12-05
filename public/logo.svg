@@ -1,17 +1,3 @@
-<svg width="32" height="32" viewBox="0 0 32 32" fill="none" xmlns="http://www.w3.org/2000/svg">
-  <defs>
-    <linearGradient id="px-bg" x1="2" y1="2" x2="30" y2="30" gradientUnits="userSpaceOnUse">
-      <stop offset="0%" stop-color="#162235"/>
-      <stop offset="100%" stop-color="#0B111C"/>
-    </linearGradient>
-    <linearGradient id="px-flow" x1="16" y1="24" x2="25" y2="11" gradientUnits="userSpaceOnUse">
-      <stop offset="0%" stop-color="#10B981"/>
-      <stop offset="100%" stop-color="#06B6D4"/>
-    </linearGradient>
-  </defs>
-  <rect x="1" y="1" width="30" height="30" rx="7.5" fill="url(#px-bg)" stroke="#334155" stroke-width="1.2"/>
-  <path d="M7.5 23.5V8.5H13C15.7 8.5 17.3 10.1 17.3 12.6C17.3 15.1 15.7 16.7 13 16.7H7.5" stroke="#F8FAFC" stroke-width="2.75" stroke-linecap="round" stroke-linejoin="round"/>
-  <line x1="16.4" y1="12.2" x2="24.4" y2="23.5" stroke="#CBD5E1" stroke-width="2.55" stroke-linecap="round"/>
-  <line x1="16.4" y1="23.5" x2="24.4" y2="12.2" stroke="url(#px-flow)" stroke-width="2.8" stroke-linecap="round"/>
-  <circle cx="20.4" cy="17.85" r="2.25" fill="#10B981" stroke="#0B111C" stroke-width="1"/>
-</svg>
+<svg width="32" height="32" viewBox="0 0 32 32" fill="none" xmlns="http://www.w3.org/2000/svg"><defs><mask id="ml"><rect width="32" height="32" fill="#fff"/><circle cx="16" cy="16" r="8.2" fill="#000"/><circle cx="26.53" cy="20.36" r="1.05" fill="#000"/><circle cx="20.36" cy="26.53" r="1.05" fill="#000"/><circle cx="11.64" cy="26.53" r="1.05" fill="#000"/><circle cx="5.47" cy="20.36" r="1.05" fill="#000"/><circle cx="5.47" cy="11.64" r="1.05" fill="#000"/><circle cx="11.64" cy="5.47" r="1.05" fill="#000"/><circle cx="20.36" cy="5.47" r="1.05" fill="#000"/><circle cx="26.53" cy="11.64" r="1.05" fill="#000"/></mask><clipPath id="gl"><circle cx="16" cy="16" r="8.2"/></clipPath></defs>
+<circle cx="16" cy="16" r="14" fill="#0B111C" mask="url(#ml)"/><g clip-path="url(#gl)"><path d="M6 16.6C9 15.2 12 18 16 16.6S23 15.2 26 16.6V26H6Z" fill="#B45309"/></g>
+<path d="M11.2 13.4A5.6 5.6 0 0 1 14.6 10.6" stroke="#0B111C" stroke-opacity="0.4" stroke-width="1.3" stroke-linecap="round" fill="none"/></svg>

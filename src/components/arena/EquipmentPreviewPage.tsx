@@ -1,6 +1,6 @@
 import Link from 'next/link';
 import { ArrowLeft, ArrowRight, Cpu, FlaskConical, Glasses, Layers, Wrench } from 'lucide-react';
-import { ProcessXMark } from '@/components/brand/ProcessXMark';
+import { ProcessXMark, ProcessXName } from '@/components/brand/ProcessXMark';
 import { ThemeToggle } from '@/components/ThemeToggle';
 import { AmbientBackground } from '@/components/ui/ambient-background';
 import type { EquipmentCatalogEntry } from '@/lib/arena/types';
@@ -36,7 +36,7 @@ export function EquipmentPreviewPage({ equipment }: { equipment: EquipmentCatalo
           </Link>
           <ProcessXMark size={26} />
           <span className="font-display text-xl font-medium tracking-tight" style={{ color: C.textPrimary }}>
-            ProcessX
+            <ProcessXName />
           </span>
           <span
             className="rounded-full border px-2.5 py-0.5 font-mono text-[10px] font-bold tracking-[0.14em]"

@@ -28,7 +28,7 @@ const siteUrl =
 
 export const metadata: Metadata = {
   metadataBase: new URL(siteUrl),
-  title: "ProcessX — Interactive 3D Process Engineering Lab",
+  title: "ProcessX — See inside the plant",
   description:
     "Inspect cutaway 3D process equipment, run first-principles thermodynamic solvers, diagnose plant upsets in Equipment Autopsy, and interrogate live engineering telemetry with Gibbs.",
   keywords: [
@@ -44,7 +44,7 @@ export const metadata: Metadata = {
   ],
   authors: [{ name: "ProcessX" }],
   openGraph: {
-    title: "ProcessX — Interactive 3D Process Engineering Lab",
+    title: "ProcessX — See inside the plant",
     description:
       "Inspect cutaway 3D process equipment, run first-principles thermodynamic solvers, diagnose plant upsets in Equipment Autopsy, and interrogate live engineering telemetry with Gibbs.",
     type: "website",
@@ -54,13 +54,13 @@ export const metadata: Metadata = {
         url: "/og-processx.png",
         width: 1200,
         height: 630,
-        alt: "ProcessX — Interactive 3D Process Engineering Lab",
+        alt: "ProcessX — See inside the plant. Interactive 3D chemical engineering lab.",
       },
     ],
   },
   twitter: {
     card: "summary_large_image",
-    title: "ProcessX — Interactive 3D Process Engineering Lab",
+    title: "ProcessX — See inside the plant",
     description:
       "Inspect cutaway 3D process equipment, run first-principles thermodynamic solvers, diagnose plant upsets in Equipment Autopsy, and interrogate live engineering telemetry with Gibbs.",
     images: ["/og-processx.png"],
