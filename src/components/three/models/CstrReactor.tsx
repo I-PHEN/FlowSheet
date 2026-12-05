@@ -26,6 +26,13 @@ import {
   createCstrReliefPlumeMaterial,
   createCstrVortexSurfaceMaterial,
 } from '@/lib/three/cstrShaders';
+import {
+  advanceShaderPhase,
+  approach,
+  cloneState,
+  easeState,
+  type EaseTimes,
+} from '@/lib/three/motion';
 import { mergeStaticParts } from '@/lib/three/geometryMerge';
 import {
   createGaugeDialTexture,
@@ -121,6 +128,35 @@ const DEFAULT_CSTR_STATE: Cstr3dState = {
   psvVentKgS: 0,
   safetyRegime: 'normal',
   warnings: [],
+};
+
+/**
+ * How fast each visual follows the solver, in seconds. The values mimic the
+ * hardware: the agitator spins up over about a second, control valves stroke in
+ * under half a second, the PSV pops almost at once, and colours warm through
+ * rather than flip.
+ */
+const CSTR_EASE: EaseTimes<Cstr3dState> = {
+  tempC: 0.4,
+  jacketTempC: 0.4,
+  jacketInletTempC: 0.4,
+  jacketOutletTempC: 0.4,
+  conversion: 0.45,
+  qGenKW: 0.4,
+  qJacketKW: 0.4,
+  actualRpm: 0.9,
+  vortexDepthNorm: 0.8,
+  effectiveMixFrac: 0.6,
+  hotspotDeltaC: 0.5,
+  jacketVelocityMs: 0.5,
+  jacketFouling: 0.7,
+  foulingSharePct: 0.7,
+  tv100OpeningPct: 0.4,
+  fv100OpeningPct: 0.4,
+  vesselPressureBar: 0.3,
+  boilIntensity: 0.45,
+  psvLiftFrac: 0.1,
+  psvVentKgS: 0.1,
 };
 
 function clamp01(v: number): number {
@@ -1195,6 +1231,22 @@ export const CstrReactorModel = memo(function CstrReactorModel({
   useEffect(() => {
     phaseStateRef.current = cs;
   }, [cs]);
+  // What the scene shows: the solver state seen through hardware-like lags
+  const liveStateRef = useRef<Cstr3dState>(cloneState(cs));
+  // Integrated phases, so speed changes never make patterns jump
+  const motionRef = useRef({
+    swirl: 0,
+    jacketFlow: 0,
+    jet: 0,
+    tracerLoop: 0,
+    tracerSpin: 0,
+    boil: 0,
+    entrain: 0,
+    entrainSpin: 0,
+    darts: 0,
+    chevrons: 0,
+    poloidal: cs.bafflesInstalled ? 1 : 0.14,
+  });
 
   // Pre-allocated scratch math objects (zero GC churn inside useFrame)
   const scratch = useMemo(
@@ -1309,7 +1361,9 @@ export const CstrReactorModel = memo(function CstrReactorModel({
   useFrame((state, rawDelta) => {
     const dt = Math.min(0.05, rawDelta);
     const t = state.clock.getElapsedTime();
-    const s = phaseStateRef.current;
+    const s = liveStateRef.current;
+    easeState(s, phaseStateRef.current, CSTR_EASE, dt);
+    const mo = motionRef.current;
 
     // Smooth teardown progression
     const targetExp = preview ? 0 : overlays.explode;
@@ -1348,6 +1402,13 @@ export const CstrReactorModel = memo(function CstrReactorModel({
     // 1. Rotating shaft, coupling & dual impellers
     const omega = (s.actualRpm / 60) * Math.PI * 2;
     shaftAngleRef.current = (shaftAngleRef.current + omega * dt) % (Math.PI * 2);
+    mo.swirl = advanceShaderPhase(mo.swirl, 1 + 1.2 * Math.abs(omega), dt);
+    mo.jacketFlow = advanceShaderPhase(
+      mo.jacketFlow,
+      1.8 + clamp01(s.jacketVelocityMs / 0.8) * 5.5,
+      dt,
+    );
+    mo.jet = advanceShaderPhase(mo.jet, 1 + 1.55 * clamp01(s.fv100OpeningPct / 100), dt);
     if (shaftSpinGroupRef.current) shaftSpinGroupRef.current.rotation.y = shaftAngleRef.current;
     if (couplingSpinGroupRef.current) couplingSpinGroupRef.current.rotation.y = shaftAngleRef.current;
 
@@ -1360,6 +1421,7 @@ export const CstrReactorModel = memo(function CstrReactorModel({
 
     vortexMat.uniforms.uTime.value = t;
     vortexMat.uniforms.uOmega.value = omega;
+    vortexMat.uniforms.uSwirlPhase.value = mo.swirl;
     vortexMat.uniforms.uVortexDepth.value = s.vortexDepthNorm;
     vortexMat.uniforms.uBoilIntensity.value = s.boilIntensity;
     vortexMat.uniforms.uTempNorm.value = tempNorm;
@@ -1371,6 +1433,7 @@ export const CstrReactorModel = memo(function CstrReactorModel({
 
     liquidBodyMat.uniforms.uTime.value = t;
     liquidBodyMat.uniforms.uOmega.value = omega;
+    liquidBodyMat.uniforms.uSwirlPhase.value = mo.swirl;
     liquidBodyMat.uniforms.uVortexDepth.value = s.vortexDepthNorm;
     liquidBodyMat.uniforms.uTempNorm.value = tempNorm;
     liquidBodyMat.uniforms.uConv.value = s.conversion;
@@ -1382,6 +1445,7 @@ export const CstrReactorModel = memo(function CstrReactorModel({
 
     jacketCoolantMat.uniforms.uTime.value = t;
     jacketCoolantMat.uniforms.uSpeed.value = clamp01(s.jacketVelocityMs / 0.8);
+    jacketCoolantMat.uniforms.uFlowPhase.value = mo.jacketFlow;
     sampleTempColor(s.jacketInletTempC, scratch.coldJacket);
     sampleTempColor(s.jacketOutletTempC, scratch.warmJacket);
     jacketCoolantMat.uniforms.uColdColor.value.copy(scratch.coldJacket);
@@ -1442,6 +1506,12 @@ export const CstrReactorModel = memo(function CstrReactorModel({
     }
 
     // 6. Dual-impeller 3D recirculation ribbons (ONLY in FLOW mode; 50/50 Rushton radial + PBT axial)
+    mo.poloidal = approach(mo.poloidal, s.bafflesInstalled ? 1 : 0.14, 0.6, dt);
+    const rpmScale = Math.max(0.08, s.actualRpm / 120);
+    const loopRate = 0.36 * rpmScale * (0.4 + 0.6 * mo.poloidal);
+    const spinRate = omega * 0.65;
+    mo.tracerLoop = (mo.tracerLoop + loopRate * dt) % 1;
+    mo.tracerSpin = (mo.tracerSpin + spinRate * dt) % (Math.PI * 2);
     const tracers = tracerMeshRef.current;
     if (tracers) {
       const showTracers =
@@ -1450,18 +1520,18 @@ export const CstrReactorModel = memo(function CstrReactorModel({
       if (showTracers) {
         const count = lowPower ? TRACER_COUNT_LO : TRACER_COUNT_HI;
         tracers.count = count;
-        const rpmScale = Math.max(0.08, s.actualRpm / 120);
-        const poloidalGain = s.bafflesInstalled ? 1.0 : 0.14;
+        const poloidalGain = mo.poloidal;
         const cutCheck = mode === 'cutaway' && u2 < 0.2;
         const dtLook = 0.025;
 
         const evalTracerPos = (
           seed: (typeof tracerSeeds)[number],
-          timeSec: number,
+          loop: number,
+          spin: number,
           out: THREE.Vector3,
         ) => {
-          const ph = (seed.phase + timeSec * 0.36 * rpmScale * (0.4 + 0.6 * poloidalGain)) % 1;
-          const th = seed.angle + timeSec * omega * 0.65;
+          const ph = (seed.phase + loop) % 1;
+          const th = seed.angle + spin;
           const loopAngle = ph * Math.PI * 2;
           let r: number;
           let y: number;
@@ -1487,8 +1557,13 @@ export const CstrReactorModel = memo(function CstrReactorModel({
 
         for (let i = 0; i < count; i++) {
           const seed = tracerSeeds[i];
-          const deg = evalTracerPos(seed, t, scratch.pos);
-          evalTracerPos(seed, t + dtLook, scratch.pos2);
+          const deg = evalTracerPos(seed, mo.tracerLoop, mo.tracerSpin, scratch.pos);
+          evalTracerPos(
+            seed,
+            mo.tracerLoop + loopRate * dtLook,
+            mo.tracerSpin + spinRate * dtLook,
+            scratch.pos2,
+          );
           scratch.tangent.subVectors(scratch.pos2, scratch.pos);
           if (scratch.tangent.lengthSq() > 1e-8) {
             scratch.tangent.normalize();
@@ -1520,6 +1595,7 @@ export const CstrReactorModel = memo(function CstrReactorModel({
         feedJet.position.set(-0.38 - 0.26 * u3, 1.305 + 0.82 * u2, 0.02);
         feedJetMat.uniforms.uTime.value = t;
         feedJetMat.uniforms.uFlowNorm.value = clamp01(s.fv100OpeningPct / 100);
+        feedJetMat.uniforms.uJetPhase.value = mo.jet;
         feedJetMat.uniforms.uMixDisperse.value = clamp01(s.actualRpm / 110);
         feedJetMat.uniforms.uOmega.value = omega;
         feedJetMat.uniforms.uTempNorm.value = tempNorm;
@@ -1530,6 +1606,9 @@ export const CstrReactorModel = memo(function CstrReactorModel({
     }
 
     // 8. Real physical gas/vapor bubbles ONLY (nucleate boiling OR unbaffled vortex gas drawdown)
+    mo.boil = (mo.boil + (0.45 + s.boilIntensity * 0.65) * dt) % 1;
+    mo.entrain = (mo.entrain + (0.42 + s.vortexDepthNorm * 0.45) * dt) % 1;
+    mo.entrainSpin = (mo.entrainSpin + omega * 1.1 * dt) % (Math.PI * 2);
     const bubbles = boilBubbleMeshRef.current;
     if (bubbles) {
       const isBoiling = s.boilIntensity > 0.03;
@@ -1542,7 +1621,7 @@ export const CstrReactorModel = memo(function CstrReactorModel({
         bubbles.count = count;
         for (let i = 0; i < count; i++) {
           if (isBoiling) {
-            const p = (i * 0.173 + t * (0.45 + s.boilIntensity * 0.65)) % 1;
+            const p = (i * 0.173 + mo.boil) % 1;
             const ang = (i * 2.13) % (Math.PI * 2);
             const rad = 0.12 + ((i * 0.29) % 0.52);
             const py = Y_BOT_TAN - 0.1 + p * (Y_LIQUID - Y_BOT_TAN + 0.14);
@@ -1551,8 +1630,8 @@ export const CstrReactorModel = memo(function CstrReactorModel({
             scratch.scl.set(sc, sc, sc);
           } else {
             // Unbaffled Rankine vortex draws fine headspace gas down the central funnel
-            const p = (i * 0.197 + t * (0.42 + s.vortexDepthNorm * 0.45)) % 1;
-            const ang = i * 2.13 + t * omega * 1.1 + p * 4.5;
+            const p = (i * 0.197 + mo.entrain) % 1;
+            const ang = i * 2.13 + mo.entrainSpin + p * 4.5;
             const rad = 0.06 + ((i * 0.13) % 0.11) + p * 0.12;
             const py = Y_LIQUID - 0.06 - p * (Y_LIQUID - Y_PBT + 0.14);
             const sc = (0.55 + 0.3 * (1 - p)) * Math.min(1.1, 0.6 + s.vortexDepthNorm * 0.5);
@@ -1572,9 +1651,9 @@ export const CstrReactorModel = memo(function CstrReactorModel({
     if (jDarts) {
       jDarts.visible = overlays.flowPath;
       if (overlays.flowPath) {
-        const spd = 0.08 + clamp01(s.jacketVelocityMs / 0.8) * 0.18;
+        mo.darts = (mo.darts + (0.08 + clamp01(s.jacketVelocityMs / 0.8) * 0.18) * dt) % 1;
         for (let i = 0; i < JACKET_DART_COUNT; i++) {
-          const u = ((i / JACKET_DART_COUNT) + t * spd) % 1;
+          const u = (i / JACKET_DART_COUNT + mo.darts) % 1;
           jacketSpline.getPointAt(u, scratch.pos);
           jacketSpline.getTangentAt(u, scratch.tangent);
           scratch.pos.x += 0.22 * u3;
@@ -1599,7 +1678,8 @@ export const CstrReactorModel = memo(function CstrReactorModel({
       hChev.visible = overlays.heatPath;
       if (overlays.heatPath) {
         const dutyNorm = clamp01(s.qJacketKW / 550);
-        const pulse = (t * (0.65 + dutyNorm * 0.9)) % 1;
+        mo.chevrons = (mo.chevrons + (0.65 + dutyNorm * 0.9) * dt) % 1;
+        const pulse = mo.chevrons;
         for (let i = 0; i < HEAT_CHEVRON_COUNT; i++) {
           const ring = Math.floor(i / 4);
           const colIdx = i % 4;

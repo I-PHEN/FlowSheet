@@ -17,6 +17,7 @@
 import { memo, useEffect, useMemo, useRef } from 'react';
 import * as THREE from 'three';
 import { useFrame } from '@react-three/fiber';
+import { approach } from '@/lib/three/motion';
 import { createIndustrialMaterialSet } from '@/lib/three/pbr';
 import { FlangedPipe, HandwheelValve, PressureGauge } from '@/lib/three/pipeBuilder';
 import {
@@ -290,6 +291,7 @@ export const PlantBayModel = memo(function PlantBayModel({
     s3ChevronMat.emissive.set(s3Hex);
   }, [s2TempC, s3TempC, s3VaporFrac, s2PipeMat, s3PipeMat, s2ChevronMat, s3ChevronMat]);
 
+  const chevronMotionRef = useRef({ s2: 0.15, s3: 0.15, s2Phase: 0, s3Phase: 0 });
   const s2Speed = 0.08 + Math.min(0.22, (plantState?.s2MassFlowKgS ?? 3.75) * 0.025);
   const s3Speed = 0.08 + Math.min(0.24, (plantState?.s3MassFlowKgS ?? 3.75) * 0.025 + s3VaporFrac * 0.45);
 
@@ -297,6 +299,12 @@ export const PlantBayModel = memo(function PlantBayModel({
     const dt = Math.min(delta, 0.05);
     clockRef.current += dt;
     const t = clockRef.current;
+    // Chevrons ride integrated phases at eased speeds, so a flow change never jumps them
+    const mo = chevronMotionRef.current;
+    mo.s2 = approach(mo.s2, s2Speed, 0.6, dt);
+    mo.s3 = approach(mo.s3, s3Speed, 0.6, dt);
+    mo.s2Phase = (mo.s2Phase + mo.s2 * dt) % 1;
+    mo.s3Phase = (mo.s3Phase + mo.s3 * dt) % 1;
 
     if (s3VaporFrac > 0.005) {
       s3ChevronMat.emissiveIntensity = 1.15 + 0.55 * Math.sin(t * 7.5);
@@ -307,12 +315,12 @@ export const PlantBayModel = memo(function PlantBayModel({
     const updateMesh = (
       mesh: THREE.InstancedMesh | null,
       curve: THREE.CurvePath<THREE.Vector3>,
-      speed: number,
+      phase: number,
       pulseScale: number,
     ) => {
       if (!mesh) return;
       for (let i = 0; i < CHEVRON_COUNT; i++) {
-        const u = (i / CHEVRON_COUNT + t * speed) % 1;
+        const u = (i / CHEVRON_COUNT + phase) % 1;
         curve.getPointAt(u, scratch.pos);
         curve.getTangentAt(u, scratch.tan);
         if (scratch.tan.lengthSq() < 1e-8) scratch.tan.set(1, 0, 0);
@@ -328,11 +336,11 @@ export const PlantBayModel = memo(function PlantBayModel({
       mesh.instanceMatrix.needsUpdate = true;
     };
 
-    updateMesh(s2ChevronsRef.current, s2Path, s2Speed, overlays.flowPath ? 1.15 : 0.9);
+    updateMesh(s2ChevronsRef.current, s2Path, mo.s2Phase, overlays.flowPath ? 1.15 : 0.9);
     updateMesh(
       s3ChevronsRef.current,
       s3Path,
-      s3Speed,
+      mo.s3Phase,
       s3VaporFrac > 0.005 ? 1.25 : overlays.flowPath ? 1.15 : 0.9,
     );
   });

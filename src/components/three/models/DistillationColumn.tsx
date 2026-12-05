@@ -15,6 +15,13 @@
 import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import * as THREE from 'three';
 import { type ThreeEvent, useFrame } from '@react-three/fiber';
+import {
+  advanceShaderPhase,
+  approach,
+  cloneState,
+  easeState,
+  type EaseTimes,
+} from '@/lib/three/motion';
 import { getDistillationPresets, TRAY_START_Y, TRAY_TOP_Y } from '@/lib/distillation/presets';
 import { colorComposition, colorTemperature } from '@/lib/flowsheet/colormaps';
 import { mergeStaticParts } from '@/lib/three/geometryMerge';
@@ -53,6 +60,24 @@ import type { StageProbeHit } from '@/lib/three/probe';
 export { getDistillationPresets };
 
 const NO_RAYCAST = () => null;
+
+/** Tray froth, downcomer backup, weir curtains and weeping settle over about a
+ * second after a change, like a real tray finding its new hydraulic state. */
+const HYDRAULIC_EASE: EaseTimes<HydraulicVisuals> = {
+  frothH: 0.55,
+  frothOpacity: 0.55,
+  dcFillFrac: 0.7,
+  dcFloodAlert: 0.6,
+  dcOpacity: 0.6,
+  curtainScaleX: 0.5,
+  curtainScaleZ: 0.5,
+  curtainOpacity: 0.5,
+  weepIntensity: 0.5,
+  weepSpeed: 0.5,
+  floodIntensity: 0.55,
+  entrainmentIntensity: 0.55,
+  vaporRiseSpan: 0.55,
+};
 
 // ---- design geometry constants (metres) ------------------------------------
 const SHELL_R = 0.48;
@@ -1043,6 +1068,8 @@ function SightFlowOverlay({
   useLayoutEffect(() => {
     matRef.current = streamMat;
   }, [streamMat]);
+  // Eased stream speeds and their integrated phases (no jumps when rates change)
+  const streamMotionRef = useRef({ v: 0.2, l: 0.2, vPhase: 0, lPhase: 0, shader: 0 });
 
   const feedSplit = useMemo(() => computeFeedSplitVisuals(q), [q]);
   const paramsRef = useRef({ visible, vaporRate, liquidRate, pinched, feedSplit, lowPower });
@@ -1158,7 +1185,7 @@ function SightFlowOverlay({
     }
   }, [feedSplit, lowPower, visible]);
 
-  useFrame((state) => {
+  useFrame((_, delta) => {
     const fm = flowMeshRef.current;
     if (!fm) return;
     const p = paramsRef.current;
@@ -1188,14 +1215,23 @@ function SightFlowOverlay({
       prevVisibleRef.current = true;
     }
 
-    const t = state.clock.getElapsedTime();
-    const vSpeed = p.pinched ? 0.08 : Math.max(0.14, Math.min(0.45, p.vaporRate / 2800));
-    const lSpeed = Math.max(0.12, Math.min(0.42, p.liquidRate / 2600));
+    const dt = Math.min(0.05, delta);
+    const mo = streamMotionRef.current;
+    mo.v = approach(
+      mo.v,
+      p.pinched ? 0.08 : Math.max(0.14, Math.min(0.45, p.vaporRate / 2800)),
+      0.5,
+      dt,
+    );
+    mo.l = approach(mo.l, Math.max(0.12, Math.min(0.42, p.liquidRate / 2600)), 0.5, dt);
+    mo.vPhase = (mo.vPhase + mo.v * dt) % 1;
+    mo.lPhase = (mo.lPhase + mo.l * dt) % 1;
+    mo.shader = advanceShaderPhase(mo.shader, Math.max(mo.v, mo.l) * 2.8, dt);
     const feedCurveCurr = feedCurveRef.current;
 
     const sm = matRef.current;
-    sm.uniforms.uTime.value = t;
-    sm.uniforms.uSpeed.value = Math.max(vSpeed, lSpeed) * 2.8;
+    sm.uniforms.uPhase.value = mo.shader;
+    sm.uniforms.uSpeed.value = Math.max(mo.v, mo.l) * 2.8;
     sm.uniforms.uLowPower.value = p.lowPower ? 1 : 0;
 
     let idx = 0;
@@ -1213,9 +1249,9 @@ function SightFlowOverlay({
                 : s === 4
                   ? feedCurveCurr
                   : staticCurves[4];
-      const sp = s < 2 || (s === 4 && p.feedSplit.mode === 'vapor') ? vSpeed : lSpeed;
+      const phase = s < 2 || (s === 4 && p.feedSplit.mode === 'vapor') ? mo.vPhase : mo.lPhase;
       for (let k = 0; k < count; k++) {
-        const u = (k / count + t * sp) % 1;
+        const u = (k / count + phase) % 1;
         curve.getPointAt(u, pt);
         curve.getTangentAt(u, tan);
         dummy.position.copy(pt);
@@ -1308,8 +1344,9 @@ function HeatPathOverlay({
 
   const dummy = useMemo(() => new THREE.Object3D(), []);
   const ptTmp = useMemo(() => new THREE.Vector3(), []);
+  const beadMotionRef = useRef({ h: 0.2, c: 0.2, hPhase: 0, cPhase: 0 });
 
-  useFrame((state) => {
+  useFrame((state, delta) => {
     const hm = hotRef.current;
     const cm = coldRef.current;
     if (!hm || !cm) return;
@@ -1319,13 +1356,17 @@ function HeatPathOverlay({
     if (!p.visible) return;
 
     const t = state.clock.getElapsedTime();
-    const hSpeed = Math.max(0.14, Math.min(0.45, p.qrMW / 18));
-    const cSpeed = Math.max(0.14, Math.min(0.45, p.qcMW / 18));
+    const dt = Math.min(0.05, delta);
+    const mo = beadMotionRef.current;
+    mo.h = approach(mo.h, Math.max(0.14, Math.min(0.45, p.qrMW / 18)), 0.5, dt);
+    mo.c = approach(mo.c, Math.max(0.14, Math.min(0.45, p.qcMW / 18)), 0.5, dt);
+    mo.hPhase = (mo.hPhase + mo.h * dt) % 1;
+    mo.cPhase = (mo.cPhase + mo.c * dt) % 1;
     const hScale = Math.max(0.7, Math.min(1.45, 0.65 + p.qrMW / 12));
     const cScale = Math.max(0.7, Math.min(1.45, 0.65 + p.qcMW / 12));
 
     for (let i = 0; i < HOT_COUNT; i++) {
-      const u = (i / HOT_COUNT + t * hSpeed) % 1;
+      const u = (i / HOT_COUNT + mo.hPhase) % 1;
       hotCurve.getPointAt(u, ptTmp);
       dummy.position.copy(ptTmp);
       dummy.scale.setScalar(hScale * (0.85 + 0.2 * Math.sin(t * 5 + i)));
@@ -1335,7 +1376,7 @@ function HeatPathOverlay({
     hm.instanceMatrix.needsUpdate = true;
 
     for (let i = 0; i < COLD_COUNT; i++) {
-      const u = (i / COLD_COUNT + t * cSpeed) % 1;
+      const u = (i / COLD_COUNT + mo.cPhase) % 1;
       coldCurve.getPointAt(u, ptTmp);
       dummy.position.copy(ptTmp);
       dummy.scale.setScalar(cScale * (0.85 + 0.2 * Math.sin(t * 5 + i)));
@@ -2278,6 +2319,20 @@ export const DistillationColumnModel = memo(function DistillationColumnModel({
     isolateKey,
   ]);
 
+  // Tray hydraulics as the scene shows them: froth, downcomer backup and weeping
+  // swell or settle over about a second instead of snapping to the new state.
+  const hydLiveRef = useRef<HydraulicVisuals>(cloneState(hydraulicVis));
+  const trayMotionRef = useRef({
+    liq: 1,
+    vap: 1,
+    weep: 1,
+    liqPhase: 0,
+    vapPhase: 0,
+    weepPhase: 0,
+    poolShader: 0,
+    curtainShader: 0,
+  });
+
   const liveParamsRef = useRef({
     trayCount,
     traySpacing,
@@ -2370,6 +2425,9 @@ export const DistillationColumnModel = memo(function DistillationColumnModel({
     const dt = Math.min(0.05, delta);
     const dummy = getDummy();
     const pr = poolsRef.current;
+    const hv = hydLiveRef.current;
+    easeState(hv, p.hydraulicVis, HYDRAULIC_EASE, dt);
+    const mo = trayMotionRef.current;
 
     // 1. Zero-lag 3-stage CAD Teardown damping
     curExplodeRef.current = THREE.MathUtils.damp(curExplodeRef.current, p.explode, 9, dt);
@@ -2419,17 +2477,17 @@ export const DistillationColumnModel = memo(function DistillationColumnModel({
       Math.abs(u3 - prevU3Ref.current) > 1e-4 ||
       p.trayCount !== prevTrayCountRef.current ||
       Math.abs(p.traySpacing - prevTraySpacingRef.current) > 1e-4 ||
-      Math.abs(p.hydraulicVis.frothH - prevFrothHRef.current) > 1e-4 ||
-      Math.abs(p.hydraulicVis.dcFillFrac - prevDcFillRef.current) > 1e-4 ||
-      p.hydraulicVis.dcBackupVisible !== prevDcVisibleRef.current ||
-      Math.abs(p.hydraulicVis.curtainScaleX - prevCurtainXRef.current) > 1e-4 ||
+      Math.abs(hv.frothH - prevFrothHRef.current) > 1e-4 ||
+      Math.abs(hv.dcFillFrac - prevDcFillRef.current) > 1e-4 ||
+      hv.dcBackupVisible !== prevDcVisibleRef.current ||
+      Math.abs(hv.curtainScaleX - prevCurtainXRef.current) > 1e-4 ||
       p.isolateKey !== prevIsolateKeyRef.current;
 
     if (traysDirty) {
       applyTrayTransforms(
         p.trayCount,
         p.traySpacing,
-        p.hydraulicVis,
+        hv,
         u3,
         p.isolating,
         p.activeHighlight,
@@ -2438,10 +2496,10 @@ export const DistillationColumnModel = memo(function DistillationColumnModel({
       prevU3Ref.current = u3;
       prevTrayCountRef.current = p.trayCount;
       prevTraySpacingRef.current = p.traySpacing;
-      prevFrothHRef.current = p.hydraulicVis.frothH;
-      prevDcFillRef.current = p.hydraulicVis.dcFillFrac;
-      prevDcVisibleRef.current = p.hydraulicVis.dcBackupVisible;
-      prevCurtainXRef.current = p.hydraulicVis.curtainScaleX;
+      prevFrothHRef.current = hv.frothH;
+      prevDcFillRef.current = hv.dcFillFrac;
+      prevDcVisibleRef.current = hv.dcBackupVisible;
+      prevCurtainXRef.current = hv.curtainScaleX;
       prevIsolateKeyRef.current = p.isolateKey;
     }
 
@@ -2476,27 +2534,47 @@ export const DistillationColumnModel = memo(function DistillationColumnModel({
     }
 
     const showInternals = p.shellMode !== 'assembled' && !p.isolate && !p.traysGhosted;
-    const liqDrive = p.pinched ? 0.25 : Math.max(0.35, Math.min(2.4, p.liquidL / 550));
-    const vaporDrive =
-      p.pinched
-        ? 0.14
-        : Math.max(0.28, Math.min(2.4, p.vbar / 550)) * (1 + 0.65 * p.hydraulicVis.floodIntensity);
+    mo.liq = approach(
+      mo.liq,
+      p.pinched ? 0.25 : Math.max(0.35, Math.min(2.4, p.liquidL / 550)),
+      0.5,
+      dt,
+    );
+    mo.vap = approach(
+      mo.vap,
+      p.pinched ? 0.14 : Math.max(0.28, Math.min(2.4, p.vbar / 550)) * (1 + 0.65 * hv.floodIntensity),
+      0.5,
+      dt,
+    );
+    const liqDrive = mo.liq;
+    const vaporDrive = mo.vap;
+    mo.liqPhase += liqDrive * dt;
+    mo.vapPhase += vaporDrive * dt;
+    mo.weepPhase += hv.weepSpeed * dt;
+    mo.poolShader = advanceShaderPhase(mo.poolShader, liqDrive, dt);
+    mo.curtainShader = advanceShaderPhase(
+      mo.curtainShader,
+      liqDrive * (1 - 0.3 * hv.weepIntensity),
+      dt,
+    );
 
     // Update GPU shader time/flow uniforms (zero allocation, zero CPU instance loop for curtains/pools)
     if (showInternals) {
       pr.trayLiquidMat.uniforms.uTime.value = t;
+      pr.trayLiquidMat.uniforms.uPhase.value = mo.poolShader;
       pr.trayLiquidMat.uniforms.uSpeed.value = liqDrive;
-      pr.trayLiquidMat.uniforms.uFlood.value = p.hydraulicVis.floodIntensity;
+      pr.trayLiquidMat.uniforms.uFlood.value = hv.floodIntensity;
 
       pr.trayCurtainMat.uniforms.uTime.value = t;
-      pr.trayCurtainMat.uniforms.uSpeed.value = liqDrive * (1 - 0.3 * p.hydraulicVis.weepIntensity);
-      pr.trayCurtainMat.uniforms.uWeepThin.value = p.hydraulicVis.weepIntensity;
-      pr.trayCurtainMat.uniforms.uOpacity.value = p.hydraulicVis.curtainOpacity;
+      pr.trayCurtainMat.uniforms.uPhase.value = mo.curtainShader;
+      pr.trayCurtainMat.uniforms.uSpeed.value = liqDrive * (1 - 0.3 * hv.weepIntensity);
+      pr.trayCurtainMat.uniforms.uWeepThin.value = hv.weepIntensity;
+      pr.trayCurtainMat.uniforms.uOpacity.value = hv.curtainOpacity;
     }
 
     const dcm = dcBackupInstRef.current;
     if (dcm) {
-      const showDc = showInternals && p.hydraulicVis.dcBackupVisible;
+      const showDc = showInternals && hv.dcBackupVisible;
       if (!showDc) {
         if (!dcWarmedRef.current) {
           if (showInternals) dcWarmedRef.current = true;
@@ -2519,9 +2597,9 @@ export const DistillationColumnModel = memo(function DistillationColumnModel({
     if (m) {
       m.visible = showInternals;
       if (runParticles) {
-        const riseSpan = p.hydraulicVis.vaporRiseSpan;
-        const entrainBoost = 1 + 0.45 * p.hydraulicVis.entrainmentIntensity;
-        const wobbleAmp = 0.011 + 0.014 * p.hydraulicVis.entrainmentIntensity;
+        const riseSpan = hv.vaporRiseSpan;
+        const entrainBoost = 1 + 0.45 * hv.entrainmentIntensity;
+        const wobbleAmp = 0.011 + 0.014 * hv.entrainmentIntensity;
         const fVapFrac = p.feedSplit.vaporFrac;
         const feedIdxZero = Math.max(0, Math.min(p.trayCount - 1, p.nf - 1));
         const feedFanY =
@@ -2534,7 +2612,7 @@ export const DistillationColumnModel = memo(function DistillationColumnModel({
 
         for (let i = 0; i < bCount; i++) {
           const b = bSeeds[i];
-          const u = (t * b.speed * vaporDrive + b.phase) % 1;
+          const u = (mo.vapPhase * b.speed + b.phase) % 1;
           if (b.kind === 'feed') {
             if (fVapFrac < 0.02) {
               dummy.position.set(0, 0, 0);
@@ -2573,7 +2651,7 @@ export const DistillationColumnModel = memo(function DistillationColumnModel({
           const sc = Math.sin(u * Math.PI) * b.size * (p.pinched ? 0.65 : entrainBoost);
           dummy.position.set(x, y, z);
           dummy.rotation.set(0, 0, 0);
-          dummy.scale.set(sc * 0.85, sc * (1.0 + 0.42 * p.hydraulicVis.entrainmentIntensity), sc * 0.85);
+          dummy.scale.set(sc * 0.85, sc * (1.0 + 0.42 * hv.entrainmentIntensity), sc * 0.85);
           dummy.updateMatrix();
           m.setMatrixAt(i, dummy.matrix);
         }
@@ -2595,7 +2673,7 @@ export const DistillationColumnModel = memo(function DistillationColumnModel({
 
         for (let i = 0; i < cCount; i++) {
           const seed = cSeeds[i];
-          const u = (t * seed.speed * liqDrive + seed.phase) % 1;
+          const u = (mo.liqPhase * seed.speed + seed.phase) % 1;
           let sc = Math.sin(u * Math.PI) * (p.pinched ? 0.68 : 1.0);
           dummy.rotation.set(0, 0, 0);
 
@@ -2631,7 +2709,7 @@ export const DistillationColumnModel = memo(function DistillationColumnModel({
     // 6. Sieve-deck weeping rain (0 pixels on boot pre-warm; 0 draw calls after boot unless weepRatio > 1.0)
     const wm = weepRainInstRef.current;
     if (wm) {
-      const showWeep = showInternals && p.hydraulicVis.weepActive;
+      const showWeep = showInternals && hv.weepActive;
       if (!showWeep) {
         if (!weepWarmedRef.current) {
           weepWarmedRef.current = true;
@@ -2649,14 +2727,13 @@ export const DistillationColumnModel = memo(function DistillationColumnModel({
         weepWarmedRef.current = true;
         wm.visible = true;
         if (runParticles) {
-          const wSpeed = p.hydraulicVis.weepSpeed;
-          const wLen = 0.72 + 0.85 * p.hydraulicVis.weepIntensity;
+          const wLen = 0.72 + 0.85 * hv.weepIntensity;
           const wSeeds = p.weepSeeds;
           const wCount = Math.min(p.activeWeepCount, wSeeds.length);
           wm.count = wCount;
           for (let i = 0; i < wCount; i++) {
             const w = wSeeds[i];
-            const u = (t * w.speed * wSpeed + w.phase) % 1;
+            const u = (mo.weepPhase * w.speed + w.phase) % 1;
             const baseTrayY = TRAY_TOP_Y - w.tray * p.traySpacing;
             const fanY = baseTrayY + (midIdx - w.tray) * 0.13 * u3;
             const dropSpan = (w.tray === p.trayCount - 1 ? 0.54 : 0.84) * p.traySpacing;

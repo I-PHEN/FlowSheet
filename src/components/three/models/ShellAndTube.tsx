@@ -17,6 +17,7 @@
 import { useEffect, useLayoutEffect, useMemo, useRef } from 'react';
 import * as THREE from 'three';
 import { type ThreeEvent, useFrame } from '@react-three/fiber';
+import { approach, easeState } from '@/lib/three/motion';
 import {
   createGhostMaterialSet,
   createGaugeDialTexture,
@@ -37,6 +38,9 @@ import type { StageProbeHit } from '@/lib/three/probe';
 import { useSafeDispose } from '@/lib/three/useDispose';
 
 const NO_RAYCAST: THREE.Object3D['raycast'] = () => null;
+
+/** Tube colours warm or cool through over about a second after a change. */
+const TUBE_EASE = { hot: 0.45, cold: 0.45, foul: 0.6 };
 
 // ---- Physical geometry constants (metres, Y-up, Z-axis; synced with spatialRegistry.ts) ----
 const AXIS_Y = 0.64;
@@ -839,6 +843,26 @@ export function ShellAndTubeModel({
   const scratchQuat = useMemo(() => new THREE.Quaternion(), []);
   const scratchColor = useMemo(() => new THREE.Color(), []);
   const flowPhaseRef = useRef(0);
+  const tubePhaseRef = useRef(0);
+  // Flow speeds and tube colours follow the solver through a short lag, so a
+  // step change (a mission, a preset) reads as the exchanger settling, not a cut.
+  const liveFlowRef = useRef({ vShell: hxState.vShellMs, vTube: hxState.vTubeMs });
+  const tubeTargetRef = useRef({
+    hot: hxState.axialTempsHot,
+    cold: hxState.axialTempsCold,
+    foul: hxState.foulingFactor,
+  });
+  useEffect(() => {
+    tubeTargetRef.current.hot = hxState.axialTempsHot;
+    tubeTargetRef.current.cold = hxState.axialTempsCold;
+    tubeTargetRef.current.foul = hxState.foulingFactor;
+  }, [hxState.axialTempsHot, hxState.axialTempsCold, hxState.foulingFactor]);
+  const tubeLiveRef = useRef({
+    hot: hxState.axialTempsHot.slice(),
+    cold: hxState.axialTempsCold.slice(),
+    foul: hxState.foulingFactor,
+  });
+  const paintTubesRef = useRef<() => void>(() => {});
 
   const axialTexRef = useRef<THREE.DataTexture | null>(null);
   const tubeMatRef = useRef<THREE.MeshStandardMaterial | null>(null);
@@ -879,42 +903,47 @@ export function ShellAndTubeModel({
     const mat = tubeMatRef.current;
     const data = tex.image.data as Uint8Array;
     const rgb: [number, number, number] = [200, 123, 78];
-    const tempsHot = hxState.axialTempsHot;
-    const tempsCold = hxState.axialTempsCold;
-    const foulNorm = clamp01((hxState.foulingFactor - 0.00015) / 0.00145);
+    const paint = () => {
+      const live = tubeLiveRef.current;
+      const tempsHot = live.hot;
+      const tempsCold = live.cold;
+      const foulNorm = clamp01((live.foul - 0.00015) / 0.00145);
 
-    for (let y = 0; y < 64; y++) {
-      const zNorm = 1 - y / 63;
-      if (colorMode === 'realistic') {
-        rgb[0] = 198;
-        rgb[1] = 122;
-        rgb[2] = 74;
-      } else if (colorMode === 'fouling') {
-        rgb[0] = Math.round(76 + (186 - 76) * foulNorm);
-        rgb[1] = Math.round(178 + (104 - 178) * foulNorm);
-        rgb[2] = Math.round(132 + (42 - 132) * foulNorm);
-      } else {
-        const fIdx = zNorm * Math.max(1, tempsHot.length - 1);
-        const i0 = Math.min(tempsHot.length - 1, Math.floor(fIdx));
-        const i1 = Math.min(tempsHot.length - 1, i0 + 1);
-        const frac = fIdx - i0;
-        const th = (tempsHot[i0] ?? 100) * (1 - frac) + (tempsHot[i1] ?? 100) * frac;
-        const tc = (tempsCold[i0] ?? 35) * (1 - frac) + (tempsCold[i1] ?? 35) * frac;
-        sampleTempColor(0.55 * th + 0.45 * tc, rgb);
+      for (let y = 0; y < 64; y++) {
+        const zNorm = 1 - y / 63;
+        if (colorMode === 'realistic') {
+          rgb[0] = 198;
+          rgb[1] = 122;
+          rgb[2] = 74;
+        } else if (colorMode === 'fouling') {
+          rgb[0] = Math.round(76 + (186 - 76) * foulNorm);
+          rgb[1] = Math.round(178 + (104 - 178) * foulNorm);
+          rgb[2] = Math.round(132 + (42 - 132) * foulNorm);
+        } else {
+          const fIdx = zNorm * Math.max(1, tempsHot.length - 1);
+          const i0 = Math.min(tempsHot.length - 1, Math.floor(fIdx));
+          const i1 = Math.min(tempsHot.length - 1, i0 + 1);
+          const frac = fIdx - i0;
+          const th = (tempsHot[i0] ?? 100) * (1 - frac) + (tempsHot[i1] ?? 100) * frac;
+          const tc = (tempsCold[i0] ?? 35) * (1 - frac) + (tempsCold[i1] ?? 35) * frac;
+          sampleTempColor(0.55 * th + 0.45 * tc, rgb);
+        }
+        data[y * 4] = rgb[0];
+        data[y * 4 + 1] = rgb[1];
+        data[y * 4 + 2] = rgb[2];
+        data[y * 4 + 3] = 255;
       }
-      data[y * 4] = rgb[0];
-      data[y * 4 + 1] = rgb[1];
-      data[y * 4 + 2] = rgb[2];
-      data[y * 4 + 3] = 255;
-    }
-    tex.needsUpdate = true;
+      tex.needsUpdate = true;
+      mat.roughness = colorMode === 'fouling' ? 0.55 + 0.25 * foulNorm : 0.28;
+    };
+    paintTubesRef.current = paint;
+    paint();
     mat.metalness = colorMode === 'realistic' ? 0.86 : colorMode === 'fouling' ? 0.35 : 0.42;
-    mat.roughness = colorMode === 'fouling' ? 0.55 + 0.25 * foulNorm : 0.28;
 
     if (tubeRef.current) {
       tubeRef.current.material = ghostBundle ? mats.ghostSteel : mat;
     }
-  }, [colorMode, ghostBundle, hxState, mats.ghostSteel]);
+  }, [colorMode, ghostBundle, mats.ghostSteel]);
 
   // Populate instanced studs & tubes
   useLayoutEffect(() => {
@@ -1055,6 +1084,13 @@ export function ShellAndTubeModel({
     );
     const { u1, u2, u3 } = computeTeardownFactors(smoothExplodeRef.current);
 
+    if (easeState(tubeLiveRef.current, tubeTargetRef.current, TUBE_EASE, dt)) {
+      paintTubesRef.current();
+    }
+    const liveFlow = liveFlowRef.current;
+    liveFlow.vShell = approach(liveFlow.vShell, hxState.vShellMs, 0.6, dt);
+    liveFlow.vTube = approach(liveFlow.vTube, hxState.vTubeMs, 0.6, dt);
+
     if (headGroupRef.current) {
       headGroupRef.current.position.set(0, AXIS_Y, HEAD_FLANGE_OUTER_Z + 0.38 * u1);
     }
@@ -1101,10 +1137,15 @@ export function ShellAndTubeModel({
 
     if (!flowActive && !isWarmup) return;
 
+    // Each side integrates its own phase: shell darts move with v_shell, tube darts with v_tube
     flowPhaseRef.current =
-      (flowPhaseRef.current + dt * Math.max(0.25, hxState.vShellMs * 0.72)) % 1000;
+      (flowPhaseRef.current + dt * Math.max(0.25, liveFlow.vShell * 0.72)) % 1000;
+    tubePhaseRef.current =
+      (tubePhaseRef.current +
+        dt * Math.max(0.25, liveFlow.vShell * 0.72) * Math.max(0.55, Math.min(2.2, liveFlow.vTube * 0.95))) %
+      1000;
     const shellPhase = flowPhaseRef.current;
-    const tubePhase = shellPhase * Math.max(0.55, Math.min(2.2, hxState.vTubeMs * 0.95));
+    const tubePhase = tubePhaseRef.current;
     const zPull = bundleGroupRef.current ? bundleGroupRef.current.position.z : 0;
 
     // 1) Shell-side hot serpentine cross-flow darts riding shellCurve through baffle windows
