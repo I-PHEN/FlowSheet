@@ -15,22 +15,26 @@ import {
 } from 'lucide-react';
 import { C } from '@/lib/design/tokens';
 import { resolveProvenanceEntries } from '@/lib/distillation/knowledge';
-import type {
-  AutopsyCase,
-  DistillationInput,
-  DistillationResult,
+import {
+  DEFAULT_TRAY_DESIGN,
+  type AutopsyCase,
+  type DistillationInput,
+  type DistillationResult,
 } from '@/lib/distillation/schema';
 import { TIER_STYLE } from './LabTypes';
 import { OperateSlider } from './OperateSlider';
+import { MathText } from '@/components/ui/MathText';
 
 const ROOT_CAUSE_OPTIONS: Array<{
-  field: AutopsyCase['hiddenFaultField'];
+  id: string;
   label: string;
 }> = [
-  { field: 'refluxRatio', label: 'Reflux return control valve slipped (low R)' },
-  { field: 'feedTempC', label: 'Feed preheater E-101 tripped (subcooled feed)' },
-  { field: 'feedStage', label: 'Feed nozzle switched to wrong tray height' },
-  { field: 'zFeed', label: 'Upstream feed benzene composition turned lean' },
+  { id: 'refluxRatio', label: 'Reflux return control valve slipped (low R)' },
+  { id: 'feedTempC', label: 'Feed preheater E-101 tripped (subcooled feed)' },
+  { id: 'feedStage', label: 'Feed nozzle switched to wrong tray height' },
+  { id: 'zFeed', label: 'Upstream feed benzene composition turned lean' },
+  { id: 'flooding_overload', label: 'High throughput & reflux pushed trays past Fair flooding limit' },
+  { id: 'weeping_turndown', label: 'Low turndown vapor velocity dropped below Eduljee weep limit' },
 ];
 
 export interface AutopsyPanelProps {
@@ -71,7 +75,7 @@ export function AutopsyPanel({
   aiHighlightedFields,
 }: AutopsyPanelProps) {
   const [diagnosedFieldByCase, setDiagnosedFieldByCase] = useState<
-    Record<string, AutopsyCase['hiddenFaultField'] | undefined>
+    Record<string, string | undefined>
   >({});
 
   const activeCase = useMemo(
@@ -86,20 +90,62 @@ export function AutopsyPanel({
     Math.abs(result.inputs.feedTempC - input.feedTempC) < 1e-6 &&
     Math.abs(result.inputs.zFeed - input.zFeed) < 1e-6 &&
     Math.abs(result.inputs.feedFlow - input.feedFlow) < 1e-6 &&
+    Math.abs(
+      (result.inputs.columnDiameterM ?? DEFAULT_TRAY_DESIGN.columnDiameterM) -
+        (input.columnDiameterM ?? DEFAULT_TRAY_DESIGN.columnDiameterM),
+    ) < 1e-4 &&
+    Math.abs(
+      (result.inputs.traySpacingM ?? DEFAULT_TRAY_DESIGN.traySpacingM) -
+        (input.traySpacingM ?? DEFAULT_TRAY_DESIGN.traySpacingM),
+    ) < 1e-4 &&
+    Math.abs(
+      (result.inputs.weirHeightM ?? DEFAULT_TRAY_DESIGN.weirHeightM) -
+        (input.weirHeightM ?? DEFAULT_TRAY_DESIGN.weirHeightM),
+    ) < 1e-4 &&
+    Math.abs(
+      (result.inputs.holeAreaFrac ?? DEFAULT_TRAY_DESIGN.holeAreaFrac) -
+        (input.holeAreaFrac ?? DEFAULT_TRAY_DESIGN.holeAreaFrac),
+    ) < 1e-4 &&
     result.inputs.stages === input.stages &&
     result.inputs.feedStage === input.feedStage;
 
+  const maxFloodFrac = Math.max(
+    result.hydraulics.maxJetFloodFrac,
+    result.hydraulics.maxDowncomerBackupFrac,
+  );
   const xDMet = activeCase ? result.feasible && result.xD >= activeCase.recoveryTarget.minXD : false;
   const xBMet = activeCase ? result.feasible && result.xB <= activeCase.recoveryTarget.maxXB : false;
   const qrMet = activeCase
     ? activeCase.recoveryTarget.maxQrMW == null || result.QrMW <= activeCase.recoveryTarget.maxQrMW
     : false;
+  const floodMet = activeCase
+    ? activeCase.recoveryTarget.maxFloodFrac == null ||
+      maxFloodFrac <= activeCase.recoveryTarget.maxFloodFrac
+    : false;
+  const weepMet = activeCase
+    ? activeCase.recoveryTarget.maxWeepRatio == null ||
+      result.hydraulics.maxWeepRatio <= activeCase.recoveryTarget.maxWeepRatio
+    : false;
   const zFeedKept =
     activeCase && activeCase.id === 'case_04_lean_feed_balance'
       ? Math.abs(input.zFeed - activeCase.faultyInput.zFeed) < 0.02
       : true;
+  const feedFlowKept =
+    activeCase && activeCase.id === 'case_06_tray_weeping'
+      ? Math.abs(input.feedFlow - activeCase.faultyInput.feedFlow) < 5
+      : true;
 
-  const isRecovered = Boolean(activeCase && resultMatchesInput && xDMet && xBMet && qrMet && zFeedKept);
+  const isRecovered = Boolean(
+    activeCase &&
+      resultMatchesInput &&
+      xDMet &&
+      xBMet &&
+      qrMet &&
+      floodMet &&
+      weepMet &&
+      zFeedKept &&
+      feedFlowKept,
+  );
   const alreadySolved = Boolean(activeCase && solvedIds.includes(activeCase.id));
 
   useEffect(() => {
@@ -179,11 +225,13 @@ export function AutopsyPanel({
     );
   }
 
+  const expectedFaultOptionId = activeCase.faultOptionId ?? activeCase.hiddenFaultField;
   const chosenFault = diagnosedFieldByCase[activeCase.id];
-  const faultCorrect = chosenFault === activeCase.hiddenFaultField;
+  const faultCorrect = chosenFault === expectedFaultOptionId;
   const visibleClues = activeCase.clues.slice(0, revealedClueCount);
   const provenance = resolveProvenanceEntries(activeCase.provenanceIds);
   const lockedZFeed = activeCase.id === 'case_04_lean_feed_balance';
+  const lockedFeedFlow = activeCase.id === 'case_06_tray_weeping';
 
   return (
     <div className="space-y-3.5">
@@ -243,7 +291,7 @@ export function AutopsyPanel({
         <div className="mt-2.5 space-y-1 rounded-xl border p-2.5 font-mono text-[10.5px]" style={{ borderColor: C.glassBorder, backgroundColor: C.bgElevated }}>
           <div className="flex items-center justify-between">
             <span style={{ color: C.textSecondary }}>
-              Distillate xD ≥ {(activeCase.recoveryTarget.minXD * 100).toFixed(0)}%
+              <MathText text={`Distillate xD ≥ ${(activeCase.recoveryTarget.minXD * 100).toFixed(0)}%`} />
             </span>
             <strong style={{ color: xDMet ? C.statusSuccess : C.statusError }}>
               {(result.xD * 100).toFixed(1)}% {xDMet ? '✓' : '✗'}
@@ -251,7 +299,7 @@ export function AutopsyPanel({
           </div>
           <div className="flex items-center justify-between">
             <span style={{ color: C.textSecondary }}>
-              Bottoms xB ≤ {(activeCase.recoveryTarget.maxXB * 100).toFixed(0)}%
+              <MathText text={`Bottoms xB ≤ ${(activeCase.recoveryTarget.maxXB * 100).toFixed(0)}%`} />
             </span>
             <strong style={{ color: xBMet ? C.statusSuccess : C.statusError }}>
               {(result.xB * 100).toFixed(2)}% {xBMet ? '✓' : '✗'}
@@ -260,10 +308,30 @@ export function AutopsyPanel({
           {activeCase.recoveryTarget.maxQrMW != null && (
             <div className="flex items-center justify-between">
               <span style={{ color: C.textSecondary }}>
-                Reboiler Qr ≤ {activeCase.recoveryTarget.maxQrMW.toFixed(1)} MW
+                <MathText text={`Reboiler Qr ≤ ${activeCase.recoveryTarget.maxQrMW.toFixed(1)} MW`} />
               </span>
               <strong style={{ color: qrMet ? C.statusSuccess : C.statusError }}>
                 {result.QrMW.toFixed(2)} MW {qrMet ? '✓' : '✗'}
+              </strong>
+            </div>
+          )}
+          {activeCase.recoveryTarget.maxFloodFrac != null && (
+            <div className="flex items-center justify-between">
+              <span style={{ color: C.textSecondary }}>
+                Max Flood ≤ {(activeCase.recoveryTarget.maxFloodFrac * 100).toFixed(0)}%
+              </span>
+              <strong style={{ color: floodMet ? C.statusSuccess : C.statusError }}>
+                {(maxFloodFrac * 100).toFixed(0)}% {floodMet ? '✓' : '✗'}
+              </strong>
+            </div>
+          )}
+          {activeCase.recoveryTarget.maxWeepRatio != null && (
+            <div className="flex items-center justify-between">
+              <span style={{ color: C.textSecondary }}>
+                Weep Ratio ≤ {activeCase.recoveryTarget.maxWeepRatio.toFixed(2)}×
+              </span>
+              <strong style={{ color: weepMet ? C.statusSuccess : C.statusError }}>
+                {result.hydraulics.maxWeepRatio.toFixed(2)}× {weepMet ? '✓' : '✗'}
               </strong>
             </div>
           )}
@@ -335,7 +403,7 @@ export function AutopsyPanel({
                   </button>
                 </div>
                 <p className="mt-1 leading-snug" style={{ color: C.textSecondary }}>
-                  {clue.clueText}
+                  <MathText text={clue.clueText} />
                 </p>
               </div>
             ))}
@@ -353,14 +421,14 @@ export function AutopsyPanel({
         </div>
         <div className="mt-2 space-y-1.5">
           {ROOT_CAUSE_OPTIONS.map((opt) => {
-            const selected = chosenFault === opt.field;
-            const right = selected && opt.field === activeCase.hiddenFaultField;
+            const selected = chosenFault === opt.id;
+            const right = selected && opt.id === expectedFaultOptionId;
             return (
               <button
-                key={opt.field}
+                key={opt.id}
                 type="button"
                 onClick={() =>
-                  setDiagnosedFieldByCase((prev) => ({ ...prev, [activeCase.id]: opt.field }))
+                  setDiagnosedFieldByCase((prev) => ({ ...prev, [activeCase.id]: opt.id }))
                 }
                 className="focus-ring flex w-full items-center gap-2 rounded-xl border px-2.5 py-2 text-left text-[11.5px]"
                 style={{
@@ -394,7 +462,7 @@ export function AutopsyPanel({
 
         {chosenFault && !faultCorrect && (
           <p className="mt-2 text-[11px]" style={{ color: C.statusError }}>
-            Not quite — compare current duties, Q_r, q, and Feed Tray against the pinned baseline.
+            <MathText text="Not quite — compare current duties, Q_r, q, and Feed Tray against the pinned baseline." />
           </p>
         )}
         {faultCorrect && (
@@ -402,7 +470,8 @@ export function AutopsyPanel({
             className="mt-2 rounded-xl border px-2.5 py-2 text-[11.5px] leading-snug"
             style={{ borderColor: 'rgba(22, 101, 52, 0.35)', backgroundColor: 'rgba(22, 101, 52, 0.08)', color: C.textPrimary }}
           >
-            <strong>Confirmed Fault:</strong> {activeCase.faultLabel}. {activeCase.faultDiagnosis}
+            <strong>Confirmed Fault:</strong> {activeCase.faultLabel}.{' '}
+            <MathText text={activeCase.faultDiagnosis} />
           </div>
         )}
       </div>
@@ -434,9 +503,14 @@ export function AutopsyPanel({
 
         <div className="mt-3 space-y-3">
           <OperateSlider
-            label="Reflux ratio R"
+            label={<MathText text="Reflux ratio R" mode="equation" />}
+            ariaLabel="Reflux ratio R"
             value={input.refluxRatio}
-            unit="L/D"
+            unit={
+              <>
+                <i className="italic">L</i>/<i className="italic">D</i>
+              </>
+            }
             min={0.3}
             max={7.5}
             step={0.05}
@@ -445,7 +519,12 @@ export function AutopsyPanel({
             aiHighlighted={aiHighlightedFields?.has('refluxRatio')}
           />
           <OperateSlider
-            label="Distillate split D/F"
+            label={
+              <>
+                Distillate split <i className="italic">D</i>/<i className="italic">F</i>
+              </>
+            }
+            ariaLabel="Distillate split D/F"
             value={input.distillateFrac}
             unit="frac"
             min={0.15}
@@ -478,7 +557,8 @@ export function AutopsyPanel({
             aiHighlighted={aiHighlightedFields?.has('feedStage')}
           />
           <OperateSlider
-            label="Feed benzene zF"
+            label={<MathText text="Feed benzene z_F" />}
+            ariaLabel="Feed benzene z_F"
             value={input.zFeed}
             unit="mol %"
             min={0.15}
@@ -489,6 +569,24 @@ export function AutopsyPanel({
             lockedBadge={lockedZFeed ? 'UPSTREAM FIXED' : undefined}
             onChange={(v) => onInputChange({ ...input, zFeed: v })}
             aiHighlighted={aiHighlightedFields?.has('zFeed')}
+          />
+          <OperateSlider
+            label={
+              <>
+                Feed flow <i className="italic">F</i>
+              </>
+            }
+            ariaLabel="Feed flow F"
+            value={input.feedFlow}
+            unit="kmol/h"
+            min={100}
+            max={1200}
+            step={10}
+            fmt={(v) => v.toFixed(0)}
+            disabled={lockedFeedFlow}
+            lockedBadge={lockedFeedFlow ? 'TURNDOWN FIXED' : undefined}
+            onChange={(v) => onInputChange({ ...input, feedFlow: v })}
+            aiHighlighted={aiHighlightedFields?.has('feedFlow')}
           />
         </div>
       </div>
@@ -507,7 +605,7 @@ export function AutopsyPanel({
             COLUMN RESCUED · POST-MORTEM DEBRIEF
           </div>
           <p className="mt-1.5 text-[12px] leading-relaxed" style={{ color: C.textPrimary }}>
-            {activeCase.postMortem}
+            <MathText text={activeCase.postMortem} />
           </p>
           <div className="mt-2.5 flex flex-wrap gap-1">
             {provenance.map((p) => {

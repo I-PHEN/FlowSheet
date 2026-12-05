@@ -1,8 +1,12 @@
 import { I, N_SP, SP, SPECIES, type Moles } from '@/lib/engine/species';
 import { prEnthalpyDep, prFugacityBinary } from '@/lib/engine/pr';
 import { enthalpyRate, fracs, total } from '@/lib/engine/thermo';
-import { flashPT } from '@/lib/engine/flash';
 import provenanceCatalogJson from '@/data/distillation/provenance.json';
+import {
+  buildInfeasibleHydraulics,
+  resolveTrayDesign,
+  solveColumnHydraulics,
+} from './hydraulics';
 import type {
   DistillationInput,
   DistillationResult,
@@ -55,10 +59,11 @@ function kPairPR(
   xLight: number,
   T: number,
   P: number,
+  tol = 1e-7,
 ): [number, number] {
   const xH = 1 - xLight;
   let [kL, kH] = wilsonKPair(iLight, iHeavy, T, P);
-  for (let it = 0; it < 10; it++) {
+  for (let it = 0; it < 9; it++) {
     const yL = kL * xLight;
     const yH = kH * xH;
     const sy = yL + yH;
@@ -68,7 +73,7 @@ function kPairPR(
     const [flL, flH] = prFugacityBinary(iLight, iHeavy, xLight, T, P, 'liquid');
     const kLn = Math.exp(flL - fvL);
     const kHn = Math.exp(flH - fvH);
-    const done = Math.abs(kLn / kL - 1) < 1e-9 && Math.abs(kHn / kH - 1) < 1e-9;
+    const done = Math.abs(kLn / kL - 1) < tol && Math.abs(kHn / kH - 1) < tol;
     kL = kLn;
     kH = kHn;
     if (done) break;
@@ -128,11 +133,13 @@ function bubbleTPair(
     return Math.log(Math.max(1e-30, kL * xLight + kH * (1 - xLight)));
   };
   let T0 = TGuess ?? wilsonBubbleT(iLight, iHeavy, xLight, P);
-  let T1 = T0 < 735 ? T0 + 1.5 : T0 - 1.5;
   let f0 = fBubble(T0);
+  if (Math.abs(f0) < 1e-6) return T0;
+  // Clausius slope d(ln sum k_i x_i)/dT ≈ +0.031 K^-1 for aromatic hydrocarbons
+  let T1 = Math.max(180, Math.min(720, T0 - Math.max(-25, Math.min(25, f0 / 0.031))));
   let f1 = fBubble(T1);
-  for (let k = 0; k < 10; k++) {
-    if (Math.abs(f1) < 1e-8 || Math.abs(T1 - T0) < 1e-6) return T1;
+  for (let k = 0; k < 8; k++) {
+    if (Math.abs(f1) < 1e-6 || Math.abs(T1 - T0) < 1e-5) return T1;
     const df = f1 - f0;
     if (Math.abs(df) < 1e-14) break;
     const step = Math.max(-25, Math.min(25, (-f1 * (T1 - T0)) / df));
@@ -142,11 +149,11 @@ function bubbleTPair(
     T1 = T2;
     f1 = fBubble(T1);
   }
-  if (Math.abs(f1) < 1e-6) return T1;
+  if (Math.abs(f1) < 1e-5) return T1;
 
   let lo = 200;
   let hi = 700;
-  for (let k = 0; k < 48; k++) {
+  for (let k = 0; k < 44; k++) {
     const mid = 0.5 * (lo + hi);
     if (fBubble(mid) > 0) hi = mid;
     else lo = mid;
@@ -166,11 +173,13 @@ function dewTPair(
     return Math.log(Math.max(1e-30, yLight / kL + (1 - yLight) / kH));
   };
   let T0 = TGuess ?? wilsonDewT(iLight, iHeavy, yLight, P);
-  let T1 = T0 < 735 ? T0 + 1.5 : T0 - 1.5;
   let f0 = fDew(T0);
+  if (Math.abs(f0) < 1e-6) return T0;
+  // Clausius slope d(ln sum y_i/k_i)/dT ≈ -0.031 K^-1
+  let T1 = Math.max(180, Math.min(720, T0 + Math.max(-25, Math.min(25, f0 / 0.031))));
   let f1 = fDew(T1);
-  for (let k = 0; k < 10; k++) {
-    if (Math.abs(f1) < 1e-8 || Math.abs(T1 - T0) < 1e-6) return T1;
+  for (let k = 0; k < 8; k++) {
+    if (Math.abs(f1) < 1e-6 || Math.abs(T1 - T0) < 1e-5) return T1;
     const df = f1 - f0;
     if (Math.abs(df) < 1e-14) break;
     const step = Math.max(-25, Math.min(25, (-f1 * (T1 - T0)) / df));
@@ -180,16 +189,87 @@ function dewTPair(
     T1 = T2;
     f1 = fDew(T1);
   }
-  if (Math.abs(f1) < 1e-6) return T1;
+  if (Math.abs(f1) < 1e-5) return T1;
 
   let lo = 200;
   let hi = 700;
-  for (let k = 0; k < 48; k++) {
+  for (let k = 0; k < 44; k++) {
     const mid = 0.5 * (lo + hi);
     if (fDew(mid) > 0) lo = mid;
     else hi = mid;
   }
   return 0.5 * (lo + hi);
+}
+
+function binaryFeedFlashPT(
+  iLight: number,
+  iHeavy: number,
+  F: number,
+  zL: number,
+  T: number,
+  P: number,
+  Tbub: number,
+  Tdew: number,
+): { twoPhase: boolean; beta: number; vapor: Moles; liquid: Moles } {
+  if (T <= Tbub + 1e-6) {
+    return { twoPhase: false, beta: 0, vapor: binaryMoles(0, zL, iLight, iHeavy), liquid: binaryMoles(F, zL, iLight, iHeavy) };
+  }
+  if (T >= Tdew - 1e-6) {
+    return { twoPhase: false, beta: 1, vapor: binaryMoles(F, zL, iLight, iHeavy), liquid: binaryMoles(0, zL, iLight, iHeavy) };
+  }
+  const zH = 1 - zL;
+  let [kL, kH] = wilsonKPair(iLight, iHeavy, T, P);
+  let beta = 0.5;
+  for (let it = 0; it < 24; it++) {
+    const dL = kL - 1;
+    const dH = kH - 1;
+    if (zL * dL + zH * dH <= 0) {
+      beta = 0;
+      break;
+    }
+    if (zL * dL / kL + zH * dH / kH >= 0) {
+      beta = 1;
+      break;
+    }
+    const betaNew = -(zL * dL + zH * dH) / (dL * dH);
+    const step = it === 0 ? betaNew - beta : 0.9 * (betaNew - beta);
+    beta = Math.max(0, Math.min(1, beta + step));
+    const xL = zL / (1 + beta * dL);
+    const xH = zH / (1 + beta * dH);
+    const yL = kL * xL;
+    const yH = kH * xH;
+    const sy = yL + yH;
+    const [fvL, fvH] = prFugacityBinary(iLight, iHeavy, yL / sy, T, P, 'vapor');
+    const [flL, flH] = prFugacityBinary(iLight, iHeavy, xL / (xL + xH), T, P, 'liquid');
+    const kLn = Math.exp(flL - fvL);
+    const kHn = Math.exp(flH - fvH);
+    const done = Math.abs(kLn / kL - 1) < 1e-9 && Math.abs(kHn / kH - 1) < 1e-9;
+    kL = kLn;
+    kH = kHn;
+    if (done) break;
+  }
+  if (beta <= 0 || beta >= 1) {
+    return {
+      twoPhase: false,
+      beta: beta <= 0 ? 0 : 1,
+      vapor: binaryMoles(beta >= 1 ? F : 0, zL, iLight, iHeavy),
+      liquid: binaryMoles(beta <= 0 ? F : 0, zL, iLight, iHeavy),
+    };
+  }
+  const dL = kL - 1;
+  const dH = kH - 1;
+  const xlL = zL / (1 + beta * dL);
+  const xlH = zH / (1 + beta * dH);
+  const sx = xlL + xlH;
+  const yvL = kL * xlL;
+  const yvH = kH * xlH;
+  const sy = yvL + yvH;
+  return {
+    twoPhase: true,
+    beta,
+    liquid: binaryMoles(F * (1 - beta), xlL / sx, iLight, iHeavy),
+    vapor: binaryMoles(F * beta, yvL / sy, iLight, iHeavy),
+  };
 }
 
 function hMol(n: Moles, T: number, P: number, phase: 'vapor' | 'liquid'): number {
@@ -260,9 +340,13 @@ function evaluateBidirectional(
     Vbar: number;
     N: number;
     nf: number;
+    alpha: number;
+    rectEfficiency?: number;
+    stripEfficiency?: number;
     yEq: (x: number) => number;
     xEq: (y: number) => number;
   },
+  collectProfile = true,
 ): {
   h: number;
   reversed: boolean;
@@ -272,19 +356,47 @@ function evaluateBidirectional(
   stripX: number[];
   stripY: number[];
 } {
-  const { F, zF, D, B, R, Lbar, Vbar, N, nf, yEq, xEq } = params;
+  const { F, zF, D, B, R, Lbar, Vbar, N, nf, alpha, yEq, xEq } = params;
+  const Er = params.rectEfficiency ?? 1;
+  const Es = params.stripEfficiency ?? 1;
+  const K = alpha - 1;
   const xB = (F * zF - D * xD) / B;
   const mR = R / (R + 1);
   const bR = xD / (R + 1);
 
-  // 1. Rectifying top-down: stages 1 .. nf - 1
+  // 1. Rectifying top-down: stages 1 .. nf - 1 with optional Murphree efficiency Er
   const rectX: number[] = [];
   const rectY: number[] = [];
   let y = xD;
   for (let s = 1; s < nf; s++) {
-    const x = xEq(y);
-    rectX.push(x);
-    rectY.push(y);
+    let x: number;
+    if (Er >= 0.999999) {
+      x = xEq(y);
+    } else {
+      const a1 = (1 - Er) * mR;
+      const c1 = (1 - Er) * bR - y;
+      if (c1 >= 0) {
+        return { h: -1 - xB, reversed: false, undershot: true, rectX, rectY, stripX: [], stripY: [] };
+      }
+      const aq = a1 * K;
+      const bq = a1 + c1 * K + Er * alpha;
+      const cq = c1;
+      const sq = Math.sqrt(Math.max(0, bq * bq - 4 * aq * cq));
+      if (aq <= 1e-15) {
+        x = -cq / Math.max(1e-12, bq);
+      } else {
+        x = bq >= 0 ? (-2 * cq) / (bq + sq) : (-bq + sq) / (2 * aq);
+      }
+      if (!Number.isFinite(x) || x < 0 || x > 1) {
+        return x > 1
+          ? { h: 1 + (xD - zF), reversed: true, undershot: false, rectX, rectY, stripX: [], stripY: [] }
+          : { h: -1 - xB, reversed: false, undershot: true, rectX, rectY, stripX: [], stripY: [] };
+      }
+    }
+    if (collectProfile) {
+      rectX.push(x);
+      rectY.push(y);
+    }
     const yNext = mR * x + bR;
     if (yNext > y + 1e-15) {
       return { h: 1 + (xD - zF), reversed: true, undershot: false, rectX, rectY, stripX: [], stripY: [] };
@@ -296,14 +408,16 @@ function evaluateBidirectional(
   }
   const yNfTop = y;
 
-  // 2. Stripping bottom-up: stages N down to nf
+  // 2. Stripping bottom-up: stages N down to nf (partial reboiler E_N = 1.0, trays E_s = Es)
   const stripCount = N - nf + 1;
-  const stripX = new Array<number>(stripCount);
-  const stripY = new Array<number>(stripCount);
+  const stripX = collectProfile ? new Array<number>(stripCount) : [];
+  const stripY = collectProfile ? new Array<number>(stripCount) : [];
   let xCur = xB;
   let yCur = yEq(xCur);
-  stripX[stripCount - 1] = xCur;
-  stripY[stripCount - 1] = yCur;
+  if (collectProfile) {
+    stripX[stripCount - 1] = xCur;
+    stripY[stripCount - 1] = yCur;
+  }
   for (let idx = stripCount - 2; idx >= 0; idx--) {
     const xPrev = (Vbar * yCur + B * xB) / Lbar;
     if (xPrev >= 1) {
@@ -313,11 +427,14 @@ function evaluateBidirectional(
       return { h: 1 + (xD - zF), reversed: true, undershot: false, rectX, rectY, stripX, stripY };
     }
     xCur = xPrev;
-    yCur = yEq(xCur);
-    stripX[idx] = xCur;
-    stripY[idx] = yCur;
+    const yEqCur = yEq(xCur);
+    yCur = Es >= 0.999999 ? yEqCur : (1 - Es) * yCur + Es * yEqCur;
+    if (collectProfile) {
+      stripX[idx] = xCur;
+      stripY[idx] = yCur;
+    }
   }
-  const yNfBot = stripY[0];
+  const yNfBot = yCur;
 
   return {
     h: yNfTop - yNfBot,
@@ -330,19 +447,26 @@ function evaluateBidirectional(
   };
 }
 
-function solveRatingXD(params: {
-  F: number;
-  zF: number;
-  D: number;
-  B: number;
-  R: number;
-  Lbar: number;
-  Vbar: number;
-  N: number;
-  nf: number;
-  yEq: (x: number) => number;
-  xEq: (y: number) => number;
-}): {
+function solveRatingXD(
+  params: {
+    F: number;
+    zF: number;
+    D: number;
+    B: number;
+    R: number;
+    Lbar: number;
+    Vbar: number;
+    N: number;
+    nf: number;
+    alpha: number;
+    rectEfficiency?: number;
+    stripEfficiency?: number;
+    yEq: (x: number) => number;
+    xEq: (y: number) => number;
+  },
+  maxIters = 64,
+  collectProfile = true,
+): {
   xD: number;
   residual: number;
   converged: boolean;
@@ -356,79 +480,70 @@ function solveRatingXD(params: {
   let lo = xDMin + 1e-13;
   let hi = xDMax - 1e-13;
   if (hi <= lo) {
-    const ev = evaluateBidirectional(xDMin, params);
+    const ev = evaluateBidirectional(xDMin, params, collectProfile);
     return { xD: xDMin, residual: Math.abs(ev.h), converged: false, rectX: ev.rectX, rectY: ev.rectY, stripX: ev.stripX, stripY: ev.stripY };
   }
 
   let mid = 0.5 * (lo + hi);
-  let fMid = evaluateBidirectional(mid, params);
-  for (let iter = 0; iter < 84; iter++) {
+  for (let iter = 0; iter < maxIters; iter++) {
     mid = 0.5 * (lo + hi);
     if (mid === lo || mid === hi) break;
-    fMid = evaluateBidirectional(mid, params);
-    if (!fMid.reversed && !fMid.undershot && Math.abs(fMid.h) < 1e-14) {
-      return {
-        xD: mid,
-        residual: Math.abs(fMid.h),
-        converged: true,
-        rectX: fMid.rectX,
-        rectY: fMid.rectY,
-        stripX: fMid.stripX,
-        stripY: fMid.stripY,
-      };
+    const fMid = evaluateBidirectional(mid, params, false);
+    if (!fMid.reversed && !fMid.undershot && Math.abs(fMid.h) < 1e-13) {
+      break;
     }
     if (fMid.h < 0) lo = mid;
     else hi = mid;
   }
-  fMid = evaluateBidirectional(mid, params);
+  const fin = evaluateBidirectional(mid, params, collectProfile);
   return {
     xD: mid,
-    residual: Math.abs(fMid.h),
-    converged: !fMid.reversed && !fMid.undershot && Math.abs(fMid.h) < 1e-6,
-    rectX: fMid.rectX,
-    rectY: fMid.rectY,
-    stripX: fMid.stripX,
-    stripY: fMid.stripY,
+    residual: Math.abs(fin.h),
+    converged: !fin.reversed && !fin.undershot && Math.abs(fin.h) < 1e-6,
+    rectX: fin.rectX,
+    rectY: fin.rectY,
+    stripX: fin.stripX,
+    stripY: fin.stripY,
   };
 }
 
 const SOLVER_CACHE_MAX = 48;
 const solverCache = new Map<string, DistillationResult>();
 
-export function solveDistillation(input: DistillationInput): DistillationResult {
-  const N = Math.round(input.stages);
-  const nf = Math.max(2, Math.min(N - 1, Math.round(input.feedStage)));
-  const F = input.feedFlow;
-  const zF = input.zFeed;
-  const TFeed = input.feedTempC + 273.15;
-  const PtopBar = input.feedPressureBar;
+interface FeedThermoEntry {
+  Tbub: number;
+  Tdew: number;
+  alpha: number;
+  q: number;
+  hFeed: number;
+}
+
+const FEED_CACHE_MAX = 16;
+const feedVleCache = new Map<string, FeedThermoEntry>();
+
+function getFeedThermodynamics(
+  iLight: number,
+  iHeavy: number,
+  zF: number,
+  feedTempC: number,
+  PtopBar: number,
+): FeedThermoEntry {
+  const feedKey = `${zF}|${feedTempC}|${PtopBar}`;
+  const hit = feedVleCache.get(feedKey);
+  if (hit) return hit;
+
+  const TFeed = feedTempC + 273.15;
   const Ptop = PtopBar * 1e5;
-  const PbotBar = PtopBar + COLUMN_DP_BAR;
-  const Pbot = PbotBar * 1e5;
-  const df = input.distillateFrac;
-  const R = input.refluxRatio;
-
-  const cacheKey = `${F}|${zF}|${input.feedTempC}|${PtopBar}|${df}|${R}|${N}|${nf}`;
-  const cached = solverCache.get(cacheKey);
-  if (cached) return cached;
-
-  const iLight = I.C6H6;
-  const iHeavy = I.C7H8;
-  const nFeed = binaryMoles(F, zF, iLight, iHeavy);
-
-  // Relative volatility & feed thermal quality via Peng-Robinson EOS
   const Tbub = bubbleTPair(iLight, iHeavy, zF, Ptop);
   const Tdew = dewTPair(iLight, iHeavy, zF, Ptop);
   const [kLb, kHb] = kPairPR(iLight, iHeavy, zF, Tbub, Ptop);
   const alpha = Math.max(1.05, kLb / kHb);
-  const yEq = (x: number) => (alpha * x) / (1 + (alpha - 1) * x);
-  const xEq = (y: number) => y / Math.max(1e-12, alpha - (alpha - 1) * y);
 
-  const fl = flashPT(nFeed, TFeed, Ptop);
+  const fl = binaryFeedFlashPT(iLight, iHeavy, 1, zF, TFeed, Ptop, Tbub, Tdew);
+  const nUnit = binaryMoles(1, zF, iLight, iHeavy);
   const lambda = Math.max(
     5e3,
-    hMol(binaryMoles(1, zF, iLight, iHeavy), Tbub, Ptop, 'vapor') -
-      hMol(binaryMoles(1, zF, iLight, iHeavy), Tbub, Ptop, 'liquid'),
+    hMol(nUnit, Tbub, Ptop, 'vapor') - hMol(nUnit, Tbub, Ptop, 'liquid'),
   );
   const cpF = cpPair(iLight, iHeavy, zF);
   let q: number;
@@ -439,6 +554,58 @@ export function solveDistillation(input: DistillationInput): DistillationResult 
   } else {
     q = -(cpF * Math.max(0, TFeed - Tdew)) / lambda;
   }
+
+  const hFeed = fl.twoPhase
+    ? fl.beta * hMol(fl.vapor, TFeed, Ptop, 'vapor') +
+      (1 - fl.beta) * hMol(fl.liquid, TFeed, Ptop, 'liquid')
+    : hMol(nUnit, TFeed, Ptop, fl.beta === 0 ? 'liquid' : 'vapor');
+
+  const entry: FeedThermoEntry = { Tbub, Tdew, alpha, q, hFeed };
+  if (feedVleCache.size >= FEED_CACHE_MAX) {
+    const oldest = feedVleCache.keys().next().value;
+    if (oldest !== undefined) feedVleCache.delete(oldest);
+  }
+  feedVleCache.set(feedKey, entry);
+  return entry;
+}
+
+export function solveDistillation(input: DistillationInput): DistillationResult {
+  const N = Math.round(input.stages);
+  const nf = Math.max(2, Math.min(N - 1, Math.round(input.feedStage)));
+  const F = input.feedFlow;
+  const zF = input.zFeed;
+  const PtopBar = input.feedPressureBar;
+  const Ptop = PtopBar * 1e5;
+  const df = input.distillateFrac;
+  const R = input.refluxRatio;
+  const trayDesign = resolveTrayDesign(input);
+  const resolvedInput: DistillationInput = {
+    ...input,
+    stages: N,
+    feedStage: nf,
+    columnDiameterM: trayDesign.columnDiameterM,
+    traySpacingM: trayDesign.traySpacingM,
+    weirHeightM: trayDesign.weirHeightM,
+    holeAreaFrac: trayDesign.holeAreaFrac,
+  };
+
+  const cacheKey = `${F}|${zF}|${input.feedTempC}|${PtopBar}|${df}|${R}|${N}|${nf}|${trayDesign.columnDiameterM}|${trayDesign.traySpacingM}|${trayDesign.weirHeightM}|${trayDesign.holeAreaFrac}`;
+  const cached = solverCache.get(cacheKey);
+  if (cached) return cached;
+
+  const iLight = I.C6H6;
+  const iHeavy = I.C7H8;
+
+  // Relative volatility & feed thermal quality via Peng-Robinson EOS
+  const { Tbub, Tdew, alpha, q, hFeed } = getFeedThermodynamics(
+    iLight,
+    iHeavy,
+    zF,
+    input.feedTempC,
+    PtopBar,
+  );
+  const yEq = (x: number) => (alpha * x) / (1 + (alpha - 1) * x);
+  const xEq = (y: number) => y / Math.max(1e-12, alpha - (alpha - 1) * y);
 
   const D = df * F;
   const B = F - D;
@@ -457,6 +624,7 @@ export function solveDistillation(input: DistillationInput): DistillationResult 
   const warnings: SolverWarning[] = [];
 
   if (!(Vbar > 1e-6) || !(Lbar > 1e-6)) {
+    const infeasibleHydraulics = buildInfeasibleHydraulics(resolvedInput);
     warnings.push({
       code: 'INFEASIBLE_INTERNAL_FLOWS',
       severity: 'error',
@@ -479,7 +647,7 @@ export function solveDistillation(input: DistillationInput): DistillationResult 
       modelVersion: provenanceCatalog.modelVersion,
       feasible: false,
       pinched: true,
-      inputs: { ...input, stages: N, feedStage: nf },
+      inputs: resolvedInput,
       D,
       B,
       L,
@@ -506,6 +674,7 @@ export function solveDistillation(input: DistillationInput): DistillationResult 
       QcMW: 0,
       QrMW: 0,
       utilities: { steamCostPerHr: 0, cwCostPerHr: 0, annualUtilityK: 0 },
+      hydraulics: infeasibleHydraulics,
       stages: fallbackStages,
       mccabeThiele: buildMcCabeThiele({
         yEq,
@@ -535,17 +704,146 @@ export function solveDistillation(input: DistillationInput): DistillationResult 
     return out;
   }
 
-  const solved = solveRatingXD({ F, zF, D, B, R, Lbar, Vbar, N, nf, yEq, xEq });
+  const buildStagePressures = (rectDp: number, stripDp: number): number[] => {
+    const pressures = new Array<number>(N);
+    pressures[0] = PtopBar;
+    for (let s = 2; s <= N; s++) {
+      const trayAbove = s - 1;
+      const dp = trayAbove < nf ? rectDp : stripDp;
+      pressures[s - 1] = pressures[s - 2] + dp;
+    }
+    return pressures;
+  };
+
+  // Pass 1: Ideal equilibrium solve -> initial midpoint compositions & hydraulic ΔP / efficiency
+  const idealSolved = solveRatingXD({ F, zF, D, B, R, Lbar, Vbar, N, nf, alpha, yEq, xEq });
+  const rectMidIdx = Math.max(0, Math.min(nf - 2, Math.floor((nf - 1) / 2)));
+  const stripMidIdx = Math.max(nf - 1, Math.min(N - 2, Math.floor((nf - 1 + (N - 1)) / 2)));
+  const stripLocalIdx = Math.max(0, stripMidIdx - (nf - 1));
+
+  const rX0 = idealSolved.rectX[rectMidIdx] ?? zF;
+  const rY0 = idealSolved.rectY[rectMidIdx] ?? yEq(zF);
+  const sX0 = idealSolved.stripX[stripLocalIdx] ?? zF;
+  const sY0 = idealSolved.stripY[stripLocalIdx] ?? yEq(zF);
+  const pRectGuessPa = (PtopBar + (rectMidIdx / Math.max(1, N - 1)) * 0.08) * 1e5;
+  const pStripGuessPa = (PtopBar + (stripMidIdx / Math.max(1, N - 1)) * 0.08) * 1e5;
+  const tRect0 = wilsonBubbleT(iLight, iHeavy, rX0, pRectGuessPa);
+  const tStrip0 = wilsonBubbleT(iLight, iHeavy, sX0, pStripGuessPa);
+
+  const hyd1 = solveColumnHydraulics({
+    input: resolvedInput,
+    stages: N,
+    feedStage: nf,
+    V,
+    L,
+    Vbar,
+    Lbar,
+    rectSample: { x: rX0, y: rY0, tempK: tRect0, pressurePa: pRectGuessPa },
+    stripSample: { x: sX0, y: sY0, tempK: tStrip0, pressurePa: pStripGuessPa },
+  });
+
+  // Pass 2: Coupled efficiency solve + updated pressure profile
+  let solved = hyd1.efficiencyDegraded
+    ? solveRatingXD({
+        F,
+        zF,
+        D,
+        B,
+        R,
+        Lbar,
+        Vbar,
+        N,
+        nf,
+        alpha,
+        rectEfficiency: hyd1.rectifying.stageEfficiency,
+        stripEfficiency: hyd1.stripping.stageEfficiency,
+        yEq,
+        xEq,
+      })
+    : idealSolved;
+
+  const pArr1 = buildStagePressures(hyd1.rectifying.trayDeltaPBar, hyd1.stripping.trayDeltaPBar);
+  const rX1 = solved.rectX[rectMidIdx] ?? rX0;
+  const rY1 = solved.rectY[rectMidIdx] ?? rY0;
+  const sX1 = solved.stripX[stripLocalIdx] ?? sX0;
+  const sY1 = solved.stripY[stripLocalIdx] ?? sY0;
+  const pRect1Pa = (pArr1[rectMidIdx] ?? PtopBar) * 1e5;
+  const pStrip1Pa = (pArr1[stripMidIdx] ?? PtopBar) * 1e5;
+  const tRect1 = bubbleTPair(iLight, iHeavy, rX1, pRect1Pa, tRect0);
+  const tStrip1 = bubbleTPair(iLight, iHeavy, sX1, pStrip1Pa, tStrip0);
+
+  const hydraulics = solveColumnHydraulics({
+    input: resolvedInput,
+    stages: N,
+    feedStage: nf,
+    V,
+    L,
+    Vbar,
+    Lbar,
+    rectSample: { x: rX1, y: rY1, tempK: tRect1, pressurePa: pRect1Pa },
+    stripSample: { x: sX1, y: sY1, tempK: tStrip1, pressurePa: pStrip1Pa },
+  });
+
+  if (
+    Math.abs(hydraulics.rectifying.stageEfficiency - hyd1.rectifying.stageEfficiency) > 0.004 ||
+    Math.abs(hydraulics.stripping.stageEfficiency - hyd1.stripping.stageEfficiency) > 0.004
+  ) {
+    solved = hydraulics.efficiencyDegraded
+      ? solveRatingXD({
+          F,
+          zF,
+          D,
+          B,
+          R,
+          Lbar,
+          Vbar,
+          N,
+          nf,
+          alpha,
+          rectEfficiency: hydraulics.rectifying.stageEfficiency,
+          stripEfficiency: hydraulics.stripping.stageEfficiency,
+          yEq,
+          xEq,
+        })
+      : idealSolved;
+  }
+
+  const stagePressuresBar = buildStagePressures(
+    hydraulics.rectifying.trayDeltaPBar,
+    hydraulics.stripping.trayDeltaPBar,
+  );
+  const PbotBar = PtopBar + hydraulics.columnDeltaPBar;
+  const Pbot = PbotBar * 1e5;
+
   const xD = Math.max(zF, Math.min(xDMaxMassBalance, solved.xD));
   const xB = Math.max(0, Math.min(1, (F * zF - D * xD) / B));
   const yB = yEq(xB);
 
-  // Optimal feed stage scan across candidate trays 2..N-1
+  // Optimal feed stage scan across candidate trays 2..N-1 under active efficiency
   let optimalFeedStage = nf;
   let bestXD = xD;
   for (let cand = 2; cand <= N - 1; cand++) {
     if (cand === nf) continue;
-    const res = solveRatingXD({ F, zF, D, B, R, Lbar, Vbar, N, nf: cand, yEq, xEq });
+    const res = solveRatingXD(
+      {
+        F,
+        zF,
+        D,
+        B,
+        R,
+        Lbar,
+        Vbar,
+        N,
+        nf: cand,
+        alpha,
+        rectEfficiency: hydraulics.rectifying.stageEfficiency,
+        stripEfficiency: hydraulics.stripping.stageEfficiency,
+        yEq,
+        xEq,
+      },
+      30,
+      false,
+    );
     if (res.converged && res.xD > bestXD + 1e-6) {
       bestXD = res.xD;
       optimalFeedStage = cand;
@@ -563,7 +861,6 @@ export function solveDistillation(input: DistillationInput): DistillationResult 
 
   const stages: StageState[] = [];
   const staircase: StaircaseStep[] = [];
-  let prevTempK: number | undefined;
   let minStageDelta = Infinity;
   let maxStageBalanceError = 0;
 
@@ -571,11 +868,9 @@ export function solveDistillation(input: DistillationInput): DistillationResult 
     const idx = s - 1;
     const yClamped = Math.max(0, Math.min(1, yStageArr[idx] ?? xB));
     const xStage = Math.max(0, Math.min(1, xStageArr[idx] ?? xB));
-    const frac = N > 1 ? idx / (N - 1) : 1;
-    const PsBar = PtopBar + frac * COLUMN_DP_BAR;
+    const PsBar = stagePressuresBar[idx] ?? PbotBar;
     const PsPa = PsBar * 1e5;
-    const TsK = bubbleTPair(iLight, iHeavy, xStage, PsPa, prevTempK);
-    prevTempK = TsK;
+    const TsK = bubbleTPair(iLight, iHeavy, xStage, PsPa);
 
     const section: StageState['section'] =
       s === N ? 'reboiler' : s < nf ? 'rectifying' : s === nf ? 'feed' : 'stripping';
@@ -610,6 +905,30 @@ export function solveDistillation(input: DistillationInput): DistillationResult 
   void bR;
   void mS;
   void bS;
+
+  let idealStaircase: StaircaseStep[] | undefined;
+  let idealXD: number | undefined;
+  let idealXB: number | undefined;
+  if (hydraulics.efficiencyDegraded) {
+    idealXD = Math.max(zF, Math.min(xDMaxMassBalance, idealSolved.xD));
+    idealXB = Math.max(0, Math.min(1, (F * zF - D * idealXD) / B));
+    const idealXArr = [...idealSolved.rectX, ...idealSolved.stripX];
+    const idealYArr = [...idealSolved.rectY, ...idealSolved.stripY];
+    idealStaircase = Array.from({ length: N }, (_, idx) => {
+      const s = idx + 1;
+      const section: StageState['section'] =
+        s === N ? 'reboiler' : s < nf ? 'rectifying' : s === nf ? 'feed' : 'stripping';
+      return {
+        stageIndex: s,
+        componentId: formatStageComponentId(s, N),
+        x: Math.max(0, Math.min(1, idealXArr[idx] ?? idealXB!)),
+        y: Math.max(0, Math.min(1, idealYArr[idx] ?? idealXB!)),
+        fromY: Math.max(0, Math.min(1, idealYArr[idx] ?? idealXB!)),
+        toNextY: Math.max(0, Math.min(1, s < N ? (idealYArr[idx + 1] ?? idealXB!) : idealXB!)),
+        section,
+      };
+    });
+  }
 
   // Direct stage-by-stage light-key component conservation check
   for (let s = 1; s <= N; s++) {
@@ -652,10 +971,6 @@ export function solveDistillation(input: DistillationInput): DistillationResult 
   const hD = hMol(nD, Ttop, Ptop, 'liquid');
   const hB = hMol(nB, Tbot, Pbot, 'liquid');
   const hVtop = hMol(nV, TdewTop, Ptop, 'vapor');
-  const hFeed = fl.twoPhase
-    ? fl.beta * hMol(fl.vapor, TFeed, Ptop, 'vapor') +
-      (1 - fl.beta) * hMol(fl.liquid, TFeed, Ptop, 'liquid')
-    : hMol(nFeed, TFeed, Ptop, fl.beta === 0 ? 'liquid' : 'vapor');
 
   const QcKJh = V * (hVtop - hD);
   const QrKJh = D * hD + B * hB + QcKJh - F * hFeed;
@@ -678,8 +993,46 @@ export function solveDistillation(input: DistillationInput): DistillationResult 
       ? Math.log((xD / (1 - xD)) * ((1 - xB) / xB)) / Math.log(alpha)
       : 0;
 
-  const nearPinch = R / Math.max(1e-6, Rmin) < 1.12 || minStageDelta < 0.008;
-  const pinched = !solved.converged || (nearPinch && xD < 0.92);
+  const nearPinch =
+    R / Math.max(1e-6, Rmin) < 1.12 ||
+    (!hydraulics.efficiencyDegraded && minStageDelta < 0.008);
+  const pinched =
+    !solved.converged ||
+    (nearPinch && xD < 0.92 && !hydraulics.efficiencyDegraded);
+
+  if (hydraulics.maxJetFloodFrac >= 1.0) {
+    warnings.push({
+      code: 'JET_FLOODING',
+      severity: 'error',
+      message: `Jet flooding in ${hydraulics.governingSection} section (${(hydraulics.maxJetFloodFrac * 100).toFixed(0)}% of Fair flood limit). Heavy entrainment drops tray efficiency Ea to ${(hydraulics.effectiveEfficiency * 100).toFixed(0)}%. Lower F or R, or enlarge column diameter Dc.`,
+    });
+  } else if (hydraulics.maxDowncomerBackupFrac >= 1.0) {
+    warnings.push({
+      code: 'DOWNCOMER_FLOOD',
+      severity: 'error',
+      message: `Downcomer froth backup exceeded tray spacing (${(hydraulics.maxDowncomerBackupFrac * 100).toFixed(0)}%). Liquid backs up onto trays (Ea = ${(hydraulics.effectiveEfficiency * 100).toFixed(0)}%).`,
+    });
+  } else if (Math.max(hydraulics.maxJetFloodFrac, hydraulics.maxDowncomerBackupFrac) >= 0.8) {
+    warnings.push({
+      code: 'NEAR_FLOOD',
+      severity: 'warning',
+      message: `Approaching Fair flooding limit (${(hydraulics.maxJetFloodFrac * 100).toFixed(0)}% jet flood, ${(hydraulics.maxDowncomerBackupFrac * 100).toFixed(0)}% downcomer backup). Colburn entrainment reduces Ea to ${(hydraulics.effectiveEfficiency * 100).toFixed(0)}%.`,
+    });
+  }
+
+  if (hydraulics.maxWeepRatio >= 1.35) {
+    warnings.push({
+      code: 'TRAY_DUMPING',
+      severity: 'error',
+      message: `Severe tray dumping (weep ratio ${hydraulics.maxWeepRatio.toFixed(2)}×): vapor hole velocity fell far below Eduljee minimum, dropping Ea to ${(hydraulics.effectiveEfficiency * 100).toFixed(0)}%. Raise reflux R or feed F.`,
+    });
+  } else if (hydraulics.maxWeepRatio > 1.0) {
+    warnings.push({
+      code: 'TRAY_WEEPING',
+      severity: 'warning',
+      message: `Tray weeping in ${hydraulics.governingSection} section (weep ratio ${hydraulics.maxWeepRatio.toFixed(2)}×, Ea = ${(hydraulics.effectiveEfficiency * 100).toFixed(0)}%). Raise vapor traffic to seal sieve perforations.`,
+    });
+  }
 
   if (xDMaxMassBalance < 0.95) {
     warnings.push({
@@ -743,13 +1096,16 @@ export function solveDistillation(input: DistillationInput): DistillationResult 
     stages,
     pinchPoint: nearPinch ? { x: xPinch, y: yPinch } : null,
     staircaseOverride: staircase,
+    idealStaircase,
+    idealXD,
+    idealXB,
   });
 
   const out: DistillationResult = {
     modelVersion: provenanceCatalog.modelVersion,
     feasible: true,
     pinched,
-    inputs: { ...input, stages: N, feedStage: nf },
+    inputs: resolvedInput,
     D,
     B,
     L,
@@ -780,6 +1136,7 @@ export function solveDistillation(input: DistillationInput): DistillationResult 
       cwCostPerHr,
       annualUtilityK,
     },
+    hydraulics,
     stages,
     mccabeThiele,
     diagnostics: {
@@ -816,8 +1173,26 @@ function buildMcCabeThiele(args: {
   stages: StageState[];
   pinchPoint: PointXY | null;
   staircaseOverride?: StaircaseStep[];
+  idealStaircase?: StaircaseStep[];
+  idealXD?: number;
+  idealXB?: number;
 }): McCabeThieleData {
-  const { yEq, zF, q, xD, xB, R, Lbar, Vbar, stages, pinchPoint, staircaseOverride } = args;
+  const {
+    yEq,
+    zF,
+    q,
+    xD,
+    xB,
+    R,
+    Lbar,
+    Vbar,
+    stages,
+    pinchPoint,
+    staircaseOverride,
+    idealStaircase,
+    idealXD,
+    idealXB,
+  } = args;
   const equilibriumCurve: PointXY[] = [];
   for (let i = 0; i <= 60; i++) {
     const x = i / 60;
@@ -879,6 +1254,9 @@ function buildMcCabeThiele(args: {
     ],
     qIntersection: { x: qClampX, y: qClampY },
     staircase,
+    ...(idealStaircase ? { idealStaircase } : {}),
+    ...(idealXD !== undefined ? { idealXD } : {}),
+    ...(idealXB !== undefined ? { idealXB } : {}),
     pinchPoint,
   };
 }

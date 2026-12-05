@@ -13,13 +13,15 @@ import {
 } from 'lucide-react';
 import { C } from '@/lib/design/tokens';
 import { resolveProvenanceEntries } from '@/lib/distillation/knowledge';
-import type {
-  DistillationInput,
-  DistillationResult,
-  QuizItem,
+import {
+  DEFAULT_TRAY_DESIGN,
+  type DistillationInput,
+  type DistillationResult,
+  type QuizItem,
 } from '@/lib/distillation/schema';
 import { TIER_STYLE } from './LabTypes';
 import { OperateSlider } from './OperateSlider';
+import { MathText } from '@/components/ui/MathText';
 
 export interface QuizPanelProps {
   items: QuizItem[];
@@ -75,6 +77,22 @@ export function QuizPanel({
     Math.abs(result.inputs.feedTempC - input.feedTempC) < 1e-6 &&
     Math.abs(result.inputs.zFeed - input.zFeed) < 1e-6 &&
     Math.abs(result.inputs.feedFlow - input.feedFlow) < 1e-6 &&
+    Math.abs(
+      (result.inputs.columnDiameterM ?? DEFAULT_TRAY_DESIGN.columnDiameterM) -
+        (input.columnDiameterM ?? DEFAULT_TRAY_DESIGN.columnDiameterM),
+    ) < 1e-4 &&
+    Math.abs(
+      (result.inputs.traySpacingM ?? DEFAULT_TRAY_DESIGN.traySpacingM) -
+        (input.traySpacingM ?? DEFAULT_TRAY_DESIGN.traySpacingM),
+    ) < 1e-4 &&
+    Math.abs(
+      (result.inputs.weirHeightM ?? DEFAULT_TRAY_DESIGN.weirHeightM) -
+        (input.weirHeightM ?? DEFAULT_TRAY_DESIGN.weirHeightM),
+    ) < 1e-4 &&
+    Math.abs(
+      (result.inputs.holeAreaFrac ?? DEFAULT_TRAY_DESIGN.holeAreaFrac) -
+        (input.holeAreaFrac ?? DEFAULT_TRAY_DESIGN.holeAreaFrac),
+    ) < 1e-4 &&
     result.inputs.stages === input.stages &&
     result.inputs.feedStage === input.feedStage;
 
@@ -175,7 +193,7 @@ export function QuizPanel({
                 {q.title}
               </div>
               <p className="mt-1 text-[11.5px] leading-snug" style={{ color: C.textSecondary }}>
-                {q.prompt}
+                <MathText text={q.prompt} />
               </p>
             </button>
           );
@@ -250,7 +268,7 @@ export function QuizPanel({
           {activeQuiz.title}
         </h3>
         <p className="mt-1.5 text-[12px] leading-relaxed" style={{ color: C.textSecondary }}>
-          {activeQuiz.prompt}
+          <MathText text={activeQuiz.prompt} />
         </p>
 
         {/* Type 1: click_3d */}
@@ -302,7 +320,9 @@ export function QuizPanel({
                     style={{ borderColor, backgroundColor: bg, color: C.textPrimary }}
                   >
                     <span className="font-mono font-bold uppercase">{opt.id}.</span>
-                    <span className="flex-1">{opt.label}</span>
+                    <span className="flex-1">
+                      <MathText text={opt.label} />
+                    </span>
                   </button>
                 );
               })}
@@ -347,7 +367,12 @@ export function QuizPanel({
             ) : (
               <>
                 <OperateSlider
-                  label="Distillate split D/F"
+                  label={
+                    <>
+                      Distillate split <i className="italic">D</i>/<i className="italic">F</i>
+                    </>
+                  }
+                  ariaLabel="Distillate split D/F"
                   value={input.distillateFrac}
                   unit="frac"
                   min={0.15}
@@ -358,9 +383,14 @@ export function QuizPanel({
                   aiHighlighted={aiHighlightedFields?.has('distillateFrac')}
                 />
                 <OperateSlider
-                  label="Reflux ratio R"
+                  label={<MathText text="Reflux ratio R" mode="equation" />}
+                  ariaLabel="Reflux ratio R"
                   value={input.refluxRatio}
-                  unit="L/D"
+                  unit={
+                    <>
+                      <i className="italic">L</i>/<i className="italic">D</i>
+                    </>
+                  }
                   min={0.3}
                   max={7.5}
                   step={0.05}
@@ -373,7 +403,9 @@ export function QuizPanel({
 
             <div className="flex items-center justify-between font-mono text-[10.5px]" style={{ color: C.textSecondary }}>
               <span>
-                xD <strong style={{ color: C.textPrimary }}>{(result.xD * 100).toFixed(1)}%</strong> · xB{' '}
+                <MathText text="xD" />{' '}
+                <strong style={{ color: C.textPrimary }}>{(result.xD * 100).toFixed(1)}%</strong> ·{' '}
+                <MathText text="xB" />{' '}
                 <strong style={{ color: C.textPrimary }}>{(result.xB * 100).toFixed(2)}%</strong>
               </span>
               <span style={{ color: dialTargetMet ? C.statusSuccess : C.statusWarning }}>
@@ -414,7 +446,7 @@ export function QuizPanel({
             className="mt-2 rounded-xl border px-2.5 py-2 text-[11.5px]"
             style={{ borderColor: C.glassBorder, backgroundColor: C.bgElevated, color: C.textSecondary }}
           >
-            {activeQuiz.hintPrompt}
+            <MathText text={activeQuiz.hintPrompt} />
           </div>
         )}
       </div>
@@ -445,7 +477,7 @@ export function QuizPanel({
             )}
           </div>
           <p className="mt-1.5 text-[12px] leading-relaxed" style={{ color: C.textPrimary }}>
-            {activeQuiz.explanation}
+            <MathText text={activeQuiz.explanation} />
           </p>
           <div className="mt-2.5 flex flex-wrap gap-1">
             {provenance.map((p) => {

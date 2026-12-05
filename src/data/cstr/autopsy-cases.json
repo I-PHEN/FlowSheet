@@ -1,0 +1,428 @@
+{
+  "cases": [
+    {
+      "id": "case_01_coolant_runaway",
+      "caseNumber": "CASE 01",
+      "title": "Coolant Valve Failure & Thermal Runaway",
+      "severity": "critical",
+      "symptomHeadline": "Jacket flow choked to 0.25 kg/s under enriched warm feed — reactor surging past 121 °C and PSV-100 relief!",
+      "symptomSummary": "A jammed TV-100 cooling water valve choked spiral-jacket flow to 0.25 kg/s while receiving an enriched warm feed surge (4,600 mol/m³, 28 °C). Without heat removal, exponential Arrhenius kinetics drove R-100 through nucleate boiling past 3.6 bar.",
+      "focusPartId": "psv_relief",
+      "recommendedCameraPreset": "safety",
+      "faultLabel": "Choked Jacket Coolant Flow (m_j = 0.25 kg/s) Under High-Load Enriched Feed Triggering Boiling & Relief",
+      "faultDiagnosis": "With coolant capacity m_j·Cp_j collapsed to ~1.05 kW/K under enriched warm feed (4,600 mol/m³ at 28 °C), Q_gen outran Q_rem well past the ~102 °C bubble point and drove PSV-100 emergency vapor venting above 3.6 bar.",
+      "recommendedFix": "Restore jacket coolant flow ≥ 7.5 kg/s and normalize feed load (F₀ ≤ 1.8 L/s or nominal 3,250 mol/m³ / 20 °C) so Q_jacket balances Q_gen below 82 °C and PSV-100 reseats cleanly.",
+      "recommendedDynamicMode": true,
+      "provenanceIds": ["van_heerden_multiplicity", "api520_psv", "nist_antoine_bp"],
+      "faultInput": {
+        "feedFlowM3s": 0.0040,
+        "feedConcMolM3": 4600,
+        "feedTempC": 28.0,
+        "coolantFlowKgS": 0.25,
+        "coolantInletTempC": 14.0,
+        "agitatorRpm": 120,
+        "jacketFouling": 0.00010,
+        "bafflesInstalled": true,
+        "controlMode": "manual",
+        "tempSetpointC": 75.0,
+        "pidKc": 0.22,
+        "pidTauISec": 70.0,
+        "branchPreference": "ignited"
+      },
+      "recoveryExampleInput": {
+        "feedFlowM3s": 0.0040,
+        "feedConcMolM3": 3250,
+        "feedTempC": 20.0,
+        "coolantFlowKgS": 7.5,
+        "coolantInletTempC": 14.0,
+        "agitatorRpm": 120,
+        "jacketFouling": 0.00010,
+        "bafflesInstalled": true,
+        "controlMode": "manual",
+        "tempSetpointC": 75.0,
+        "pidKc": 0.22,
+        "pidTauISec": 70.0,
+        "branchPreference": "ignited"
+      },
+      "clues": [
+        {
+          "id": "c1_clue1",
+          "title": "Check PSV-100 & Headspace Pressure",
+          "hint": "Inspect PI-100 and PSV-100 at the top head — vessel pressure crossed 3.6 bar and relief steam is venting overhead.",
+          "targetPartId": "psv_relief",
+          "cameraPreset": "safety",
+          "shellMode": "cutaway",
+          "colorMode": "temperature"
+        },
+        {
+          "id": "c1_clue2",
+          "title": "Trace Jacket Coolant Flow TV-100",
+          "hint": "Check TV-100 stem position and the van Heerden curve: Q_rem slope flattened dramatically so the only upper intersection lies in boiling/relief.",
+          "targetPartId": "coolant_valve",
+          "cameraPreset": "jacket",
+          "shellMode": "cutaway",
+          "colorMode": "temperature"
+        }
+      ],
+      "recoveryCriteria": {
+        "minTempC": 55.0,
+        "maxTempC": 82.0,
+        "minConversion": 0.78,
+        "maxPressureBar": 3.5
+      }
+    },
+    {
+      "id": "case_02_agitator_trip",
+      "caseNumber": "CASE 02",
+      "title": "Agitator Drive Trip & Dead-Zone Hotspot",
+      "severity": "critical",
+      "symptomHeadline": "M-100 tripped to 0 RPM — internal h_i collapsed and runaway pressure is climbing!",
+      "symptomSummary": "A VFD fault stopped the dual Rushton/PBT agitator while full PO feed and normal 7.0 kg/s jacket water kept running. Unmixed feed pools near N-1 while reactor temperature climbs past 100 °C.",
+      "focusPartId": "agitator_drive",
+      "recommendedCameraPreset": "drive",
+      "faultLabel": "Agitator Trip (0 RPM) Collapsing h_i to Natural Convection (165 W/m²·K)",
+      "faultDiagnosis": "With 0 RPM, Chilton–Drew–Jebens wall convection plummeted from ~3,040 to 165 W/(m²·K) (84% of total thermal resistance), starving Q_jacket while active mixed volume fell to 46% with a +14 °C feed hotspot.",
+      "recommendedFix": "Restart agitator drive M-100 to ≥ 95 RPM to restore turbulent forced convection h_i and eliminate unmixed dead zones.",
+      "recommendedDynamicMode": false,
+      "provenanceIds": ["chilton_drew_jebens", "grenville_nienow_mixing"],
+      "faultInput": {
+        "feedFlowM3s": 0.0040,
+        "feedConcMolM3": 3250,
+        "feedTempC": 20.0,
+        "coolantFlowKgS": 7.0,
+        "coolantInletTempC": 14.0,
+        "agitatorRpm": 0,
+        "jacketFouling": 0.00010,
+        "bafflesInstalled": true,
+        "controlMode": "manual",
+        "tempSetpointC": 75.0,
+        "pidKc": 0.22,
+        "pidTauISec": 70.0,
+        "branchPreference": "ignited"
+      },
+      "recoveryExampleInput": {
+        "feedFlowM3s": 0.0040,
+        "feedConcMolM3": 3250,
+        "feedTempC": 20.0,
+        "coolantFlowKgS": 7.0,
+        "coolantInletTempC": 14.0,
+        "agitatorRpm": 120,
+        "jacketFouling": 0.00010,
+        "bafflesInstalled": true,
+        "controlMode": "manual",
+        "tempSetpointC": 75.0,
+        "pidKc": 0.22,
+        "pidTauISec": 70.0,
+        "branchPreference": "ignited"
+      },
+      "clues": [
+        {
+          "id": "c2_clue1",
+          "title": "Observe Static Impellers & Feed Cloud",
+          "hint": "Look inside the cutaway: AG-100 impellers are stationary and fresh feed pools into an unmixed hotspot cloud below N-1.",
+          "targetPartId": "impellers",
+          "cameraPreset": "internals",
+          "shellMode": "cutaway",
+          "colorMode": "temperature"
+        },
+        {
+          "id": "c2_clue2",
+          "title": "Inspect Resistance Breakdown",
+          "hint": "Open VAN HEERDEN: internal film resistance 1/h_i jumped above 80% of 1/U because Chilton–Drew–Jebens convection dropped to natural convection.",
+          "targetPartId": "agitator_drive",
+          "cameraPreset": "drive",
+          "shellMode": "cutaway",
+          "colorMode": "temperature"
+        }
+      ],
+      "recoveryCriteria": {
+        "minEffectiveMixFrac": 0.90,
+        "maxTempC": 82.0,
+        "minConversion": 0.78,
+        "maxPressureBar": 3.5
+      }
+    },
+    {
+      "id": "case_03_unbaffled_vortex",
+      "caseNumber": "CASE 03",
+      "title": "Unbaffled Deep Vortex & Swirl Collapse",
+      "severity": "warning",
+      "symptomHeadline": "Deep central funnel vortex drawing gas toward Rushton disc despite 205 RPM!",
+      "symptomSummary": "After maintenance turnaround, the four removable wall baffles BF-100 were left uninstalled. The operator cranked speed to 205 RPM, yet shaft power dropped and blend time doubled.",
+      "focusPartId": "wall_baffles",
+      "recommendedCameraPreset": "internals",
+      "faultLabel": "Missing Wall Baffles (BF-100) Causing Solid-Body Swirl & Deep Rankine Vortex",
+      "faultDiagnosis": "Without wall baffles, fluid rotates as a rigid swirling cylinder instead of circulating axially. Power number N_p dropped 56%, Froude-driven vortex plunged deep toward the PBT impeller, and h_i fell due to C_Chilton dropping 0.74 → 0.54.",
+      "recommendedFix": "Re-install all four offset wall baffles BF-100 and tune agitator back to 110–140 RPM to restore axial-radial turnover and flatten the surface vortex.",
+      "recommendedDynamicMode": false,
+      "provenanceIds": ["nagata_vortex", "grenville_nienow_mixing", "chilton_drew_jebens"],
+      "faultInput": {
+        "feedFlowM3s": 0.0040,
+        "feedConcMolM3": 3250,
+        "feedTempC": 20.0,
+        "coolantFlowKgS": 7.0,
+        "coolantInletTempC": 14.0,
+        "agitatorRpm": 205,
+        "jacketFouling": 0.00010,
+        "bafflesInstalled": false,
+        "controlMode": "manual",
+        "tempSetpointC": 75.0,
+        "pidKc": 0.22,
+        "pidTauISec": 70.0,
+        "branchPreference": "ignited"
+      },
+      "recoveryExampleInput": {
+        "feedFlowM3s": 0.0040,
+        "feedConcMolM3": 3250,
+        "feedTempC": 20.0,
+        "coolantFlowKgS": 7.0,
+        "coolantInletTempC": 14.0,
+        "agitatorRpm": 120,
+        "jacketFouling": 0.00010,
+        "bafflesInstalled": true,
+        "controlMode": "manual",
+        "tempSetpointC": 75.0,
+        "pidKc": 0.22,
+        "pidTauISec": 70.0,
+        "branchPreference": "ignited"
+      },
+      "clues": [
+        {
+          "id": "c3_clue1",
+          "title": "Inspect Cutaway Interior Wall & Surface Funnel",
+          "hint": "Look closely at the 316L inner wall and liquid top surface — notice a deep swirling Rankine vortex funnel and missing BF-100 baffle plates.",
+          "targetPartId": "wall_baffles",
+          "cameraPreset": "internals",
+          "shellMode": "cutaway",
+          "colorMode": "realistic"
+        },
+        {
+          "id": "c3_clue2",
+          "title": "Check Mixing Hydrodynamics Diagnostics",
+          "hint": "In VAN HEERDEN mixing grid, observe how blend time θ_95 surged and tracers move only in flat horizontal circles without axial turnover.",
+          "targetPartId": "impellers",
+          "cameraPreset": "internals",
+          "shellMode": "cutaway",
+          "colorMode": "temperature"
+        }
+      ],
+      "recoveryCriteria": {
+        "maxVortexDepthNorm": 0.20,
+        "minEffectiveMixFrac": 0.95,
+        "maxTempC": 82.0,
+        "minConversion": 0.78
+      }
+    },
+    {
+      "id": "case_04_jacket_fouling",
+      "caseNumber": "CASE 04",
+      "title": "Severe Spiral-Jacket Mineral Fouling",
+      "severity": "warning",
+      "symptomHeadline": "Coolant flow is wide open at 10.0 kg/s, yet R-100 runs hot above 90 °C!",
+      "symptomSummary": "Untreated hard cooling water precipitated carbonate scale onto the 316L outer wall inside J-100. Increasing coolant flow barely nudges reactor temperature anymore.",
+      "focusPartId": "spiral_baffle",
+      "recommendedCameraPreset": "jacket",
+      "faultLabel": "Severe Jacket Fouling Scale (R_f = 0.00175 m²·K/W > 55% of 1/U)",
+      "faultDiagnosis": "A thick mineral scale crust (R_f = 0.00175 m²·K/W) added > 55% of the total heat transfer resistance in series, cutting overall U from ~750 down to ~334 W/(m²·K) so extra water flow has diminishing return.",
+      "recommendedFix": "Acid-flush / hydro-clean the spiral cooling jacket to restore R_f ≤ 0.00025 m²·K/W, returning U above 650 W/(m²·K) and temperature inside 55–82 °C.",
+      "recommendedDynamicMode": false,
+      "provenanceIds": ["spiral_jacket_ht"],
+      "faultInput": {
+        "feedFlowM3s": 0.0040,
+        "feedConcMolM3": 3250,
+        "feedTempC": 20.0,
+        "coolantFlowKgS": 10.0,
+        "coolantInletTempC": 14.0,
+        "agitatorRpm": 120,
+        "jacketFouling": 0.00175,
+        "bafflesInstalled": true,
+        "controlMode": "manual",
+        "tempSetpointC": 75.0,
+        "pidKc": 0.22,
+        "pidTauISec": 70.0,
+        "branchPreference": "ignited"
+      },
+      "recoveryExampleInput": {
+        "feedFlowM3s": 0.0040,
+        "feedConcMolM3": 3250,
+        "feedTempC": 20.0,
+        "coolantFlowKgS": 7.0,
+        "coolantInletTempC": 14.0,
+        "agitatorRpm": 120,
+        "jacketFouling": 0.00010,
+        "bafflesInstalled": true,
+        "controlMode": "manual",
+        "tempSetpointC": 75.0,
+        "pidKc": 0.22,
+        "pidTauISec": 70.0,
+        "branchPreference": "ignited"
+      },
+      "clues": [
+        {
+          "id": "c4_clue1",
+          "title": "Switch 3D Colormap to FOULING",
+          "hint": "Switch color mode to FOULING and inspect the stepped cutaway jacket gap — crusty brown scale lines the outer 316L wall inside SB-100.",
+          "targetPartId": "spiral_baffle",
+          "cameraPreset": "jacket",
+          "shellMode": "cutaway",
+          "colorMode": "fouling"
+        },
+        {
+          "id": "c4_clue2",
+          "title": "Check Resistance Pie in VAN HEERDEN",
+          "hint": "Notice that Jacket Fouling R_f exceeds 55% of total 1/U, bottling heat inside the vessel even at 10 kg/s coolant flow.",
+          "targetPartId": "cooling_jacket",
+          "cameraPreset": "jacket",
+          "shellMode": "cutaway",
+          "colorMode": "fouling"
+        }
+      ],
+      "recoveryCriteria": {
+        "maxFoulingSharePct": 25.0,
+        "maxTempC": 82.0,
+        "minConversion": 0.78
+      }
+    },
+    {
+      "id": "case_05_extinguished_washout",
+      "caseNumber": "CASE 05",
+      "title": "Cold-Branch Ignition Loss & Washout",
+      "severity": "moderate",
+      "symptomHeadline": "R-100 fell cold (~20 °C) with conversion < 10% — raw PO is washing straight out!",
+      "symptomSummary": "Following a cold feed startup with heavy coolant flow (10.5 kg/s), the exothermic reactor settled onto the lower extinguished van Heerden root instead of igniting to 75 °C.",
+      "focusPartId": "vessel_shell",
+      "recommendedCameraPreset": "overview",
+      "faultLabel": "Reactor Quenched on Extinguished Steady-State Branch (~20 °C, X_A < 10%)",
+      "faultDiagnosis": "With S-shaped Q_gen(T), multiple steady states coexist. Excess cooling (10.5 kg/s) and cold 14 °C feed trapped R-100 below the ~50 °C unstable saddle point, leaving Arrhenius rate k(T) near zero.",
+      "recommendedFix": "Temporarily throttle cooling water (and warm feed / ignite branch) to push R-100 past the saddle ignition threshold into the 55–82 °C ignited branch with X_A ≥ 78%.",
+      "recommendedDynamicMode": false,
+      "provenanceIds": ["van_heerden_multiplicity", "fogler_po_kinetics"],
+      "faultInput": {
+        "feedFlowM3s": 0.0040,
+        "feedConcMolM3": 3250,
+        "feedTempC": 14.0,
+        "coolantFlowKgS": 10.5,
+        "coolantInletTempC": 14.0,
+        "agitatorRpm": 120,
+        "jacketFouling": 0.00010,
+        "bafflesInstalled": true,
+        "controlMode": "manual",
+        "tempSetpointC": 75.0,
+        "pidKc": 0.22,
+        "pidTauISec": 70.0,
+        "branchPreference": "extinguished"
+      },
+      "recoveryExampleInput": {
+        "feedFlowM3s": 0.0040,
+        "feedConcMolM3": 3250,
+        "feedTempC": 20.0,
+        "coolantFlowKgS": 7.0,
+        "coolantInletTempC": 14.0,
+        "agitatorRpm": 120,
+        "jacketFouling": 0.00010,
+        "bafflesInstalled": true,
+        "controlMode": "manual",
+        "tempSetpointC": 75.0,
+        "pidKc": 0.22,
+        "pidTauISec": 70.0,
+        "branchPreference": "ignited"
+      },
+      "clues": [
+        {
+          "id": "c5_clue1",
+          "title": "Switch 3D View to CONV X_A",
+          "hint": "Switch to CONV X_A color mode — the entire bulk liquid sits at unreacted cold feed color with < 10% propylene glycol conversion.",
+          "targetPartId": "vessel_shell",
+          "cameraPreset": "overview",
+          "shellMode": "cutaway",
+          "colorMode": "conversion"
+        },
+        {
+          "id": "c5_clue2",
+          "title": "Inspect All 3 Van Heerden Intersections",
+          "hint": "Open VAN HEERDEN: Q_rem intersects Q_gen at 3 points — R-100 is sitting on the leftmost cold dot instead of the rightmost ignited production dot.",
+          "targetPartId": "feed_diptube",
+          "cameraPreset": "internals",
+          "shellMode": "cutaway",
+          "colorMode": "conversion"
+        }
+      ],
+      "recoveryCriteria": {
+        "minTempC": 55.0,
+        "maxTempC": 82.0,
+        "minConversion": 0.78
+      }
+    },
+    {
+      "id": "case_06_pid_oscillation",
+      "caseNumber": "CASE 06",
+      "title": "Aggressive TIC-100 PID Valve Hunting",
+      "severity": "warning",
+      "symptomHeadline": "TV-100 is slamming between 0% and 100% open while reactor temperature cycles wildly!",
+      "symptomSummary": "An over-aggressive PI tuning (Kc = 1.65, τ_I = 10 s) fighting the 8 s TT-100 thermowell lag and 55 s jacket lag drove TIC-100 into self-sustaining limit-cycle oscillation.",
+      "focusPartId": "coolant_valve",
+      "recommendedCameraPreset": "jacket",
+      "faultLabel": "Over-Aggressive PI Gains (Kc = 1.65, τ_I = 10 s) Driving Limit-Cycle Hunting",
+      "faultDiagnosis": "High proportional gain (1.65) plus rapid integral reset (10 s) pushes closed-loop phase lag past -180° with loop gain > 1, causing TV-100 to overcorrect and hunt continuously.",
+      "recommendedFix": "Detune controller gain Kc ≤ 0.45 and lengthen integral time τ_I ≥ 45 s (e.g., Kc = 0.22, τ_I = 70 s) to damp oscillations cleanly onto setpoint.",
+      "recommendedDynamicMode": true,
+      "provenanceIds": ["luyben_pid_cstr"],
+      "faultInput": {
+        "feedFlowM3s": 0.0040,
+        "feedConcMolM3": 3250,
+        "feedTempC": 20.0,
+        "coolantFlowKgS": 7.0,
+        "coolantInletTempC": 14.0,
+        "agitatorRpm": 120,
+        "jacketFouling": 0.00010,
+        "bafflesInstalled": true,
+        "controlMode": "auto_pid",
+        "tempSetpointC": 75.0,
+        "pidKc": 1.65,
+        "pidTauISec": 10.0,
+        "branchPreference": "ignited"
+      },
+      "recoveryExampleInput": {
+        "feedFlowM3s": 0.0040,
+        "feedConcMolM3": 3250,
+        "feedTempC": 20.0,
+        "coolantFlowKgS": 7.0,
+        "coolantInletTempC": 14.0,
+        "agitatorRpm": 120,
+        "jacketFouling": 0.00010,
+        "bafflesInstalled": true,
+        "controlMode": "auto_pid",
+        "tempSetpointC": 75.0,
+        "pidKc": 0.22,
+        "pidTauISec": 70.0,
+        "branchPreference": "ignited"
+      },
+      "clues": [
+        {
+          "id": "c6_clue1",
+          "title": "Watch Live TV-100 Stem & TRENDS Chart",
+          "hint": "Focus on coolant valve TV-100 and open TRENDS — the actuator stem slams full-open/full-closed across every ~180 s cycle.",
+          "targetPartId": "coolant_valve",
+          "cameraPreset": "jacket",
+          "shellMode": "cutaway",
+          "colorMode": "temperature"
+        },
+        {
+          "id": "c6_clue2",
+          "title": "Inspect Thermowell Lag vs. PI Tuning",
+          "hint": "TT-100 introduces an 8 s measurement lag on top of jacket capacitance; check Kc and τ_I in OPERATE under Auto PID.",
+          "targetPartId": "thermowell",
+          "cameraPreset": "safety",
+          "shellMode": "cutaway",
+          "colorMode": "temperature"
+        }
+      ],
+      "recoveryCriteria": {
+        "minTempC": 55.0,
+        "maxTempC": 82.0,
+        "minConversion": 0.78,
+        "maxOscillationAmpC": 1.0
+      }
+    }
+  ]
+}

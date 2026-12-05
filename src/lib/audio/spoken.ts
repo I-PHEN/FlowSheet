@@ -59,6 +59,11 @@ export function toSpoken(input: string): string {
     .replace(/\bC7H8\b/gi, 'toluene')
     .replace(/\bkmol\/h\b/gi, ' kilomoles per hour')
     .replace(/\bkg\/h\b/gi, ' kilograms per hour')
+    .replace(/\bkg\/s\b/gi, ' kilograms per second')
+    .replace(/\bm²·K\/W\b|\bm\^2·K\/W\b|\bm2·K\/W\b/gi, ' square meters Kelvin per watt')
+    .replace(/\bW\/\(m²·K\)|\bW\/m²·K\b|\bW\/m2K\b/gi, ' watts per square meter Kelvin')
+    .replace(/\bm\/s\b/gi, ' meters per second')
+    .replace(/\bkPa\b/g, ' kilopascals')
     .replace(/\bkUSD\/yr\b|\bk\/yr\b/gi, ' thousand dollars per year')
     .replace(/\bGJ\/t\b/gi, ' gigajoules per tonne')
     .replace(/\bL\/D\b/g, ' L over D ')
@@ -72,7 +77,7 @@ export function toSpoken(input: string): string {
     .replace(/\\Delta|Δ/g, ' delta ')
     .replace(/\\lambda|λ/g, ' lambda ');
 
-  // Distillation symbols
+  // Distillation & Heat Exchanger symbols
   s = s
     .replace(/\bx_?D\b/g, 'x D')
     .replace(/\bx_?B\b/g, 'x B')
@@ -84,11 +89,23 @@ export function toSpoken(input: string): string {
     .replace(/\bT_?F\b/g, 'T F')
     .replace(/\bVbar\b|\bV_bar\b/g, 'V bar')
     .replace(/\bLbar\b|\bL_bar\b/g, 'L bar')
+    .replace(/\bR_?f\b|\bRf\b/g, 'R f')
+    .replace(/\bU_?o\b|\bUo\b/g, 'U o')
+    .replace(/\bF_?t\b|\bFt\b/g, 'F t')
+    .replace(/\bJ_?b\b|\bJb\b/g, 'J b')
+    .replace(/\bJ_?c\b|\bJc\b/g, 'J c')
+    .replace(/\bh_?o\b/g, 'h o')
+    .replace(/\bh_?i\b/g, 'h i')
+    .replace(/\bT_?h,out\b/g, 'T hot out')
+    .replace(/\bT_?c,out\b/g, 'T cold out')
+    .replace(/\bTEMA-AES\b/g, 'TEMA A E S')
+    .replace(/\bLMTD\b/g, 'L M T D')
+    .replace(/\bNTU\b/g, 'N T U')
     .replace(/\btray_0?(\d{1,2})\b/gi, (_m, n: string) => `tray ${Number(n)}`);
 
-  // Equipment tags: T-101 -> "T one oh one", E-103 -> "E one oh three"
-  s = s.replace(/\b([A-Z])-(\d{1,4})\b/g, (_m, letter: string, num: string) =>
-    ` ${letter} ${digitsAsWords(num, true)} `,
+  // Equipment tags: T-101 -> "T one oh one", FV-101 -> "F V one oh one", CWV-101 -> "C W V one oh one"
+  s = s.replace(/\b([A-Z]{1,3})-(\d{1,4})\b/g, (_m, letters: string, num: string) =>
+    ` ${letters.split('').join(' ')} ${digitsAsWords(num, true)} `,
   );
 
   // Strip isolated decorative check/arrow glyphs

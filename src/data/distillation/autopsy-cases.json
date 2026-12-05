@@ -231,6 +231,119 @@
       },
       "postMortem": "Reflux alone cannot violate F·zF = D·xD + B·xB. Reducing distillate split D/F from 0.455 to 0.310 (and raising R to 3.40 for the leaner feed) restores xD = 95.3% and xB = 3.6%.",
       "provenanceIds": ["prop_c6h6_critical", "prop_c7h8_critical", "cmo_assumption"]
+    },
+    {
+      "id": "case_05_column_flooding",
+      "number": "05",
+      "title": "Column Flooding at High Throughput",
+      "severity": "critical",
+      "tagline": "xD crashed to 70.0% despite high R = 3.20 and double steam duty Qr = 13.00 MW—why did adding reflux hurt purity?",
+      "plantBrief": "Production pushed feed rate up and opened reflux higher trying to chase purity, yet overhead benzene slumped from 95.5% to 70.0% while column ΔP spiked to 0.234 bar and bottom levels surged.",
+      "faultyInput": {
+        "feedFlow": 820,
+        "zFeed": 0.45,
+        "feedTempC": 103,
+        "feedPressureBar": 1.3,
+        "distillateFrac": 0.455,
+        "refluxRatio": 3.2,
+        "stages": 14,
+        "feedStage": 7
+      },
+      "hiddenFaultField": "feedFlow",
+      "faultOptionId": "flooding_overload",
+      "faultLabel": "Overloaded throughput & reflux (F = 820 kmol/h, R = 3.20 → 120% jet flood)",
+      "faultDiagnosis": "With V̄ = 1470 kmol/h and L̄ = 1917 kmol/h inside a 3.10 m shell, net vapor velocity exceeded the Fair flooding limit (120% stripping / 114% rectifying flood) and backed downcomers to 100%, collapsing Colburn stage efficiency E_a to 15%.",
+      "recoveryTarget": {
+        "minXD": 0.95,
+        "maxXB": 0.05,
+        "maxFloodFrac": 0.85,
+        "note": "Restore xD ≥ 95.0%, xB ≤ 5.0%, and bring jet/downcomer flooding ≤ 85%."
+      },
+      "clues": [
+        {
+          "step": 1,
+          "label": "Check Column Hydraulic ΔP & Flood Gauge",
+          "focusPart": "tower_shell",
+          "presetId": "overview",
+          "clueText": "Column pressure drop jumped from 0.094 bar to 0.234 bar and stripping jet flood reached 120% (100% downcomer froth backup)."
+        },
+        {
+          "step": 2,
+          "label": "Compare Ideal vs. Actual McCabe–Thiele",
+          "focusPart": "tray_09",
+          "presetId": "trays",
+          "clueText": "At E_a = 100%, these flows would yield 96.9% benzene, but entrainment bridging drops Murphree tray efficiency to 15% (actual xD = 70.0%)."
+        },
+        {
+          "step": 3,
+          "label": "Unload Internal Vapor/Liquid Traffic",
+          "focusPart": "reboiler",
+          "presetId": "reboiler",
+          "clueText": "Cutting throughput back to the 500 kmol/h design rate with R = 2.50 drops stripping flood from 120% to 65% and restores E_a = 100%."
+        }
+      ],
+      "recommendedFix": {
+        "feedFlow": 500,
+        "refluxRatio": 2.5
+      },
+      "postMortem": "You cannot separate benzene by drowning the trays. Reducing feed to F = 500 kmol/h and R = 2.50 pulls trays safely back to 65% Fair flood, eliminating entrainment so E_a recovers to 100% and xD returns to 95.5%.",
+      "provenanceIds": ["hydraulics_fair_flood", "hydraulics_francis_dp", "hydraulics_colburn_eff"]
+    },
+    {
+      "id": "case_06_tray_weeping",
+      "number": "06",
+      "title": "Tray Weeping at Low Turndown",
+      "severity": "warning",
+      "tagline": "Feed demand was cut to 210 kmol/h, but overhead benzene fell to 77.9% even though ΔP looks whisper-quiet.",
+      "plantBrief": "Downstream tankage limited feed flow F to 210 kmol/h. Because plant demand is fixed at low turndown, keep F = 210 kmol/h and figure out why separation degraded.",
+      "faultyInput": {
+        "feedFlow": 210,
+        "zFeed": 0.45,
+        "feedTempC": 103,
+        "feedPressureBar": 1.3,
+        "distillateFrac": 0.455,
+        "refluxRatio": 1.6,
+        "stages": 14,
+        "feedStage": 7
+      },
+      "hiddenFaultField": "feedFlow",
+      "faultOptionId": "weeping_turndown",
+      "faultLabel": "Low turndown vapor starvation (F = 210 kmol/h, R = 1.60 → 2.13× Eduljee weep ratio)",
+      "faultDiagnosis": "Low throughput at R = 1.60 dropped stripping hole velocity to 3.1 m/s against the 6.6 m/s Eduljee minimum (2.13× weep ratio), dumping liquid straight down through the sieve holes and slashing tray efficiency E_a to 35%.",
+      "recoveryTarget": {
+        "minXD": 0.95,
+        "maxXB": 0.05,
+        "maxWeepRatio": 1.0,
+        "note": "Keep turndown feed fixed at F = 210 kmol/h while restoring xD ≥ 95.0%, xB ≤ 5.0%, and weep ratio ≤ 1.00×."
+      },
+      "clues": [
+        {
+          "step": 1,
+          "label": "Inspect Hole Velocity & Weep Limit",
+          "focusPart": "tray_10",
+          "presetId": "trays",
+          "clueText": "Stripping hole vapor velocity fell to 3.1 m/s vs. 6.6 m/s Eduljee minimum (weep ratio 2.13×), raining liquid through sieve perforations (E_a = 35%)."
+        },
+        {
+          "step": 2,
+          "label": "Check Reflux Valve LV-101 Recycle",
+          "focusPart": "reflux_valve",
+          "presetId": "condenser",
+          "clueText": "Even with fixed F = 210 kmol/h, internal boilup V = (R+1)D and L = R·D can be boosted by raising reflux ratio R without changing product takeoffs D and B."
+        },
+        {
+          "step": 3,
+          "label": "Seal the Sieve Holes via Turndown Recycle",
+          "focusPart": "steam_valve",
+          "presetId": "reboiler",
+          "clueText": "Raising R from 1.60 to ~4.60 lifts internal vapor rate enough to bring weep ratio below 1.00× (0.93×) at safe 45% flood."
+        }
+      ],
+      "recommendedFix": {
+        "refluxRatio": 4.6
+      },
+      "postMortem": "At low feed turndown, increasing internal reflux recycle (R: 1.60 → 4.60) sustains upward hole vapor velocity above the Eduljee weeping threshold without changing product rate, sealing all decks back to E_a = 100% (xD = 97.9%, xB = 0.86%).",
+      "provenanceIds": ["hydraulics_eduljee_weep", "hydraulics_colburn_eff", "cmo_assumption"]
     }
   ]
 }

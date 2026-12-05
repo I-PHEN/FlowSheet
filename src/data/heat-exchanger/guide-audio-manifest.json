@@ -1,0 +1,415 @@
+{
+  "generatedAt": "2026-12-03T00:47:49.780Z",
+  "voice": "Kore",
+  "model": "gemini-2.5-flash-preview-tts",
+  "beats": {
+    "ch1_anatomy/beat_01_overview": {
+      "audioUrl": "/audio/guide-hx/ch1_anatomy/beat_01_overview.wav",
+      "durationSec": 13.571,
+      "textHash": "90cc472027d65729",
+      "narration": "Stage one unthreads eighteen alloy flange studs and slides the front channel bonnet forward, revealing the pass partition that routes 2-pass cooling water at 0.97 meters per second.",
+      "cues": [
+        {
+          "id": "cue-0",
+          "startSec": 0,
+          "endSec": 4.62,
+          "lines": [
+            "Stage one unthreads eighteen alloy flange",
+            "studs and slides the front channel"
+          ]
+        },
+        {
+          "id": "cue-1",
+          "startSec": 4.62,
+          "endSec": 6.504,
+          "lines": [
+            "bonnet forward,"
+          ]
+        },
+        {
+          "id": "cue-2",
+          "startSec": 6.504,
+          "endSec": 11.687,
+          "lines": [
+            "revealing the pass partition that routes",
+            "2-pass cooling water at 0.97 meters per"
+          ]
+        },
+        {
+          "id": "cue-3",
+          "startSec": 11.687,
+          "endSec": 13.571,
+          "lines": [
+            "second."
+          ]
+        }
+      ]
+    },
+    "ch1_anatomy/beat_02_shell_lift": {
+      "audioUrl": "/audio/guide-hx/ch1_anatomy/beat_02_shell_lift.wav",
+      "durationSec": 13.131,
+      "textHash": "fe96b0d890cce411",
+      "narration": "Stage two lifts the 368-millimeter carbon steel shell barrel clear, exposing 10 segmental baffles spaced every 364 millimeters along the 4-meter span.",
+      "cues": [
+        {
+          "id": "cue-0",
+          "startSec": 0,
+          "endSec": 5.835,
+          "lines": [
+            "Stage two lifts the 368-millimeter",
+            "carbon steel shell barrel clear,"
+          ]
+        },
+        {
+          "id": "cue-1",
+          "startSec": 5.835,
+          "endSec": 13.131,
+          "lines": [
+            "exposing 10 segmental baffles spaced every",
+            "364 millimeters along the 4-meter span."
+          ]
+        }
+      ]
+    },
+    "ch1_anatomy/beat_03_bundle_pull": {
+      "audioUrl": "/audio/guide-hx/ch1_anatomy/beat_03_bundle_pull.wav",
+      "durationSec": 14.291,
+      "textHash": "01a09fbd68dee52d",
+      "narration": "Stage three pulls all 128 copper tubes and floating rear tubesheet free of the shell, giving maintenance full access for turnaround hydro-blasting and 30.6 square meters of heat transfer area.",
+      "cues": [
+        {
+          "id": "cue-0",
+          "startSec": 0,
+          "endSec": 4.964,
+          "lines": [
+            "Stage three pulls all 128 copper tubes",
+            "and floating rear tubesheet free of the"
+          ]
+        },
+        {
+          "id": "cue-1",
+          "startSec": 4.964,
+          "endSec": 6.937,
+          "lines": [
+            "shell,"
+          ]
+        },
+        {
+          "id": "cue-2",
+          "startSec": 6.937,
+          "endSec": 12.11,
+          "lines": [
+            "giving maintenance full access for",
+            "turnaround hydro-blasting and 30.6 square"
+          ]
+        },
+        {
+          "id": "cue-3",
+          "startSec": 12.11,
+          "endSec": 14.291,
+          "lines": [
+            "meters of heat transfer area."
+          ]
+        }
+      ]
+    },
+    "ch2_lmtd_ntu/beat_01_counter_2pass": {
+      "audioUrl": "/audio/guide-hx/ch2_lmtd_ntu/beat_01_counter_2pass.wav",
+      "durationSec": 17.171,
+      "textHash": "508cd0a5237d95bd",
+      "narration": "In 2-pass counter-current service, E-100 cools toluene from 130 down to 60.0 °C, transferring 0.99 megawatts with a Bowman Ft factor of 0.919.",
+      "cues": [
+        {
+          "id": "cue-0",
+          "startSec": 0,
+          "endSec": 9.304,
+          "lines": [
+            "In 2-pass counter-current service, E-100",
+            "cools toluene from 130 down to 60.0 °C,"
+          ]
+        },
+        {
+          "id": "cue-1",
+          "startSec": 9.304,
+          "endSec": 17.171,
+          "lines": [
+            "transferring 0.99 megawatts with",
+            "a Bowman Ft factor of 0.919."
+          ]
+        }
+      ]
+    },
+    "ch2_lmtd_ntu/beat_02_cocurrent_pinch": {
+      "audioUrl": null,
+      "durationSec": 13.265,
+      "textHash": "bb9b1c23f2a7e867",
+      "narration": "Reversing cooling water into co-current parallel flow pinches both streams toward 52.9 °C at the right end, forcing toluene off-spec to 74.5 °C because cold and hot outlets can never cross.",
+      "cues": [
+        {
+          "id": "cue-0",
+          "startSec": 0,
+          "endSec": 5.226,
+          "lines": [
+            "Reversing cooling water into co-current",
+            "parallel flow pinches both streams toward"
+          ]
+        },
+        {
+          "id": "cue-1",
+          "startSec": 5.226,
+          "endSec": 7.359,
+          "lines": [
+            "52.9 °C at the right end,"
+          ]
+        },
+        {
+          "id": "cue-2",
+          "startSec": 7.359,
+          "endSec": 13.265,
+          "lines": [
+            "forcing toluene off-spec to 74.5 °C",
+            "because cold and hot outlets can never cross."
+          ]
+        }
+      ]
+    },
+    "ch2_lmtd_ntu/beat_03_counter_rescue": {
+      "audioUrl": null,
+      "durationSec": 12.473,
+      "textHash": "7cb875546b19b3b4",
+      "narration": "Flipping the piping back to 1-pass counter-current sets Ft = 1.000, bringing toluene back in spec at 68.8 °C as cold 25 °C water meets chilled toluene at the outlet.",
+      "cues": [
+        {
+          "id": "cue-0",
+          "startSec": 0,
+          "endSec": 4.843,
+          "lines": [
+            "Flipping the piping back to 1-pass",
+            "counter-current sets Ft = 1.000,"
+          ]
+        },
+        {
+          "id": "cue-1",
+          "startSec": 4.843,
+          "endSec": 10.473,
+          "lines": [
+            "bringing toluene back in spec at 68.8 °C",
+            "as cold 25 °C water meets chilled toluene"
+          ]
+        },
+        {
+          "id": "cue-2",
+          "startSec": 10.473,
+          "endSec": 12.473,
+          "lines": [
+            "at the outlet."
+          ]
+        }
+      ]
+    },
+    "ch3_bell_delaware/beat_01_baffle_bypass": {
+      "audioUrl": null,
+      "durationSec": 15.302,
+      "textHash": "d62356aa001840d1",
+      "narration": "With only 3 baffles and a 43% cut, toluene sneaks around the outer bypass gap (Jb = 0.79, Jc = 0.78), collapsing ho to 284 watts per square meter Kelvin and raising outlet temp to 88.6 °C.",
+      "cues": [
+        {
+          "id": "cue-0",
+          "startSec": 0,
+          "endSec": 2.374,
+          "lines": [
+            "With only 3 baffles and a 43% cut,"
+          ]
+        },
+        {
+          "id": "cue-1",
+          "startSec": 2.374,
+          "endSec": 7.672,
+          "lines": [
+            "toluene sneaks around the outer",
+            "bypass gap (Jb = 0.79, Jc = 0.78),"
+          ]
+        },
+        {
+          "id": "cue-2",
+          "startSec": 7.672,
+          "endSec": 13.302,
+          "lines": [
+            "collapsing ho to 284 watts per square",
+            "meter Kelvin and raising outlet temp to 88.6"
+          ]
+        },
+        {
+          "id": "cue-3",
+          "startSec": 13.302,
+          "endSec": 15.302,
+          "lines": [
+            "°C."
+          ]
+        }
+      ]
+    },
+    "ch3_bell_delaware/beat_02_optimal_baffles": {
+      "audioUrl": null,
+      "durationSec": 12.697,
+      "textHash": "8e58f804c232b032",
+      "narration": "Restoring 10 baffles at a 25% cut snaps toluene back into vigorous cross-flow across all tube rows, nearly tripling ho to 814 and restoring 60.0 °C at just 12.1 kilopascals.",
+      "cues": [
+        {
+          "id": "cue-0",
+          "startSec": 0,
+          "endSec": 4.968,
+          "lines": [
+            "Restoring 10 baffles at a 25% cut snaps",
+            "toluene back into vigorous cross-flow"
+          ]
+        },
+        {
+          "id": "cue-1",
+          "startSec": 4.968,
+          "endSec": 6.968,
+          "lines": [
+            "across all tube rows,"
+          ]
+        },
+        {
+          "id": "cue-2",
+          "startSec": 6.968,
+          "endSec": 12.697,
+          "lines": [
+            "nearly tripling ho to 814 and restoring",
+            "60.0 °C at just 12.1 kilopascals."
+          ]
+        }
+      ]
+    },
+    "ch3_bell_delaware/beat_03_tight_dp": {
+      "audioUrl": null,
+      "durationSec": 11.006,
+      "textHash": "8c9f979c5cbe1c51",
+      "narration": "Cranking baffle count to 14 with a tight 16% cut at higher flow boosts shell velocity to 0.52 meters per second, surging shell ΔPs up to 54.0 kilopascals.",
+      "cues": [
+        {
+          "id": "cue-0",
+          "startSec": 0,
+          "endSec": 4.903,
+          "lines": [
+            "Cranking baffle count to 14 with a tight",
+            "16% cut at higher flow boosts shell"
+          ]
+        },
+        {
+          "id": "cue-1",
+          "startSec": 4.903,
+          "endSec": 7.681,
+          "lines": [
+            "velocity to 0.52 meters per second,"
+          ]
+        },
+        {
+          "id": "cue-2",
+          "startSec": 7.681,
+          "endSec": 11.006,
+          "lines": [
+            "surging shell ΔPs up to 54.0 kilopascals."
+          ]
+        }
+      ]
+    },
+    "ch4_fouling_hydraulics/beat_01_mineral_scale": {
+      "audioUrl": null,
+      "durationSec": 13.312,
+      "textHash": "897fa627ea6834fe",
+      "narration": "Heavy cooling-water scale at Rf = 0.0016 creates 53% of total thermal resistance, halving Uo to 329 and pushing toluene off-spec to 80.8 °C with zero pressure-drop warning.",
+      "cues": [
+        {
+          "id": "cue-0",
+          "startSec": 0,
+          "endSec": 5.746,
+          "lines": [
+            "Heavy cooling-water scale at Rf = 0.0016",
+            "creates 53% of total thermal resistance,"
+          ]
+        },
+        {
+          "id": "cue-1",
+          "startSec": 5.746,
+          "endSec": 11.312,
+          "lines": [
+            "halving Uo to 329 and pushing toluene",
+            "off-spec to 80.8 °C with zero pressure-drop"
+          ]
+        },
+        {
+          "id": "cue-2",
+          "startSec": 11.312,
+          "endSec": 13.312,
+          "lines": [
+            "warning."
+          ]
+        }
+      ]
+    },
+    "ch4_fouling_hydraulics/beat_02_plugged_tubes": {
+      "audioUrl": null,
+      "durationSec": 11.974,
+      "textHash": "936c67502a4de930",
+      "narration": "Driving plugs into 52% of the copper tubes cuts area to 61 active tubes and doubles water velocity to 2.03 meters per second, spiking Darcy tube ΔPt to 54.0 kilopascals.",
+      "cues": [
+        {
+          "id": "cue-0",
+          "startSec": 0,
+          "endSec": 4.839,
+          "lines": [
+            "Driving plugs into 52% of the copper",
+            "tubes cuts area to 61 active tubes and"
+          ]
+        },
+        {
+          "id": "cue-1",
+          "startSec": 4.839,
+          "endSec": 8.52,
+          "lines": [
+            "doubles water velocity to",
+            "2.03 meters per second,"
+          ]
+        },
+        {
+          "id": "cue-2",
+          "startSec": 8.52,
+          "endSec": 11.974,
+          "lines": [
+            "spiking Darcy tube ΔPt",
+            "to 54.0 kilopascals."
+          ]
+        }
+      ]
+    },
+    "ch4_fouling_hydraulics/beat_03_clean_restore": {
+      "audioUrl": null,
+      "durationSec": 10.426,
+      "textHash": "5ad290fa996ac374",
+      "narration": "Clearing plugged tubes and hydro-blasting scale returns E-100 to 91% cleanliness, delivering 0.99 megawatts and crisp 60.0 °C toluene discharge.",
+      "cues": [
+        {
+          "id": "cue-0",
+          "startSec": 0,
+          "endSec": 5.406,
+          "lines": [
+            "Clearing plugged tubes and hydro-blasting",
+            "scale returns E-100 to 91% cleanliness,"
+          ]
+        },
+        {
+          "id": "cue-1",
+          "startSec": 5.406,
+          "endSec": 10.426,
+          "lines": [
+            "delivering 0.99 megawatts and",
+            "crisp 60.0 °C toluene discharge."
+          ]
+        }
+      ]
+    }
+  }
+}

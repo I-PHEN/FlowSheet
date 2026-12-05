@@ -437,12 +437,14 @@ export function SightGlass({
   height = 0.42,
   level = 0.55,
   liquidColor = '#3282b8',
+  ghosted = false,
   mats,
 }: {
   position: [number, number, number];
   height?: number;
   level?: number;
   liquidColor?: string;
+  ghosted?: boolean;
   mats: IndustrialMaterialSet;
 }) {
   const clamped = Math.max(0.08, Math.min(0.94, level));
@@ -468,7 +470,7 @@ export function SightGlass({
         position={[0, -tubeH / 2 + liqH / 2, 0]}
         scale={[1, liqH, 1]}
         geometry={geos.liquidUnit}
-        material={liqMat}
+        material={ghosted ? mats.ghostAccent : liqMat}
         raycast={NO_RAYCAST}
       />
       <mesh geometry={geos.outerTube} material={mats.sightGlass} renderOrder={4} raycast={NO_RAYCAST} />
@@ -523,6 +525,7 @@ export function PressureGauge({
   unit,
   fraction = 0.55,
   radius = 0.065,
+  ghosted = false,
   mats,
 }: {
   position: [number, number, number];
@@ -532,6 +535,7 @@ export function PressureGauge({
   unit: string;
   fraction?: number;
   radius?: number;
+  ghosted?: boolean;
   mats: IndustrialMaterialSet;
 }) {
   const geos = useMemo(() => getGaugeGeos(radius), [radius]);
@@ -544,9 +548,13 @@ export function PressureGauge({
     <group position={position} rotation={rotation}>
       <mesh geometry={geos.brass} material={mats.brass} raycast={NO_RAYCAST} />
       <mesh geometry={geos.bezel} material={mats.chromeBezel} raycast={NO_RAYCAST} />
-      <mesh position={[0, 0, 0.019]} geometry={geos.dial} raycast={NO_RAYCAST}>
-        <meshStandardMaterial map={dialTex} roughness={0.22} metalness={0.04} />
-      </mesh>
+      {ghosted ? (
+        <mesh position={[0, 0, 0.019]} geometry={geos.dial} material={mats.ghostAccent} raycast={NO_RAYCAST} />
+      ) : (
+        <mesh position={[0, 0, 0.019]} geometry={geos.dial} raycast={NO_RAYCAST}>
+          <meshStandardMaterial map={dialTex} roughness={0.22} metalness={0.04} />
+        </mesh>
+      )}
     </group>
   );
 }

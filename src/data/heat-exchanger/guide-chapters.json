@@ -1,0 +1,112 @@
+{
+  "chapters": [
+    {
+      "id": "ch1_anatomy",
+      "number": 1,
+      "title": "TEMA-AES Exchanger Anatomy",
+      "tagline": "3-stage CAD teardown of channel head, shell, baffles, and pull-through bundle",
+      "durationHint": "~40 sec · 3 beats",
+      "narrative": "Pull E-100 apart cleanly in three stages to see how the front channel bonnet, forged tubesheets, segmental baffles, and 128 copper tubes isolate pressurized toluene from utility cooling water.",
+      "targetPartId": "bundle",
+      "cameraPreset": "teardown",
+      "shellMode": "cutaway",
+      "colorMode": "realistic",
+      "flowPath": false,
+      "heatPath": false,
+      "explode": 0.72,
+      "workbenchTab": "operate",
+      "suggestedInput": {
+        "flowArrangement": "counter-current",
+        "tubePasses": 2,
+        "baffleCount": 10,
+        "foulingFactor": 0.00015
+      },
+      "keyTakeaways": [
+        "Channel bonnet houses a pass-partition rib for 2-pass water routing.",
+        "Copper C12200 tubes maximize thermal conductivity (385 W/m·K) while carbon steel shell handles 4.0 bar toluene.",
+        "TEMA-S floating rear head lets the entire tube bundle extract safely for turnaround cleaning."
+      ],
+      "provenanceIds": ["tema_aes"]
+    },
+    {
+      "id": "ch2_lmtd_ntu",
+      "number": 2,
+      "title": "Counter-Current, Co-Current & Ft",
+      "tagline": "Why piping direction and 2-pass temperature cross govern driving force",
+      "durationHint": "~45 sec · 3 beats",
+      "narrative": "Compare opposing counter-current thermal profiles against pinched co-current flow and observe how 2-pass shell geometry applies the Bowman Ft correction factor.",
+      "targetPartId": "bonnet",
+      "cameraPreset": "overview",
+      "shellMode": "glass",
+      "colorMode": "temperature",
+      "flowPath": true,
+      "heatPath": true,
+      "explode": 0.0,
+      "workbenchTab": "profile",
+      "suggestedInput": {
+        "flowArrangement": "counter-current",
+        "tubePasses": 2,
+        "mHotKgS": 7.2,
+        "mColdKgS": 12.0
+      },
+      "keyTakeaways": [
+        "Co-current exchangers can never cool the hot stream below the cold outlet temperature.",
+        "1-pass counter-current achieves Ft = 1.0 and allows full temperature cross.",
+        "2-pass TEMA-E designs trade a slight Ft penalty (≈ 0.92 at baseline) for compact single-end utility piping."
+      ],
+      "provenanceIds": ["eps_ntu_lmtd"]
+    },
+    {
+      "id": "ch3_bell_delaware",
+      "number": 3,
+      "title": "Bell–Delaware Baffle Hydrodynamics",
+      "tagline": "Cross-flow turbulence vs bypass leakage and ΔPs",
+      "durationHint": "~45 sec · 3 beats",
+      "narrative": "Sweep segmental baffle count and cut percentage to balance shell-side cross-flow film coefficient ho against bundle bypass factor Jb and pumping pressure drop.",
+      "targetPartId": "baffles",
+      "cameraPreset": "baffles",
+      "shellMode": "glass",
+      "colorMode": "temperature",
+      "flowPath": true,
+      "heatPath": false,
+      "explode": 0.0,
+      "workbenchTab": "hydraulics",
+      "suggestedInput": {
+        "baffleCount": 10,
+        "baffleCutPct": 25.0
+      },
+      "keyTakeaways": [
+        "Segmental baffles force toluene across the tube bank in zig-zag paths instead of axial laminar drift.",
+        "Too few baffles or >35% cuts raise bundle bypass (low Jb/Jc), starving heat transfer.",
+        "Excessive baffle count drives cross-flow and window pressure drop steeply upward."
+      ],
+      "provenanceIds": ["bell_delaware"]
+    },
+    {
+      "id": "ch4_fouling_hydraulics",
+      "number": 4,
+      "title": "Fouling Resistance & Plugged Tubes",
+      "tagline": "Why mineral scale chokes Uo without raising ΔP, while tube plugs spike ΔPt",
+      "durationHint": "~45 sec · 3 beats",
+      "narrative": "Watch scale deposition build along copper tubes in FOULING mode, then plug half the tubes to witness Darcy-Weisbach v² pressure-drop explosions.",
+      "targetPartId": "tubesheet_front",
+      "cameraPreset": "bundle",
+      "shellMode": "cutaway",
+      "colorMode": "fouling",
+      "flowPath": true,
+      "heatPath": true,
+      "explode": 0.28,
+      "workbenchTab": "profile",
+      "suggestedInput": {
+        "foulingFactor": 0.00015,
+        "pluggedTubePct": 0.0
+      },
+      "keyTakeaways": [
+        "Uniform fouling Rf can quietly consume >50% of 1/Uo before pressure gauges show an alarm.",
+        "Plugging tubes removes area A_o AND cuts flow area so ΔPt spikes roughly with 1/(1-plugged)².",
+        "Higher cooling water velocity fights silt buildup when bounded below ΔPt ≤ 35 kPa."
+      ],
+      "provenanceIds": ["tema_fouling", "darcy_weisbach"]
+    }
+  ]
+}

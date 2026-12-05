@@ -1,0 +1,603 @@
+{
+  "generatedAt": "2026-12-02T23:18:33.067Z",
+  "voice": "Kore",
+  "model": "gemini-2.5-flash-preview-tts",
+  "beats": {
+    "ch_01_anatomy/beat_01_cutaway": {
+      "audioUrl": "/audio/guide/ch_01_anatomy/beat_01_cutaway.wav",
+      "durationSec": 10.43,
+      "textHash": "fa81b87b310db990",
+      "narration": "Look inside tower T-101 across 13 perforated sieve trays separating benzene and toluene at 95.5% overhead purity.",
+      "cues": [
+        {
+          "id": "cue-0",
+          "startSec": 0,
+          "endSec": 6.724,
+          "lines": [
+            "Look inside tower T-101 across 13",
+            "perforated sieve trays separating benzene and"
+          ]
+        },
+        {
+          "id": "cue-1",
+          "startSec": 6.724,
+          "endSec": 10.43,
+          "lines": [
+            "toluene at 95.5% overhead purity."
+          ]
+        }
+      ]
+    },
+    "ch_01_anatomy/beat_02_reboiler": {
+      "audioUrl": "/audio/guide/ch_01_anatomy/beat_02_reboiler.wav",
+      "durationSec": 11.03,
+      "textHash": "83a344f86b4b0a2e",
+      "narration": "Down in kettle reboiler E-103, 6.29 MW of steam heat boils up 737 kmol/h of stripping vapor.",
+      "cues": [
+        {
+          "id": "cue-0",
+          "startSec": 0,
+          "endSec": 3.467,
+          "lines": [
+            "Down in kettle reboiler E-103,"
+          ]
+        },
+        {
+          "id": "cue-1",
+          "startSec": 3.467,
+          "endSec": 11.03,
+          "lines": [
+            "6.29 MW of steam heat boils up",
+            "737 kmol/h of stripping vapor."
+          ]
+        }
+      ]
+    },
+    "ch_01_anatomy/beat_03_trays": {
+      "audioUrl": "/audio/guide/ch_01_anatomy/beat_03_trays.wav",
+      "durationSec": 11.91,
+      "textHash": "49a732a2f12b3575",
+      "narration": "Rising vapor bubbles effervesce upward through each perforated deck while 569 kmol/h of cooler liquid cascades down alternating downcomers.",
+      "cues": [
+        {
+          "id": "cue-0",
+          "startSec": 0,
+          "endSec": 6.401,
+          "lines": [
+            "Rising vapor bubbles effervesce upward",
+            "through each perforated deck while 569"
+          ]
+        },
+        {
+          "id": "cue-1",
+          "startSec": 6.401,
+          "endSec": 11.91,
+          "lines": [
+            "kmol/h of cooler liquid cascades",
+            "down alternating downcomers."
+          ]
+        }
+      ]
+    },
+    "ch_01_anatomy/beat_04_condenser": {
+      "audioUrl": "/audio/guide/ch_01_anatomy/beat_04_condenser.wav",
+      "durationSec": 11.05,
+      "textHash": "60c16d4aaea9d2d1",
+      "narration": "Overhead condenser E-102 removes 6.69 MW, and drum V-101 splits condensate between distillate D and liquid reflux L.",
+      "cues": [
+        {
+          "id": "cue-0",
+          "startSec": 0,
+          "endSec": 4.224,
+          "lines": [
+            "Overhead condenser E-102 removes 6.69 MW,"
+          ]
+        },
+        {
+          "id": "cue-1",
+          "startSec": 4.224,
+          "endSec": 11.05,
+          "lines": [
+            "and drum V-101 splits condensate between",
+            "distillate D and liquid reflux L."
+          ]
+        }
+      ]
+    },
+    "ch_02_vle_mccabe/beat_01_diagram": {
+      "audioUrl": "/audio/guide/ch_02_vle_mccabe/beat_01_diagram.wav",
+      "durationSec": 9.54,
+      "textHash": "b9c9aa1a2180abbb",
+      "narration": "With relative volatility alpha = 2.26, every step on McCabe–Thiele links one physical tray's vapor and liquid compositions.",
+      "cues": [
+        {
+          "id": "cue-0",
+          "startSec": 0,
+          "endSec": 2.988,
+          "lines": [
+            "With relative volatility alpha = 2.26,"
+          ]
+        },
+        {
+          "id": "cue-1",
+          "startSec": 2.988,
+          "endSec": 7.529,
+          "lines": [
+            "every step on McCabe–Thiele links",
+            "one physical tray's vapor and liquid"
+          ]
+        },
+        {
+          "id": "cue-2",
+          "startSec": 7.529,
+          "endSec": 9.54,
+          "lines": [
+            "compositions."
+          ]
+        }
+      ]
+    },
+    "ch_02_vle_mccabe/beat_02_top_tray": {
+      "audioUrl": "/audio/guide/ch_02_vle_mccabe/beat_02_top_tray.wav",
+      "durationSec": 12.811,
+      "textHash": "643036910ade0b21",
+      "narration": "Near the top on tray_01, liquid reaches 90.4% benzene just before total condenser E-102 delivers 95.5% distillate.",
+      "cues": [
+        {
+          "id": "cue-0",
+          "startSec": 0,
+          "endSec": 2.656,
+          "lines": [
+            "Near the top on tray_01,"
+          ]
+        },
+        {
+          "id": "cue-1",
+          "startSec": 2.656,
+          "endSec": 10.155,
+          "lines": [
+            "liquid reaches 90.4% benzene just before",
+            "total condenser E-102 delivers 95.5%"
+          ]
+        },
+        {
+          "id": "cue-2",
+          "startSec": 10.155,
+          "endSec": 12.811,
+          "lines": [
+            "distillate."
+          ]
+        }
+      ]
+    },
+    "ch_02_vle_mccabe/beat_03_fanout": {
+      "audioUrl": "/audio/guide/ch_02_vle_mccabe/beat_03_fanout.wav",
+      "durationSec": 8.75,
+      "textHash": "9375f374a6c9f217",
+      "narration": "Below feed tray 7, stripping steps carry benzene down to 2.82% bottoms leaving partial reboiler E-103.",
+      "cues": [
+        {
+          "id": "cue-0",
+          "startSec": 0,
+          "endSec": 1.893,
+          "lines": [
+            "Below feed tray 7,"
+          ]
+        },
+        {
+          "id": "cue-1",
+          "startSec": 1.893,
+          "endSec": 6.857,
+          "lines": [
+            "stripping steps carry benzene down to",
+            "2.82% bottoms leaving partial reboiler"
+          ]
+        },
+        {
+          "id": "cue-2",
+          "startSec": 6.857,
+          "endSec": 8.75,
+          "lines": [
+            "E-103."
+          ]
+        }
+      ]
+    },
+    "ch_03_reflux_energy/beat_01_valve": {
+      "audioUrl": "/audio/guide/ch_03_reflux_energy/beat_01_valve.wav",
+      "durationSec": 15.51,
+      "textHash": "27338a3ed865bd53",
+      "narration": "At baseline reflux ratio R = 2.50, valve LV-101 returns 569 kmol/h for 95.5% benzene at 6.29 MW steam duty.",
+      "cues": [
+        {
+          "id": "cue-0",
+          "startSec": 0,
+          "endSec": 5.023,
+          "lines": [
+            "At baseline reflux ratio R = 2.50,"
+          ]
+        },
+        {
+          "id": "cue-1",
+          "startSec": 5.023,
+          "endSec": 15.51,
+          "lines": [
+            "valve LV-101 returns 569 kmol/h for",
+            "95.5% benzene at 6.29 MW steam duty."
+          ]
+        }
+      ]
+    },
+    "ch_03_reflux_energy/beat_02_raise_reflux": {
+      "audioUrl": "/audio/guide/ch_03_reflux_energy/beat_02_raise_reflux.wav",
+      "durationSec": 10.97,
+      "textHash": "41fb790f3bca154a",
+      "narration": "Opening reflux to R = 3.80 boosts overhead purity to 97.1% and drops bottoms impurity to 1.47%.",
+      "cues": [
+        {
+          "id": "cue-0",
+          "startSec": 0,
+          "endSec": 8.077,
+          "lines": [
+            "Opening reflux to R = 3.80 boosts overhead",
+            "purity to 97.1% and drops bottoms"
+          ]
+        },
+        {
+          "id": "cue-1",
+          "startSec": 8.077,
+          "endSec": 10.97,
+          "lines": [
+            "impurity to 1.47%."
+          ]
+        }
+      ]
+    },
+    "ch_03_reflux_energy/beat_03_duty_bill": {
+      "audioUrl": "/audio/guide/ch_03_reflux_energy/beat_03_duty_bill.wav",
+      "durationSec": 10.81,
+      "textHash": "5f1af07b002770ba",
+      "narration": "Extra reflux is never free: reboiler steam duty jumped to 8.77 MW and condenser duty hit 9.15 MW.",
+      "cues": [
+        {
+          "id": "cue-0",
+          "startSec": 0,
+          "endSec": 2.894,
+          "lines": [
+            "Extra reflux is never free:"
+          ]
+        },
+        {
+          "id": "cue-1",
+          "startSec": 2.894,
+          "endSec": 10.81,
+          "lines": [
+            "reboiler steam duty jumped to 8.77",
+            "MW and condenser duty hit 9.15 MW."
+          ]
+        }
+      ]
+    },
+    "ch_03_reflux_energy/beat_04_mccabe_slope": {
+      "audioUrl": "/audio/guide/ch_03_reflux_energy/beat_04_mccabe_slope.wav",
+      "durationSec": 10.39,
+      "textHash": "48838ea8062a82da",
+      "narration": "On McCabe–Thiele, higher reflux pulled the rectifying line toward the diagonal, reaching 97.1% across the exact same 14 stages.",
+      "cues": [
+        {
+          "id": "cue-0",
+          "startSec": 0,
+          "endSec": 6.183,
+          "lines": [
+            "On McCabe–Thiele, higher reflux pulled",
+            "the rectifying line toward the diagonal,"
+          ]
+        },
+        {
+          "id": "cue-1",
+          "startSec": 6.183,
+          "endSec": 10.39,
+          "lines": [
+            "reaching 97.1% across the",
+            "exact same 14 stages."
+          ]
+        }
+      ]
+    },
+    "ch_04_feed_quality/beat_01_preheater": {
+      "audioUrl": "/audio/guide/ch_04_feed_quality/beat_01_preheater.wav",
+      "durationSec": 10.811,
+      "textHash": "e0e40965012985cc",
+      "narration": "Inline preheater E-101 warms feed to 103 °C before sparger F-101, setting thermal quality q = 0.88.",
+      "cues": [
+        {
+          "id": "cue-0",
+          "startSec": 0,
+          "endSec": 6.583,
+          "lines": [
+            "Inline preheater E-101 warms feed",
+            "to 103 °C before sparger F-101,"
+          ]
+        },
+        {
+          "id": "cue-1",
+          "startSec": 6.583,
+          "endSec": 10.811,
+          "lines": [
+            "setting thermal quality q = 0.88."
+          ]
+        }
+      ]
+    },
+    "ch_04_feed_quality/beat_02_cold_feed": {
+      "audioUrl": "/audio/guide/ch_04_feed_quality/beat_02_cold_feed.wav",
+      "durationSec": 12.49,
+      "textHash": "f9e5eca57852ac78",
+      "narration": "Cooling feed to 35 °C lifts q to 1.23: cold liquid dumps downward off F-101 and drives reboiler duty up to 8.18 MW.",
+      "cues": [
+        {
+          "id": "cue-0",
+          "startSec": 0,
+          "endSec": 4.339,
+          "lines": [
+            "Cooling feed to 35 °C lifts q to 1.23:"
+          ]
+        },
+        {
+          "id": "cue-1",
+          "startSec": 4.339,
+          "endSec": 12.49,
+          "lines": [
+            "cold liquid dumps downward off F-101",
+            "and drives reboiler duty up to 8.18 MW."
+          ]
+        }
+      ]
+    },
+    "ch_04_feed_quality/beat_03_hot_vapor_feed": {
+      "audioUrl": "/audio/guide/ch_04_feed_quality/beat_03_hot_vapor_feed.wav",
+      "durationSec": 13.331,
+      "textHash": "3fad1813a2dc768f",
+      "narration": "Overheating feed to 145 °C flashes vapor straight upward out of F-101 at q = -0.13, cutting reboiler duty to 1.79 MW.",
+      "cues": [
+        {
+          "id": "cue-0",
+          "startSec": 0,
+          "endSec": 7.527,
+          "lines": [
+            "Overheating feed to 145 °C flashes vapor",
+            "straight upward out of F-101 at q ="
+          ]
+        },
+        {
+          "id": "cue-1",
+          "startSec": 7.527,
+          "endSec": 13.331,
+          "lines": [
+            "-0.13, cutting reboiler duty to 1.79 MW."
+          ]
+        }
+      ]
+    },
+    "ch_04_feed_quality/beat_04_optimal_restore": {
+      "audioUrl": "/audio/guide/ch_04_feed_quality/beat_04_optimal_restore.wav",
+      "durationSec": 10.15,
+      "textHash": "4a114e8a130bb238",
+      "narration": "Restoring 103 °C onto optimal stage 7 aligns the q-line with the operating switch at 95.5% distillate purity.",
+      "cues": [
+        {
+          "id": "cue-0",
+          "startSec": 0,
+          "endSec": 6.936,
+          "lines": [
+            "Restoring 103 °C onto optimal stage 7",
+            "aligns the q-line with the operating switch"
+          ]
+        },
+        {
+          "id": "cue-1",
+          "startSec": 6.936,
+          "endSec": 10.15,
+          "lines": [
+            "at 95.5% distillate purity."
+          ]
+        }
+      ]
+    },
+    "ch_05_boundaries/beat_01_lean_feed": {
+      "audioUrl": "/audio/guide/ch_05_boundaries/beat_01_lean_feed.wav",
+      "durationSec": 12.411,
+      "textHash": "08930ee42af403e7",
+      "narration": "Drop feed benzene zF to 32% while still drawing D/F = 0.455 overhead, and distillate purity falls to 69.7%.",
+      "cues": [
+        {
+          "id": "cue-0",
+          "startSec": 0,
+          "endSec": 7.676,
+          "lines": [
+            "Drop feed benzene zF to 32% while",
+            "still drawing D/F = 0.455 overhead,"
+          ]
+        },
+        {
+          "id": "cue-1",
+          "startSec": 7.676,
+          "endSec": 12.411,
+          "lines": [
+            "and distillate purity falls to 69.7%."
+          ]
+        }
+      ]
+    },
+    "ch_05_boundaries/beat_02_max_reflux_wall": {
+      "audioUrl": "/audio/guide/ch_05_boundaries/beat_02_max_reflux_wall.wav",
+      "durationSec": 11.27,
+      "textHash": "ecb6516a041a086a",
+      "narration": "Cranking reflux to R = 6.00 still stalls at 55.9% because overall mass balance caps xD at 70.3%.",
+      "cues": [
+        {
+          "id": "cue-0",
+          "startSec": 0,
+          "endSec": 8.347,
+          "lines": [
+            "Cranking reflux to R = 6.00 still stalls",
+            "at 55.9% because overall mass balance"
+          ]
+        },
+        {
+          "id": "cue-1",
+          "startSec": 8.347,
+          "endSec": 11.27,
+          "lines": [
+            "caps xD at 70.3%."
+          ]
+        }
+      ]
+    },
+    "ch_05_boundaries/beat_03_scope_boundaries": {
+      "audioUrl": "/audio/guide/ch_05_boundaries/beat_03_scope_boundaries.wav",
+      "durationSec": 15.691,
+      "textHash": "82b81faf7bb5cb4c",
+      "narration": "ProcessX couples steady-state Peng–Robinson VLE and Fair/Eduljee hydraulics, while explicitly excluding dynamic PID holdup, 3D CFD, azeotropes, and multicomponent MESH.",
+      "cues": [
+        {
+          "id": "cue-0",
+          "startSec": 0,
+          "endSec": 6.713,
+          "lines": [
+            "ProcessX couples steady-state",
+            "Peng–Robinson VLE and Fair/Eduljee hydraulics,"
+          ]
+        },
+        {
+          "id": "cue-1",
+          "startSec": 6.713,
+          "endSec": 13.05,
+          "lines": [
+            "while explicitly excluding dynamic",
+            "PID holdup, 3D CFD, azeotropes,"
+          ]
+        },
+        {
+          "id": "cue-2",
+          "startSec": 13.05,
+          "endSec": 15.691,
+          "lines": [
+            "and multicomponent MESH."
+          ]
+        }
+      ]
+    },
+    "ch_06_hydraulics/beat_01_safe_window": {
+      "audioUrl": "/audio/guide/ch_06_hydraulics/beat_01_safe_window.wav",
+      "durationSec": 11.651,
+      "textHash": "12823904f760128f",
+      "narration": "At baseline, trays operate at 65% Fair flood and 0.67× weep ratio inside the green window at 100% efficiency.",
+      "cues": [
+        {
+          "id": "cue-0",
+          "startSec": 0,
+          "endSec": 2.469,
+          "lines": [
+            "At baseline,"
+          ]
+        },
+        {
+          "id": "cue-1",
+          "startSec": 2.469,
+          "endSec": 9.182,
+          "lines": [
+            "trays operate at 65% Fair flood and 0.67×",
+            "weep ratio inside the green window at"
+          ]
+        },
+        {
+          "id": "cue-2",
+          "startSec": 9.182,
+          "endSec": 11.651,
+          "lines": [
+            "100% efficiency."
+          ]
+        }
+      ]
+    },
+    "ch_06_hydraulics/beat_02_flooding": {
+      "audioUrl": "/audio/guide/ch_06_hydraulics/beat_02_flooding.wav",
+      "durationSec": 17.091,
+      "textHash": "a001f7e82abc00e3",
+      "narration": "Pushing feed to 820 kmol/h and R = 3.20 drives stripping flood to 120%: orange downcomers back up, froth swells, and purity collapses to 70.0%.",
+      "cues": [
+        {
+          "id": "cue-0",
+          "startSec": 0,
+          "endSec": 8.131,
+          "lines": [
+            "Pushing feed to 820 kmol/h and R =",
+            "3.20 drives stripping flood to 120%:"
+          ]
+        },
+        {
+          "id": "cue-1",
+          "startSec": 8.131,
+          "endSec": 17.091,
+          "lines": [
+            "orange downcomers back up, froth swells,",
+            "and purity collapses to 70.0%."
+          ]
+        }
+      ]
+    },
+    "ch_06_hydraulics/beat_03_weeping": {
+      "audioUrl": "/audio/guide/ch_06_hydraulics/beat_03_weeping.wav",
+      "durationSec": 17.1,
+      "textHash": "c9fb40e67082a3fe",
+      "narration": "Cutting feed to 210 kmol/h at low R = 1.60 drops hole vapor below Eduljee's limit (2.13× weep): liquid rains under decks and purity drops to 77.9%.",
+      "cues": [
+        {
+          "id": "cue-0",
+          "startSec": 0,
+          "endSec": 8.684,
+          "lines": [
+            "Cutting feed to 210 kmol/h at low R = 1.60",
+            "drops hole vapor below Eduljee's limit"
+          ]
+        },
+        {
+          "id": "cue-1",
+          "startSec": 8.684,
+          "endSec": 17.1,
+          "lines": [
+            "(2.13× weep): liquid rains under",
+            "decks and purity drops to 77.9%."
+          ]
+        }
+      ]
+    },
+    "ch_06_hydraulics/beat_04_turndown_rescue": {
+      "audioUrl": "/audio/guide/ch_06_hydraulics/beat_04_turndown_rescue.wav",
+      "durationSec": 16.651,
+      "textHash": "031a0b8a98628dd4",
+      "narration": "Raising internal reflux to R = 4.60 boosts hole velocity back below 1.00× weep (0.93×), sealing trays to 100% efficiency and 97.9% purity.",
+      "cues": [
+        {
+          "id": "cue-0",
+          "startSec": 0,
+          "endSec": 8.874,
+          "lines": [
+            "Raising internal reflux to R = 4.60 boosts",
+            "hole velocity back below 1.00× weep"
+          ]
+        },
+        {
+          "id": "cue-1",
+          "startSec": 8.874,
+          "endSec": 16.651,
+          "lines": [
+            "(0.93×), sealing trays to 100%",
+            "efficiency and 97.9% purity."
+          ]
+        }
+      ]
+    }
+  }
+}

@@ -1,0 +1,629 @@
+{
+  "generatedAt": "2026-12-04T16:00:26.122Z",
+  "voice": "Kore",
+  "model": "gemini-2.5-flash-preview-tts",
+  "beats": {
+    "ch1_anatomy/beat_01_stepped_cutaway": {
+      "audioUrl": null,
+      "durationSec": 12.895,
+      "textHash": "140cb98246c3264f",
+      "narration": "R-100 pairs an 8-millimeter 316L stainless inner vessel with an outer SA-516-70 cooling jacket across 9.20 square meters, holding 74.6 degrees Celsius at 87.6 percent conversion.",
+      "cues": [
+        {
+          "id": "cue-0",
+          "startSec": 0,
+          "endSec": 5.097,
+          "lines": [
+            "R-100 pairs an 8-millimeter 316L stainless",
+            "inner vessel with an outer SA-516-70"
+          ]
+        },
+        {
+          "id": "cue-1",
+          "startSec": 5.097,
+          "endSec": 8.262,
+          "lines": [
+            "cooling jacket across 9.20 square meters,"
+          ]
+        },
+        {
+          "id": "cue-2",
+          "startSec": 8.262,
+          "endSec": 12.895,
+          "lines": [
+            "holding 74.6 degrees Celsius",
+            "at 87.6 percent conversion."
+          ]
+        }
+      ]
+    },
+    "ch1_anatomy/beat_02_skids_platform": {
+      "audioUrl": null,
+      "durationSec": 12.506,
+      "textHash": "8be517460e5e6693",
+      "narration": "Stage one slides the operator grating mezzanine, feed control skid FV-100, jacket coolant skid TV-100, and bottom transfer pump P-100 clear while unbolting the 24 main flange studs.",
+      "cues": [
+        {
+          "id": "cue-0",
+          "startSec": 0,
+          "endSec": 5.134,
+          "lines": [
+            "Stage one slides the operator grating",
+            "mezzanine, feed control skid FV-100,"
+          ]
+        },
+        {
+          "id": "cue-1",
+          "startSec": 5.134,
+          "endSec": 7.134,
+          "lines": [
+            "jacket coolant skid TV-100,"
+          ]
+        },
+        {
+          "id": "cue-2",
+          "startSec": 7.134,
+          "endSec": 12.506,
+          "lines": [
+            "and bottom transfer pump P-100 clear",
+            "while unbolting the 24 main flange studs."
+          ]
+        }
+      ]
+    },
+    "ch1_anatomy/beat_03_head_jacket": {
+      "audioUrl": null,
+      "durationSec": 11.845,
+      "textHash": "d84c512317ef0408",
+      "narration": "Stage two lifts the top ellipsoidal head and lowers the outer jacket barrel to expose all 6.2 turns of spiral baffle SB-100, guiding coolant at 0.42 meters per second.",
+      "cues": [
+        {
+          "id": "cue-0",
+          "startSec": 0,
+          "endSec": 5.032,
+          "lines": [
+            "Stage two lifts the top ellipsoidal head",
+            "and lowers the outer jacket barrel to"
+          ]
+        },
+        {
+          "id": "cue-1",
+          "startSec": 5.032,
+          "endSec": 8.455,
+          "lines": [
+            "expose all 6.2 turns of",
+            "spiral baffle SB-100,"
+          ]
+        },
+        {
+          "id": "cue-2",
+          "startSec": 8.455,
+          "endSec": 11.845,
+          "lines": [
+            "guiding coolant at 0.42 meters per second."
+          ]
+        }
+      ]
+    },
+    "ch1_anatomy/beat_04_internals_fan": {
+      "audioUrl": null,
+      "durationSec": 13.457,
+      "textHash": "f07c1dbfef6b907e",
+      "narration": "Stage three elevates the TEFC motor, helical bevel gearbox, Plan 53A mechanical seal, and dual Rushton plus 45-degree PBT turbines spinning at 120 RPM while fanning out the four wall baffles.",
+      "cues": [
+        {
+          "id": "cue-0",
+          "startSec": 0,
+          "endSec": 4.166,
+          "lines": [
+            "Stage three elevates the TEFC motor,",
+            "helical bevel gearbox,"
+          ]
+        },
+        {
+          "id": "cue-1",
+          "startSec": 4.166,
+          "endSec": 6.166,
+          "lines": [
+            "Plan 53A mechanical seal,"
+          ]
+        },
+        {
+          "id": "cue-2",
+          "startSec": 6.166,
+          "endSec": 11.457,
+          "lines": [
+            "and dual Rushton plus 45-degree PBT",
+            "turbines spinning at 120 RPM while fanning out"
+          ]
+        },
+        {
+          "id": "cue-3",
+          "startSec": 11.457,
+          "endSec": 13.457,
+          "lines": [
+            "the four wall baffles."
+          ]
+        }
+      ]
+    },
+    "ch2_van_heerden/beat_01_ignited": {
+      "audioUrl": null,
+      "durationSec": 10.731,
+      "textHash": "31d2a23d938c578a",
+      "narration": "On the ignited branch at 74.6 degrees Celsius, exothermic generation of 964 kilowatts balances heat removal cleanly at 87.6 percent PO conversion.",
+      "cues": [
+        {
+          "id": "cue-0",
+          "startSec": 0,
+          "endSec": 3.488,
+          "lines": [
+            "On the ignited branch at",
+            "74.6 degrees Celsius,"
+          ]
+        },
+        {
+          "id": "cue-1",
+          "startSec": 3.488,
+          "endSec": 8.731,
+          "lines": [
+            "exothermic generation of 964 kilowatts",
+            "balances heat removal cleanly at 87.6"
+          ]
+        },
+        {
+          "id": "cue-2",
+          "startSec": 8.731,
+          "endSec": 10.731,
+          "lines": [
+            "percent PO conversion."
+          ]
+        }
+      ]
+    },
+    "ch2_van_heerden/beat_02_extinguished": {
+      "audioUrl": null,
+      "durationSec": 13.217,
+      "textHash": "f743be0dd7fa23b2",
+      "narration": "Below the ~50 degree saddle threshold, identical equipment settles on the extinguished branch at just 16.4 degrees Celsius with 3.6 percent conversion — almost pure unreacted washout.",
+      "cues": [
+        {
+          "id": "cue-0",
+          "startSec": 0,
+          "endSec": 2.632,
+          "lines": [
+            "Below the ~50 degree saddle threshold,"
+          ]
+        },
+        {
+          "id": "cue-1",
+          "startSec": 2.632,
+          "endSec": 7.81,
+          "lines": [
+            "identical equipment settles on the",
+            "extinguished branch at just 16.4 degrees"
+          ]
+        },
+        {
+          "id": "cue-2",
+          "startSec": 7.81,
+          "endSec": 13.217,
+          "lines": [
+            "Celsius with 3.6 percent conversion —",
+            "almost pure unreacted washout."
+          ]
+        }
+      ]
+    },
+    "ch2_van_heerden/beat_03_reignite": {
+      "audioUrl": null,
+      "durationSec": 9.583,
+      "textHash": "4351d1a52850c95c",
+      "narration": "Restoring ignition lifts R-100 back onto the upper stable branch at 74.6 degrees Celsius inside the 55 to 82 degree production spec window.",
+      "cues": [
+        {
+          "id": "cue-0",
+          "startSec": 0,
+          "endSec": 5.501,
+          "lines": [
+            "Restoring ignition lifts R-100 back onto",
+            "the upper stable branch at 74.6 degrees"
+          ]
+        },
+        {
+          "id": "cue-1",
+          "startSec": 5.501,
+          "endSec": 9.583,
+          "lines": [
+            "Celsius inside the 55 to 82",
+            "degree production spec window."
+          ]
+        }
+      ]
+    },
+    "ch3_mixing_vortex/beat_01_baffled": {
+      "audioUrl": null,
+      "durationSec": 12.279,
+      "textHash": "d8c2329167c5fe0d",
+      "narration": "With four wall baffles BF-100 installed at 140 RPM, the upper PBT feeds the lower Rushton radial jet for a 13.2-second blend time and 3200 watts per square meter Kelvin wall film.",
+      "cues": [
+        {
+          "id": "cue-0",
+          "startSec": 0,
+          "endSec": 3.47,
+          "lines": [
+            "With four wall baffles",
+            "BF-100 installed at 140 RPM,"
+          ]
+        },
+        {
+          "id": "cue-1",
+          "startSec": 3.47,
+          "endSec": 9.036,
+          "lines": [
+            "the upper PBT feeds the lower Rushton",
+            "radial jet for a 13.2-second blend time and"
+          ]
+        },
+        {
+          "id": "cue-2",
+          "startSec": 9.036,
+          "endSec": 12.279,
+          "lines": [
+            "3200 watts per square",
+            "meter Kelvin wall film."
+          ]
+        }
+      ]
+    },
+    "ch3_mixing_vortex/beat_02_unbaffled": {
+      "audioUrl": null,
+      "durationSec": 12.585,
+      "textHash": "044232398231cb55",
+      "narration": "Removing wall baffles drops power number 56 percent into solid-body swirl, plunging a 48-centimeter Rankine vortex funnel while stretching blend time to 25.4 seconds.",
+      "cues": [
+        {
+          "id": "cue-0",
+          "startSec": 0,
+          "endSec": 4.954,
+          "lines": [
+            "Removing wall baffles drops power number",
+            "56 percent into solid-body swirl,"
+          ]
+        },
+        {
+          "id": "cue-1",
+          "startSec": 4.954,
+          "endSec": 10.585,
+          "lines": [
+            "plunging a 48-centimeter Rankine vortex",
+            "funnel while stretching blend time to 25.4"
+          ]
+        },
+        {
+          "id": "cue-2",
+          "startSec": 10.585,
+          "endSec": 12.585,
+          "lines": [
+            "seconds."
+          ]
+        }
+      ]
+    },
+    "ch3_mixing_vortex/beat_03_trip": {
+      "audioUrl": null,
+      "durationSec": 12.021,
+      "textHash": "164636eb48838c9e",
+      "narration": "Tripping motor M-100 to zero RPM drops wall convection to 165 watts per square meter Kelvin and shrinks active mixing to 46 percent, sparking thermal runaway to 101.6 degrees.",
+      "cues": [
+        {
+          "id": "cue-0",
+          "startSec": 0,
+          "endSec": 5.032,
+          "lines": [
+            "Tripping motor M-100 to zero RPM drops",
+            "wall convection to 165 watts per square"
+          ]
+        },
+        {
+          "id": "cue-1",
+          "startSec": 5.032,
+          "endSec": 8.632,
+          "lines": [
+            "meter Kelvin and shrinks",
+            "active mixing to 46 percent,"
+          ]
+        },
+        {
+          "id": "cue-2",
+          "startSec": 8.632,
+          "endSec": 12.021,
+          "lines": [
+            "sparking thermal runaway to 101.6 degrees."
+          ]
+        }
+      ]
+    },
+    "ch4_jacket_fouling/beat_01_clean_jacket": {
+      "audioUrl": null,
+      "durationSec": 9.892,
+      "textHash": "e6c7f9ad3e36e032",
+      "narration": "Clean spiral jacket cooling removes 335 kilowatts at overall U of 667 watts per square meter Kelvin, warming coolant from 14 to 25.4 degrees.",
+      "cues": [
+        {
+          "id": "cue-0",
+          "startSec": 0,
+          "endSec": 5.097,
+          "lines": [
+            "Clean spiral jacket cooling removes 335",
+            "kilowatts at overall U of 667 watts per"
+          ]
+        },
+        {
+          "id": "cue-1",
+          "startSec": 5.097,
+          "endSec": 9.892,
+          "lines": [
+            "square meter Kelvin,",
+            "warming coolant from 14 to 25.4 degrees."
+          ]
+        }
+      ]
+    },
+    "ch4_jacket_fouling/beat_02_heavy_scale": {
+      "audioUrl": null,
+      "durationSec": 13.023,
+      "textHash": "e397fd1c884b5504",
+      "narration": "At heavy fouling R_f, carbonate crust contributes 58 percent of total resistance, cutting U to 332 and overheating R-100 to 91.6 degrees even at 10 kilograms per second coolant.",
+      "cues": [
+        {
+          "id": "cue-0",
+          "startSec": 0,
+          "endSec": 5.586,
+          "lines": [
+            "At heavy fouling R_f, carbonate crust",
+            "contributes 58 percent of total resistance,"
+          ]
+        },
+        {
+          "id": "cue-1",
+          "startSec": 5.586,
+          "endSec": 11.023,
+          "lines": [
+            "cutting U to 332 and overheating R-100",
+            "to 91.6 degrees even at 10 kilograms per"
+          ]
+        },
+        {
+          "id": "cue-2",
+          "startSec": 11.023,
+          "endSec": 13.023,
+          "lines": [
+            "second coolant."
+          ]
+        }
+      ]
+    },
+    "ch4_jacket_fouling/beat_03_cleaned": {
+      "audioUrl": null,
+      "durationSec": 8.228,
+      "textHash": "d4077fa30e70b714",
+      "narration": "Chemical descaling restores 93 percent cleanliness and brings reactor temperature safely back to 74.6 degrees Celsius.",
+      "cues": [
+        {
+          "id": "cue-0",
+          "startSec": 0,
+          "endSec": 5.226,
+          "lines": [
+            "Chemical descaling restores 93 percent",
+            "cleanliness and brings reactor temperature"
+          ]
+        },
+        {
+          "id": "cue-1",
+          "startSec": 5.226,
+          "endSec": 8.228,
+          "lines": [
+            "safely back to 74.6 degrees Celsius."
+          ]
+        }
+      ]
+    },
+    "ch5_runaway_psv/beat_01_cut_coolant": {
+      "audioUrl": null,
+      "durationSec": 12.874,
+      "textHash": "884db5f5bb4e1dc0",
+      "narration": "Choking TV-100 down to 0.25 kilograms per second under high-load enriched feed starves jacket heat removal, sending bulk reactor temperature past 120 degrees into violent nucleate boiling.",
+      "cues": [
+        {
+          "id": "cue-0",
+          "startSec": 0,
+          "endSec": 5.372,
+          "lines": [
+            "Choking TV-100 down to 0.25 kilograms",
+            "per second under high-load enriched feed"
+          ]
+        },
+        {
+          "id": "cue-1",
+          "startSec": 5.372,
+          "endSec": 7.372,
+          "lines": [
+            "starves jacket heat removal,"
+          ]
+        },
+        {
+          "id": "cue-2",
+          "startSec": 7.372,
+          "endSec": 12.874,
+          "lines": [
+            "sending bulk reactor temperature past 120",
+            "degrees into violent nucleate boiling."
+          ]
+        }
+      ]
+    },
+    "ch5_runaway_psv/beat_02_psv_vent": {
+      "audioUrl": null,
+      "durationSec": 12.021,
+      "textHash": "19a9fe4355d2690b",
+      "narration": "Vessel pressure reaches 3.69 bar above the 3.6 bar setpoint, lifting spring valve PSV-100 35 percent to vent 379 kilowatts of evaporative vapor relief.",
+      "cues": [
+        {
+          "id": "cue-0",
+          "startSec": 0,
+          "endSec": 4.731,
+          "lines": [
+            "Vessel pressure reaches 3.69",
+            "bar above the 3.6 bar setpoint,"
+          ]
+        },
+        {
+          "id": "cue-1",
+          "startSec": 4.731,
+          "endSec": 10.021,
+          "lines": [
+            "lifting spring valve PSV-100 35 percent to",
+            "vent 379 kilowatts of evaporative vapor"
+          ]
+        },
+        {
+          "id": "cue-2",
+          "startSec": 10.021,
+          "endSec": 12.021,
+          "lines": [
+            "relief."
+          ]
+        }
+      ]
+    },
+    "ch5_runaway_psv/beat_03_quench": {
+      "audioUrl": null,
+      "durationSec": 10.197,
+      "textHash": "cedd108e86659b64",
+      "narration": "Opening TV-100 full restores cooling balance, collapsing vessel pressure back to the 2.00 bar nitrogen pad and reseating PSV-100.",
+      "cues": [
+        {
+          "id": "cue-0",
+          "startSec": 0,
+          "endSec": 3.083,
+          "lines": [
+            "Opening TV-100 full",
+            "restores cooling balance,"
+          ]
+        },
+        {
+          "id": "cue-1",
+          "startSec": 3.083,
+          "endSec": 8.197,
+          "lines": [
+            "collapsing vessel pressure back to the",
+            "2.00 bar nitrogen pad and reseating"
+          ]
+        },
+        {
+          "id": "cue-2",
+          "startSec": 8.197,
+          "endSec": 10.197,
+          "lines": [
+            "PSV-100."
+          ]
+        }
+      ]
+    },
+    "ch6_pid_control/beat_01_well_tuned": {
+      "audioUrl": null,
+      "durationSec": 11.57,
+      "textHash": "6818c248895965c1",
+      "narration": "With moderate gain Kc 0.22 and 70-second integral time, TT-100 holds R-100 right on 75.0 degrees Celsius with TV-100 modulating smoothly at 56 percent open.",
+      "cues": [
+        {
+          "id": "cue-0",
+          "startSec": 0,
+          "endSec": 4.068,
+          "lines": [
+            "With moderate gain Kc 0.22",
+            "and 70-second integral time,"
+          ]
+        },
+        {
+          "id": "cue-1",
+          "startSec": 4.068,
+          "endSec": 9.57,
+          "lines": [
+            "TT-100 holds R-100 right on 75.0 degrees",
+            "Celsius with TV-100 modulating smoothly"
+          ]
+        },
+        {
+          "id": "cue-2",
+          "startSec": 9.57,
+          "endSec": 11.57,
+          "lines": [
+            "at 56 percent open."
+          ]
+        }
+      ]
+    },
+    "ch6_pid_control/beat_02_hunting": {
+      "audioUrl": null,
+      "durationSec": 13.57,
+      "textHash": "9159bb40f12b91b9",
+      "narration": "Cranking Kc to 1.65 and dropping integral time to 10 seconds outruns the 8-second thermowell and 55-second jacket holdup lags, driving sustained valve hunting visible in the 20-minute Trends preview.",
+      "cues": [
+        {
+          "id": "cue-0",
+          "startSec": 0,
+          "endSec": 5.566,
+          "lines": [
+            "Cranking Kc to 1.65 and dropping integral",
+            "time to 10 seconds outruns the 8-second"
+          ]
+        },
+        {
+          "id": "cue-1",
+          "startSec": 5.566,
+          "endSec": 8.585,
+          "lines": [
+            "thermowell and 55-second",
+            "jacket holdup lags,"
+          ]
+        },
+        {
+          "id": "cue-2",
+          "startSec": 8.585,
+          "endSec": 13.57,
+          "lines": [
+            "driving sustained valve hunting visible",
+            "in the 20-minute Trends preview."
+          ]
+        }
+      ]
+    },
+    "ch6_pid_control/beat_03_detuned": {
+      "audioUrl": null,
+      "durationSec": 7.841,
+      "textHash": "7e42926fc95ddb95",
+      "narration": "Returning to conservative PI settings restores smooth damping and 87.9 percent conversion without actuator wear.",
+      "cues": [
+        {
+          "id": "cue-0",
+          "startSec": 0,
+          "endSec": 5.372,
+          "lines": [
+            "Returning to conservative PI settings",
+            "restores smooth damping and 87.9 percent"
+          ]
+        },
+        {
+          "id": "cue-1",
+          "startSec": 5.372,
+          "endSec": 7.841,
+          "lines": [
+            "conversion without actuator wear."
+          ]
+        }
+      ]
+    }
+  }
+}

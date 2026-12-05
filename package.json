@@ -9,7 +9,13 @@
     "lint": "eslint .",
     "typecheck": "tsc --noEmit",
     "validate:column": "bun scripts/validate-column.ts",
-    "test:poison": "bun scripts/poison-test.ts"
+    "validate:exchanger": "bun scripts/validate-exchanger.ts",
+    "validate:cstr": "bun scripts/validate-cstr.ts",
+    "validate:plant": "bun scripts/validate-plant.ts",
+    "test:poison": "bun scripts/poison-test.ts",
+    "generate:guide-audio": "bun scripts/generate-guide-audio.ts",
+    "generate:hx-audio": "bun scripts/generate-guide-audio.ts --equipment=heat-exchanger",
+    "generate:cstr-audio": "bun scripts/generate-guide-audio.ts --equipment=cstr"
   },
   "dependencies": {
     "@radix-ui/react-accordion": "^1.2.11",

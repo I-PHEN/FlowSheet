@@ -6,6 +6,8 @@ import type { CameraPreset } from '@/lib/three/types';
 
 export interface ArenaBottomDockProps {
   drawerOpen: boolean;
+  captionSlot?: ReactNode;
+  phaseLegendSlot?: ReactNode;
   copilotSlot?: ReactNode;
   cameraPresets: CameraPreset[];
   activePresetId: string;
@@ -14,10 +16,12 @@ export interface ArenaBottomDockProps {
 
 /**
  * Canonical centered bottom dock across every ProcessX 3D equipment lab:
- * Voice-first Gibbs copilot stacked cleanly over the engineering Camera Preset Rail.
+ * Optional blur-free Cinema Caption + Phase Legend + Voice-first Gibbs copilot stacked cleanly over Camera Preset Rail.
  */
 export function ArenaBottomDock({
   drawerOpen,
+  captionSlot,
+  phaseLegendSlot,
   copilotSlot,
   cameraPresets,
   activePresetId,
@@ -29,11 +33,13 @@ export function ArenaBottomDock({
         drawerOpen ? 'md:right-[368px] xl:right-[388px]' : 'right-3'
       }`}
     >
+      {captionSlot}
+      {phaseLegendSlot}
       {copilotSlot}
 
       {cameraPresets.length > 0 && (
         <div
-          className="glass no-scrollbar pointer-events-auto flex max-w-[92vw] overflow-x-auto rounded-full font-mono text-[10px] font-extrabold tracking-[0.08em]"
+          className="glass no-scrollbar pointer-events-auto flex max-w-[calc(100vw-24px)] items-center overflow-x-auto rounded-full font-mono text-[9.5px] font-extrabold tracking-[0.06em] sm:text-[10px] sm:tracking-[0.08em]"
           role="group"
           aria-label="Camera presets"
         >
@@ -43,7 +49,7 @@ export function ArenaBottomDock({
               type="button"
               onClick={() => onSelectPreset(p.id)}
               aria-pressed={activePresetId === p.id}
-              className={`focus-ring whitespace-nowrap px-3 py-1 transition-colors ${idx > 0 ? 'border-l' : ''}`}
+              className={`focus-ring shrink-0 whitespace-nowrap px-2.5 py-1 transition-colors sm:px-3 ${idx > 0 ? 'border-l' : ''}`}
               style={{
                 borderColor: C.glassBorder,
                 backgroundColor: activePresetId === p.id ? C.bgElevated : 'transparent',

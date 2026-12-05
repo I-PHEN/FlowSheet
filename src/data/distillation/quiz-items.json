@@ -198,7 +198,7 @@
       "id": "q_08_concept_boundary",
       "type": "concept_boundary",
       "title": "Know Where This Model Stops",
-      "prompt": "Suppose you crank reflux ratio R to 8.0 and boilup vapor V̄ doubles. Which question CANNOT be answered truthfully by this ProcessX V1 steady-state solver?",
+      "prompt": "ProcessX now solves PR–VLE, energy balances, and sieve-tray flooding/weeping hydraulics. Which question STILL CANNOT be answered by this steady-state solver?",
       "setupInput": {
         "feedFlow": 500,
         "zFeed": 0.45,
@@ -210,14 +210,14 @@
         "feedStage": 7
       },
       "options": [
-        { "id": "a", "label": "How much steam duty Qr and cooling duty Qc increase" },
-        { "id": "b", "label": "Whether the vapor velocity exceeds the sieve tray flooding limit" },
-        { "id": "c", "label": "How stage 5 benzene composition x_5 shifts" }
+        { "id": "a", "label": "Whether the vapor velocity exceeds the sieve tray Fair flooding limit" },
+        { "id": "b", "label": "How many minutes reflux drum V-101 level takes to recover after a PID controller step upset" },
+        { "id": "c", "label": "How stage 5 benzene composition x_5 shifts when tray efficiency drops" }
       ],
       "correctOptionId": "b",
-      "hintPrompt": "Check the Model Limitations register: what physical geometry and hydrodynamic correlations are omitted from steady-state McCabe–Thiele?",
-      "explanation": "ProcessX V1 solves thermodynamic equilibrium stages and energy balances, but explicitly excludes tray hydraulic correlations (Fair flooding, weeping, entrainment, or tray ΔP prediction).",
-      "provenanceIds": ["ideal_stages", "steady_state_adiabatic"]
+      "hintPrompt": "Check the Explicit Model Boundaries in Provenance: steady-state algebraic balances omit time-dependent holdup ODEs and PID dynamics.",
+      "explanation": "ProcessX predicts steady-state Fair flooding, weeping, tray ΔP, and coupled efficiency Ea, but explicitly omits dynamic DAE tray/drum holdup transients and PID control loop response times.",
+      "provenanceIds": ["hydraulics_fair_flood", "steady_state_adiabatic"]
     }
   ]
 }

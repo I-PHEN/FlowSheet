@@ -64,6 +64,20 @@ export interface ComponentsCatalog {
   trayTemplate: TrayTemplateDef;
 }
 
+export interface TrayDesignInput {
+  columnDiameterM: number;
+  traySpacingM: number;
+  weirHeightM: number;
+  holeAreaFrac: number;
+}
+
+export const DEFAULT_TRAY_DESIGN: TrayDesignInput = {
+  columnDiameterM: 3.1,
+  traySpacingM: 0.6,
+  weirHeightM: 0.05,
+  holeAreaFrac: 0.08,
+};
+
 export const DistillationInputSchema = z
   .object({
     feedFlow: z.number().finite().min(50).max(2000),
@@ -74,6 +88,10 @@ export const DistillationInputSchema = z
     refluxRatio: z.number().finite().min(0.2).max(8.0),
     stages: z.number().int().min(6).max(20),
     feedStage: z.number().int().min(2),
+    columnDiameterM: z.number().finite().min(0.8).max(6.0).optional(),
+    traySpacingM: z.number().finite().min(0.2).max(0.9).optional(),
+    weirHeightM: z.number().finite().min(0.015).max(0.12).optional(),
+    holeAreaFrac: z.number().finite().min(0.04).max(0.18).optional(),
   })
   .superRefine((val, ctx) => {
     if (val.feedStage >= val.stages) {
@@ -96,6 +114,10 @@ export const BASELINE_INPUT: DistillationInput = {
   refluxRatio: 2.5,
   stages: 14,
   feedStage: 7,
+  columnDiameterM: DEFAULT_TRAY_DESIGN.columnDiameterM,
+  traySpacingM: DEFAULT_TRAY_DESIGN.traySpacingM,
+  weirHeightM: DEFAULT_TRAY_DESIGN.weirHeightM,
+  holeAreaFrac: DEFAULT_TRAY_DESIGN.holeAreaFrac,
 };
 
 export interface StageState {
@@ -132,6 +154,9 @@ export interface McCabeThieleData {
   strippingLine: [PointXY, PointXY];
   qIntersection: PointXY;
   staircase: StaircaseStep[];
+  idealStaircase?: StaircaseStep[];
+  idealXD?: number;
+  idealXB?: number;
   pinchPoint: PointXY | null;
 }
 
@@ -143,7 +168,75 @@ export type WarningCode =
   | 'MASS_BALANCE_CEILING'
   | 'LOW_REFLUX_MARGIN'
   | 'COLD_FEED_HIGH_DUTY'
-  | 'SUPERHEATED_FEED';
+  | 'SUPERHEATED_FEED'
+  | 'JET_FLOODING'
+  | 'NEAR_FLOOD'
+  | 'DOWNCOMER_FLOOD'
+  | 'TRAY_WEEPING'
+  | 'TRAY_DUMPING';
+
+export type HydraulicRegime =
+  | 'normal'
+  | 'near_flood'
+  | 'flooding'
+  | 'downcomer_flood'
+  | 'weeping'
+  | 'dumping'
+  | 'infeasible';
+
+export interface SectionHydraulics {
+  section: 'rectifying' | 'stripping';
+  vaporFlowKmolH: number;
+  liquidFlowKmolH: number;
+  rhoV: number;
+  rhoL: number;
+  sigmaNm: number;
+  flowParameterFlv: number;
+  csbMs: number;
+  floodVelocityMs: number;
+  netVelocityMs: number;
+  holeVelocityMs: number;
+  minHoleVelocityMs: number;
+  jetFloodFrac: number;
+  weirCrestM: number;
+  clearLiquidM: number;
+  dryDropM: number;
+  totalHeadM: number;
+  trayDeltaPBar: number;
+  downcomerLossM: number;
+  downcomerBackupM: number;
+  downcomerBackupFrac: number;
+  weepRatio: number;
+  entrainmentPsi: number;
+  stageEfficiency: number;
+}
+
+export interface HydraulicsSummary {
+  design: {
+    columnDiameterM: number;
+    traySpacingM: number;
+    weirHeightM: number;
+    holeAreaFrac: number;
+    holeDiameterM: number;
+    downcomerAreaFrac: number;
+    totalAreaM2: number;
+    activeAreaM2: number;
+    netAreaM2: number;
+    holeAreaM2: number;
+    weirLengthM: number;
+  };
+  rectifying: SectionHydraulics;
+  stripping: SectionHydraulics;
+  maxJetFloodFrac: number;
+  maxDowncomerBackupFrac: number;
+  maxWeepRatio: number;
+  governingSection: 'rectifying' | 'stripping';
+  columnDeltaPBar: number;
+  effectiveEfficiency: number;
+  efficiencyDegraded: boolean;
+  regime: HydraulicRegime;
+  regimeLabel: string;
+}
 
 export interface SolverWarning {
   code: WarningCode;
@@ -196,6 +289,7 @@ export interface DistillationResult {
   QcMW: number;
   QrMW: number;
   utilities: UtilityEconomics;
+  hydraulics: HydraulicsSummary;
   stages: StageState[];
   mccabeThiele: McCabeThieleData;
   diagnostics: BalanceDiagnostics;
@@ -238,6 +332,9 @@ export interface CompareResult {
   deltaQ: number;
   deltaRmin: number;
   deltaAnnualUtilityK: number;
+  deltaFloodFrac: number;
+  deltaColumnDeltaPBar: number;
+  deltaEfficiency: number;
   stageDeltas: StageDelta[];
   specStatus: {
     xDTarget: number;
@@ -273,12 +370,15 @@ export interface AutopsyCase {
   plantBrief: string;
   faultyInput: DistillationInput;
   hiddenFaultField: keyof DistillationInput;
+  faultOptionId?: string;
   faultLabel: string;
   faultDiagnosis: string;
   recoveryTarget: {
     minXD: number;
     maxXB: number;
     maxQrMW?: number;
+    maxFloodFrac?: number;
+    maxWeepRatio?: number;
     note: string;
   };
   clues: Array<{

@@ -1,35 +1,40 @@
 'use client';
 
 /**
- * GibbsVoiceBar — canonical Voice-First copilot dock centered beneath the 3D column.
+ * GibbsVoiceBar — Zero-Web-Speech Voice-First copilot dock centered beneath the column.
  *
- * - Default interaction is voice: tap `TALK TO GIBBS` to speak via Web SpeechRecognition
- *   (or enable `LIVE` for hands-free back-and-forth conversation), with animated 60 FPS
- *   waveform bars, instant barge-in cancellation, `<40ms` Fast voice vs Gemini `Kore` HD voice.
- * - Floating live caption + tool action pills appear directly above the bar while active.
- * - Optional compact Keyboard input and Past Turns Log stay collapsed until toggled.
+ * - Uses standard MediaRecorder + AudioContext mic metering -> POST /api/stt (zero browser Speech APIs).
+ * - Renders live SSE replies as Netflix-style 1-2 line lower-third subtitles via CinematicCaptionOverlay,
+ *   while pipelining Gemini Kore WAV playback through /api/tts.
+ * - Coordinates cleanly with Guided Lab / Live Demo Director (automatic barge-in pause + Resume chip).
  */
 
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import {
-  ArrowRight,
-  CheckCircle2,
-  Compass,
   History,
   Keyboard,
   Mic,
   MicOff,
+  Play,
   Radio,
   Send,
-  Sliders,
   Square,
   Volume2,
   VolumeX,
   X,
-  XCircle,
 } from 'lucide-react';
-import { C } from '@/lib/design/tokens';
-import { gibbsVoice, type GibbsVoiceMode } from '@/lib/audio/gibbsVoice';
+import {
+  CinematicCaptionOverlay,
+  type CaptionActionSummary,
+  type CaptionSocraticCard,
+} from '@/components/arena/CinematicCaptionOverlay';
+import type { ArenaMode } from '@/lib/arena/types';
+import { gibbsVoice } from '@/lib/audio/gibbsVoice';
+import {
+  extractCompletedSentences,
+  findActiveCueIndex,
+  splitIntoNetflixCues,
+} from '@/lib/audio/subtitleCues';
 import {
   exhaustTutorQuota,
   getQuotaSnapshot,
@@ -41,65 +46,28 @@ import {
   recordTutorTurn,
   subscribeQuota,
 } from '@/lib/audio/voiceQuota';
+import { C } from '@/lib/design/tokens';
 import type {
   GibbsClientAction,
-  GibbsSocraticCard,
-  GibbsStreamEvent,
   GibbsUiContext,
 } from '@/lib/distillation/gibbs';
 import { getProvenanceCatalog } from '@/lib/distillation/knowledge';
 
-interface SpeechRecognitionAltLike {
-  transcript: string;
-}
+type GenericStreamEvent<TAction extends CaptionActionSummary> =
+  | { type: 'status'; text: string }
+  | { type: 'action'; action: TAction }
+  | { type: 'quiz_card'; card: CaptionSocraticCard }
+  | { type: 'delta'; text: string }
+  | { type: 'citations'; provenanceIds: string[]; partIds: string[] }
+  | { type: 'done'; modelUsed: string }
+  | { type: 'error'; message: string };
 
-interface SpeechRecognitionResultLike {
-  isFinal: boolean;
-  length: number;
-  [index: number]: SpeechRecognitionAltLike;
-}
-
-interface SpeechRecognitionEventLike {
-  results: {
-    length: number;
-    [index: number]: SpeechRecognitionResultLike;
-  };
-}
-
-interface SpeechRecognitionLike {
-  lang: string;
-  interimResults: boolean;
-  maxAlternatives: number;
-  continuous: boolean;
-  onresult: ((e: SpeechRecognitionEventLike) => void) | null;
-  onerror: (() => void) | null;
-  onend: (() => void) | null;
-  start: () => void;
-  stop: () => void;
-  abort: () => void;
-}
-
-type SpeechCtor = new () => SpeechRecognitionLike;
-
-function getSpeechCtor(): SpeechCtor | null {
-  if (typeof window === 'undefined') return null;
-  const w = window as unknown as {
-    SpeechRecognition?: SpeechCtor;
-    webkitSpeechRecognition?: SpeechCtor;
-  };
-  return w.SpeechRecognition ?? w.webkitSpeechRecognition ?? null;
-}
-
-const subscribeNoop = () => () => {};
-const getSpeechSupport = () => Boolean(getSpeechCtor());
-const getServerSpeechSupport = () => false;
-
-interface VoiceTurn {
+interface VoiceTurn<TAction extends CaptionActionSummary> {
   id: string;
   userText: string;
   assistantText: string;
-  actions: GibbsClientAction[];
-  quizCard?: GibbsSocraticCard;
+  actions: TAction[];
+  quizCard?: CaptionSocraticCard;
   selectedOptionId?: 'a' | 'b' | 'c';
   citations?: { provenanceIds: string[]; partIds: string[] };
   error?: string;
@@ -110,51 +78,60 @@ export interface PendingGibbsPrompt {
   text: string;
 }
 
-export interface GibbsVoiceBarProps {
-  context: GibbsUiContext;
-  pendingPrompt: PendingGibbsPrompt | null;
-  onExecuteAction: (action: GibbsClientAction) => void;
-  onFocusPart: (partId: string) => void;
-  onOpenProvenance: (provenanceId: string) => void;
+export interface PausedDirectorSummary {
+  title: string;
+  beatIndex: number;
+  totalBeats: number;
 }
 
-function normalizeDisplayText(raw: string): string {
+export interface GibbsVoiceBarProps<
+  TContext extends { mode: ArenaMode } = GibbsUiContext,
+  TAction extends CaptionActionSummary = GibbsClientAction,
+> {
+  equipment?: 'distillation' | 'heat-exchanger' | 'cstr' | 'plant';
+  context: TContext;
+  pendingPrompt: PendingGibbsPrompt | null;
+  onExecuteAction: (action: TAction) => void;
+  onFocusPart: (partId: string) => void;
+  onOpenProvenance: (provenanceId: string) => void;
+  provenanceEntries?: Array<{ id: string; label: string }>;
+  quickChipsByMode?: Record<ArenaMode, string[]>;
+  placeholder?: string;
+  statusText?: string;
+  muted?: boolean;
+  onMutedChange?: (muted: boolean) => void;
+  onBargeIn?: () => void;
+  pausedDirectorInfo?: PausedDirectorSummary | null;
+  onResumeDirector?: () => void;
+  onDismissPausedDirector?: () => void;
+  onLiveCaptionVisibilityChange?: (visible: boolean) => void;
+}
+
+const subscribeNoop = () => () => {};
+const getMicSupport = () =>
+  typeof window !== 'undefined' &&
+  Boolean(navigator.mediaDevices?.getUserMedia) &&
+  typeof MediaRecorder !== 'undefined';
+const getServerMicSupport = () => false;
+
+function normalizeHistoryText(raw: string): string {
   return raw
     .replace(/\^\s*\\circ\s*/g, '°')
     .replace(/\\circ/g, '°')
     .replace(/\\alpha/g, 'α')
     .replace(/\\Delta/g, 'Δ')
-    .replace(/\\lambda/g, 'λ')
-    .replace(/\\approx/g, '≈')
-    .replace(/\\geq|\\ge/g, '≥')
-    .replace(/\\leq|\\le/g, '≤')
-    .replace(/\\sim/g, '~')
-    .replace(/\\times/g, '×')
-    .replace(/\\cdot/g, '·')
-    .replace(/\\%/g, '%')
-    .replace(/\\quad|\\qquad/g, '  ')
-    .replace(/\\(?:bar|overline)\{([A-Za-z]+)\}/g, '$1̄')
-    .replace(/\\text\{([^}]*)\}/g, '$1')
-    .replace(/\\frac\{([^{}]+)\}\{([^{}]+)\}/g, '($1)/($2)')
-    .replace(/\\_/g, '_');
+    .replace(/\\approx/g, '≈');
 }
 
 function renderInline(text: string): React.ReactNode[] {
-  const cleaned = normalizeDisplayText(text);
-  const tokens = cleaned.split(/(\*\*[^*]+\*\*|\*[^*\n]+\*|`[^`]+`|\$\$[^$\n]+\$\$|\$(?!\d)[^$\n]+\$)/g);
+  const cleaned = normalizeHistoryText(text);
+  const tokens = cleaned.split(/(\*\*[^*]+\*\*|`[^`]+`)/g);
   return tokens.map((tok, i) => {
     if (tok.startsWith('**') && tok.endsWith('**') && tok.length > 4) {
       return (
         <strong key={i} className="font-semibold" style={{ color: C.textPrimary }}>
-          {renderInline(tok.slice(2, -2))}
+          {tok.slice(2, -2)}
         </strong>
-      );
-    }
-    if (tok.startsWith('*') && tok.endsWith('*') && tok.length > 2) {
-      return (
-        <em key={i} className="italic" style={{ color: C.textPrimary }}>
-          {renderInline(tok.slice(1, -1))}
-        </em>
       );
     }
     if (tok.startsWith('`') && tok.endsWith('`') && tok.length > 2) {
@@ -168,58 +145,74 @@ function renderInline(text: string): React.ReactNode[] {
         </code>
       );
     }
-    if ((tok.startsWith('$$') && tok.endsWith('$$')) || (tok.startsWith('$') && tok.endsWith('$'))) {
-      const inner = tok.startsWith('$$') ? tok.slice(2, -2) : tok.slice(1, -1);
-      return (
-        <span key={i} className="font-mono font-semibold" style={{ color: C.textPrimary }}>
-          {inner.replace(/[\{\}]/g, '')}
-        </span>
-      );
-    }
     return <Fragment key={i}>{tok}</Fragment>;
   });
 }
 
-function CaptionProse({ text }: { text: string }) {
+function HistoryProse({ text }: { text: string }) {
   const lines = text.split('\n').filter((l) => l.trim().length > 0);
   return (
-    <div className="space-y-1 text-[12px] leading-snug" style={{ color: C.textSecondary }}>
-      {lines.map((line, i) => {
-        const clean = line.trim().replace(/^#{1,4}\s+/, '').replace(/^[-*]\s+/, '• ');
-        return <p key={i}>{renderInline(clean)}</p>;
-      })}
+    <div className="space-y-1 text-[11.5px] leading-snug" style={{ color: C.textSecondary }}>
+      {lines.map((line, i) => (
+        <p key={i}>{renderInline(line.trim().replace(/^#{1,4}\s+/, ''))}</p>
+      ))}
     </div>
   );
 }
 
-export function GibbsVoiceBar({
+function pickSupportedRecorderMime(): string | undefined {
+  if (typeof MediaRecorder === 'undefined' || typeof MediaRecorder.isTypeSupported !== 'function') {
+    return undefined;
+  }
+  const candidates = [
+    'audio/webm;codecs=opus',
+    'audio/webm',
+    'audio/mp4',
+    'audio/ogg;codecs=opus',
+  ];
+  return candidates.find((c) => MediaRecorder.isTypeSupported(c));
+}
+
+export function GibbsVoiceBar<
+  TContext extends { mode: ArenaMode } = GibbsUiContext,
+  TAction extends CaptionActionSummary = GibbsClientAction,
+>({
+  equipment = 'distillation',
   context,
   pendingPrompt,
   onExecuteAction,
   onFocusPart,
   onOpenProvenance,
-}: GibbsVoiceBarProps) {
-  const speechSupported = useSyncExternalStore(
-    subscribeNoop,
-    getSpeechSupport,
-    getServerSpeechSupport,
-  );
-  const quota = useSyncExternalStore(
-    subscribeQuota,
-    getQuotaSnapshot,
-    getServerQuotaSnapshot,
-  );
+  provenanceEntries,
+  quickChipsByMode,
+  placeholder,
+  statusText,
+  muted: controlledMuted,
+  onMutedChange,
+  onBargeIn,
+  pausedDirectorInfo,
+  onResumeDirector,
+  onDismissPausedDirector,
+  onLiveCaptionVisibilityChange,
+}: GibbsVoiceBarProps<TContext, TAction>) {
+  const micSupported = useSyncExternalStore(subscribeNoop, getMicSupport, getServerMicSupport);
+  const quota = useSyncExternalStore(subscribeQuota, getQuotaSnapshot, getServerQuotaSnapshot);
 
-  const [turns, setTurns] = useState<VoiceTurn[]>([]);
+  const [turns, setTurns] = useState<Array<VoiceTurn<TAction>>>([]);
   const [liveMode, setLiveMode] = useState(false);
   const [listening, setListening] = useState(false);
-  const [interimText, setInterimText] = useState('');
+  const [transcribing, setTranscribing] = useState(false);
   const [thinking, setThinking] = useState(false);
   const [speaking, setSpeaking] = useState(false);
   const [statusLabel, setStatusLabel] = useState<string | null>(null);
-  const [muted, setMuted] = useState(false);
-  const [voiceMode, setVoiceMode] = useState<GibbsVoiceMode>('fast');
+  const [localMuted, setLocalMuted] = useState(false);
+  const muted = controlledMuted ?? localMuted;
+
   const [captionOpen, setCaptionOpen] = useState(false);
+  const [captionsEnabled, setCaptionsEnabled] = useState(true);
+  const [expandedFullText, setExpandedFullText] = useState(false);
+  const [liveCueIdx, setLiveCueIdx] = useState(0);
+  const [hasLiveAudio, setHasLiveAudio] = useState(false);
   const [keyboardOpen, setKeyboardOpen] = useState(false);
   const [historyOpen, setHistoryOpen] = useState(false);
   const [draft, setDraft] = useState('');
@@ -228,40 +221,101 @@ export function GibbsVoiceBar({
 
   const contextRef = useRef(context);
   const turnsRef = useRef(turns);
+  const mutedRef = useRef(muted);
   const onExecuteActionRef = useRef(onExecuteAction);
+  const onBargeInRef = useRef(onBargeIn);
   const liveModeRef = useRef(liveMode);
   const liveTurnCountRef = useRef(0);
   const liveTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
   const abortRef = useRef<AbortController | null>(null);
-  const recRef = useRef<SpeechRecognitionLike | null>(null);
+  const recorderRef = useRef<MediaRecorder | null>(null);
+  const mediaStreamRef = useRef<MediaStream | null>(null);
+  const recordStopTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const micAudioCtxRef = useRef<AudioContext | null>(null);
+  const micRmsRef = useRef(0);
+
   const inputRef = useRef<HTMLInputElement>(null);
   const handledNonceRef = useRef<number>(0);
   const barRefs = useRef<Array<HTMLSpanElement | null>>([null, null, null, null, null]);
   const startListeningRef = useRef<() => void>(() => {});
+  const clipAccumSecRef = useRef<Record<string, number>>({});
+  const silentStartMsRef = useRef<number>(0);
 
   useEffect(() => {
     contextRef.current = context;
-  }, [context]);
-
-  useEffect(() => {
     turnsRef.current = turns;
-  }, [turns]);
-
-  useEffect(() => {
+    mutedRef.current = muted;
     onExecuteActionRef.current = onExecuteAction;
-  }, [onExecuteAction]);
-
-  useEffect(() => {
+    onBargeInRef.current = onBargeIn;
     liveModeRef.current = liveMode;
-  }, [liveMode]);
+  });
 
   const provenanceById = useMemo(() => {
     const map = new Map<string, string>();
-    getProvenanceCatalog().entries.forEach((e) => map.set(e.id, e.label));
+    const list = provenanceEntries ?? getProvenanceCatalog().entries;
+    list.forEach((e) => map.set(e.id, e.label));
     return map;
-  }, []);
+  }, [provenanceEntries]);
 
-  // 60 FPS animated waveform bars while Gibbs is speaking or listening
+  const activeTurn = turns[turns.length - 1] ?? null;
+  const liveCaptionVisible = Boolean(captionOpen && activeTurn);
+
+  useEffect(() => {
+    onLiveCaptionVisibilityChange?.(liveCaptionVisible);
+  }, [liveCaptionVisible, onLiveCaptionVisibilityChange]);
+
+  const liveCues = useMemo(
+    () => (activeTurn?.assistantText ? splitIntoNetflixCues(activeTurn.assistantText) : []),
+    [activeTurn?.assistantText],
+  );
+
+  // Sync live Netflix cues with streaming tokens & neural TTS playback clock (zero React spam)
+  useEffect(() => {
+    if (!captionOpen || !activeTurn || expandedFullText || liveCues.length === 0) {
+      return;
+    }
+
+    if (thinking && !speaking) {
+      // While tokens stream before audio starts, track the incoming tail cue smoothly
+      const id = requestAnimationFrame(() => {
+        setLiveCueIdx(Math.max(0, liveCues.length - 1));
+      });
+      return () => cancelAnimationFrame(id);
+    }
+
+    let raf = 0;
+    let lastIdx = -1;
+    const turnPrefix = `${activeTurn.id}:`;
+    const totalEstDur = liveCues[liveCues.length - 1]?.endSec ?? Math.max(2, liveCues.length * 2.2);
+
+    const tick = () => {
+      const clock = gibbsVoice.getPlaybackClock();
+      let elapsed = 0;
+      if (hasLiveAudio && clock.playing && clock.segmentId?.startsWith(turnPrefix)) {
+        const segOffset = clipAccumSecRef.current[clock.segmentId] ?? 0;
+        const spokenElapsed = segOffset + clock.currentTime;
+        elapsed = spokenElapsed;
+      } else {
+        elapsed = (performance.now() - silentStartMsRef.current) * 0.001;
+      }
+
+      const nextIdx = findActiveCueIndex(liveCues, Math.min(elapsed, totalEstDur));
+      if (nextIdx >= 0 && nextIdx !== lastIdx) {
+        lastIdx = nextIdx;
+        setLiveCueIdx(nextIdx);
+      }
+
+      if (speaking || thinking || elapsed < totalEstDur) {
+        raf = requestAnimationFrame(tick);
+      }
+    };
+
+    raf = requestAnimationFrame(tick);
+    return () => cancelAnimationFrame(raf);
+  }, [captionOpen, activeTurn, expandedFullText, liveCues, thinking, speaking, hasLiveAudio]);
+
+  // 60 FPS animated waveform bars from audio playback OR live microphone RMS
   useEffect(() => {
     if (!speaking && !listening) {
       barRefs.current.forEach((el) => {
@@ -272,7 +326,7 @@ export function GibbsVoiceBar({
     let raf = 0;
     const tick = (now: number) => {
       const t = now * 0.008;
-      const amp = speaking ? Math.max(0.25, gibbsVoice.amplitude()) : 0.42;
+      const amp = speaking ? Math.max(0.25, gibbsVoice.amplitude()) : Math.max(0.28, micRmsRef.current);
       for (let i = 0; i < 5; i++) {
         const el = barRefs.current[i];
         if (!el) continue;
@@ -286,21 +340,43 @@ export function GibbsVoiceBar({
     return () => cancelAnimationFrame(raf);
   }, [speaking, listening]);
 
-  const stopListening = useCallback(() => {
-    if (recRef.current) {
-      try {
-        recRef.current.onresult = null;
-        recRef.current.onerror = null;
-        recRef.current.onend = null;
-        recRef.current.stop();
-      } catch {
-        // ignore stop quirks
-      }
-      recRef.current = null;
+  const cleanupRecordingHandles = useCallback(() => {
+    if (recordStopTimerRef.current) {
+      clearTimeout(recordStopTimerRef.current);
+      recordStopTimerRef.current = null;
     }
-    setListening(false);
-    setInterimText('');
+    if (mediaStreamRef.current) {
+      mediaStreamRef.current.getTracks().forEach((tr) => tr.stop());
+      mediaStreamRef.current = null;
+    }
+    if (micAudioCtxRef.current) {
+      void micAudioCtxRef.current.close().catch(() => {});
+      micAudioCtxRef.current = null;
+    }
+    micRmsRef.current = 0;
   }, []);
+
+  const stopListening = useCallback(
+    (discard = false) => {
+      const rec = recorderRef.current;
+      if (rec) {
+        if (discard) {
+          rec.ondataavailable = null;
+          rec.onstop = null;
+          rec.onerror = null;
+        }
+        try {
+          if (rec.state !== 'inactive') rec.stop();
+        } catch {
+          // ignore stop quirks
+        }
+        recorderRef.current = null;
+      }
+      if (discard) cleanupRecordingHandles();
+      setListening(false);
+    },
+    [cleanupRecordingHandles],
+  );
 
   const stopLiveLoop = useCallback(
     (notice?: string) => {
@@ -310,7 +386,7 @@ export function GibbsVoiceBar({
       }
       liveTurnCountRef.current = 0;
       setLiveMode(false);
-      stopListening();
+      stopListening(true);
       if (notice) setCapNotice(notice);
     },
     [stopListening],
@@ -318,18 +394,20 @@ export function GibbsVoiceBar({
 
   useEffect(() => {
     return gibbsVoice.subscribeHdCapReached(() => {
-      setVoiceMode('fast');
-      setCapNotice('HD neural voice demo cap reached. Switched to on-device Fast Voice.');
+      setHasLiveAudio(false);
+      setCapNotice('Studio voice demo cap reached. Live captions continue silently.');
     });
   }, []);
 
   const interruptAll = useCallback(() => {
-    stopListening();
+    stopListening(true);
     abortRef.current?.abort();
     abortRef.current = null;
     gibbsVoice.stop();
+    setTranscribing(false);
     setThinking(false);
     setSpeaking(false);
+    setHasLiveAudio(false);
     setStatusLabel(null);
   }, [stopListening]);
 
@@ -342,37 +420,44 @@ export function GibbsVoiceBar({
       if (snap.tutorRemaining <= 0) {
         interruptAll();
         stopLiveLoop(
-          `Daily Gibbs AI demo cap reached (${MAX_TUTOR_TURNS_PER_DAY}/${MAX_TUTOR_TURNS_PER_DAY} turns today). All 3D physics sliders, Autopsy & Guided Chapters remain live.`,
+          `Daily Gibbs AI demo cap reached (${MAX_TUTOR_TURNS_PER_DAY}/${MAX_TUTOR_TURNS_PER_DAY} turns today). All 3D physics sliders, Autopsy & Guided Labs remain live.`,
         );
         return;
       }
       if (isVoice && snap.voiceRemaining <= 0) {
         interruptAll();
         stopLiveLoop(
-          `Demo voice cap reached (${MAX_VOICE_TURNS_PER_DAY}/${MAX_VOICE_TURNS_PER_DAY} voice turns today). Use keyboard or explore the 3D workbench directly.`,
+          `Demo voice cap reached (${MAX_VOICE_TURNS_PER_DAY}/${MAX_VOICE_TURNS_PER_DAY} voice turns today). Type below or explore the 3D workbench.`,
         );
         setKeyboardOpen(true);
         return;
       }
 
+      onBargeInRef.current?.();
       interruptAll();
       recordTutorTurn(isVoice);
       if (isVoice && liveModeRef.current) {
         liveTurnCountRef.current += 1;
       }
+
+      const turnId = `t_${Date.now()}`;
+      clipAccumSecRef.current = {};
+      silentStartMsRef.current = performance.now();
+
       setCaptionOpen(true);
+      setExpandedFullText(false);
+      setLiveCueIdx(0);
       setHistoryOpen(false);
       setMicNotice(null);
       setCapNotice(null);
 
       const ctrl = new AbortController();
       abortRef.current = ctrl;
-      const turnId = `t_${Date.now()}`;
 
       const historyMessages = [
         ...turnsRef.current
           .filter((t) => t.assistantText.trim() && !t.error)
-          .slice(-10)
+          .slice(-6)
           .flatMap((t) => [
             { role: 'user' as const, content: t.userText },
             { role: 'assistant' as const, content: t.assistantText },
@@ -380,21 +465,90 @@ export function GibbsVoiceBar({
         { role: 'user' as const, content: userText },
       ];
 
-      setTurns((prev) => [
-        ...prev,
-        { id: turnId, userText, assistantText: '', actions: [] },
-      ]);
+      setTurns((prev) => [...prev, { id: turnId, userText, assistantText: '', actions: [] }]);
       setThinking(true);
-      setStatusLabel('Thinking...');
+      setStatusLabel(
+        statusText ??
+          (equipment === 'heat-exchanger'
+            ? 'Streaming E-100 telemetry...'
+            : equipment === 'cstr'
+              ? 'Streaming R-100 telemetry...'
+              : equipment === 'plant'
+                ? 'Streaming Plant Train telemetry...'
+                : 'Streaming T-101 telemetry...'),
+      );
 
       let replyBuffer = '';
-      let ackSpoken = false;
+      let spokenOffset = 0;
+      let clipCounter = 0;
+      let runningClipSec = 0;
+      let firstSentenceEnqueued = false;
+
+      const enqueueClip = (text: string, isFinal: boolean) => {
+        const clean = text.trim();
+        if (!clean || mutedRef.current || ctrl.signal.aborted) {
+          if (isFinal && clipCounter === 0) setSpeaking(false);
+          return;
+        }
+        clipCounter += 1;
+        const segId = `${turnId}:c${clipCounter}`;
+        clipAccumSecRef.current[segId] = runningClipSec;
+
+        setHasLiveAudio(true);
+        setSpeaking(true);
+
+        gibbsVoice.enqueueLiveText(clean, segId, {
+          onDurationKnown: (dur) => {
+            if (dur > 0) runningClipSec += dur;
+          },
+          onStart: (dur) => {
+            setSpeaking(true);
+            setHasLiveAudio(true);
+            if (dur > 0 && runningClipSec === clipAccumSecRef.current[segId]) {
+              runningClipSec += dur;
+            }
+          },
+          onAudioUnavailable: () => {
+            setHasLiveAudio(false);
+            if (isFinal) setSpeaking(false);
+          },
+          onEnd: () => {
+            if (!isFinal) return;
+            setSpeaking(false);
+            if (liveModeRef.current && !ctrl.signal.aborted) {
+              const postSnap = getQuotaSnapshot();
+              if (
+                liveTurnCountRef.current >= MAX_LIVE_CONSECUTIVE_TURNS ||
+                postSnap.voiceRemaining <= 0 ||
+                postSnap.tutorRemaining <= 0
+              ) {
+                stopLiveLoop(
+                  `Hands-free Live paused after ${MAX_LIVE_CONSECUTIVE_TURNS} turns to conserve quota.`,
+                );
+                return;
+              }
+              setTimeout(() => {
+                const latest = getQuotaSnapshot();
+                if (
+                  liveModeRef.current &&
+                  latest.voiceRemaining > 0 &&
+                  latest.tutorRemaining > 0 &&
+                  liveTurnCountRef.current < MAX_LIVE_CONSECUTIVE_TURNS
+                ) {
+                  startListeningRef.current();
+                }
+              }, 260);
+            }
+          },
+        });
+      };
 
       try {
         const res = await fetch('/api/tutor', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({
+            equipment,
             messages: historyMessages,
             context: contextRef.current,
           }),
@@ -410,9 +564,7 @@ export function GibbsVoiceBar({
             exhaustTutorQuota();
             stopLiveLoop(msg);
           }
-          setTurns((prev) =>
-            prev.map((t) => (t.id === turnId ? { ...t, error: msg } : t)),
-          );
+          setTurns((prev) => prev.map((t) => (t.id === turnId ? { ...t, error: msg } : t)));
           return;
         }
 
@@ -434,9 +586,9 @@ export function GibbsVoiceBar({
             const jsonStr = line.slice(5).trim();
             if (!jsonStr) continue;
 
-            let ev: GibbsStreamEvent;
+            let ev: GenericStreamEvent<TAction>;
             try {
-              ev = JSON.parse(jsonStr) as GibbsStreamEvent;
+              ev = JSON.parse(jsonStr) as GenericStreamEvent<TAction>;
             } catch {
               continue;
             }
@@ -445,13 +597,6 @@ export function GibbsVoiceBar({
               setStatusLabel(ev.text);
             } else if (ev.type === 'action') {
               onExecuteActionRef.current(ev.action);
-              if (!ackSpoken && ev.action.narration) {
-                ackSpoken = true;
-                setSpeaking(true);
-                gibbsVoice.speakAck(ev.action.narration, {
-                  onStart: () => setSpeaking(true),
-                });
-              }
               setTurns((prev) =>
                 prev.map((t) =>
                   t.id === turnId ? { ...t, actions: [...t.actions, ev.action] } : t,
@@ -462,6 +607,7 @@ export function GibbsVoiceBar({
                 prev.map((t) => (t.id === turnId ? { ...t, quizCard: ev.card } : t)),
               );
             } else if (ev.type === 'delta') {
+              if (!replyBuffer) silentStartMsRef.current = performance.now();
               setStatusLabel(null);
               replyBuffer += ev.text;
               setTurns((prev) =>
@@ -469,66 +615,48 @@ export function GibbsVoiceBar({
                   t.id === turnId ? { ...t, assistantText: t.assistantText + ev.text } : t,
                 ),
               );
+
+              // Pipeline Sentence 1 straight into Gemini TTS while remaining tokens stream (max 2 clips/turn)
+              if (!firstSentenceEnqueued && !mutedRef.current) {
+                const { sentences, nextOffset } = extractCompletedSentences(
+                  replyBuffer,
+                  spokenOffset,
+                );
+                if (sentences.length > 0) {
+                  firstSentenceEnqueued = true;
+                  spokenOffset = nextOffset;
+                  enqueueClip(sentences.join(' '), false);
+                }
+              }
             } else if (ev.type === 'citations') {
               setTurns((prev) =>
                 prev.map((t) =>
                   t.id === turnId
-                    ? {
-                        ...t,
-                        citations: { provenanceIds: ev.provenanceIds, partIds: ev.partIds },
-                      }
+                    ? { ...t, citations: { provenanceIds: ev.provenanceIds, partIds: ev.partIds } }
                     : t,
                 ),
               );
             } else if (ev.type === 'error') {
-              setTurns((prev) =>
-                prev.map((t) => (t.id === turnId ? { ...t, error: ev.message } : t)),
-              );
+              setTurns((prev) => prev.map((t) => (t.id === turnId ? { ...t, error: ev.message } : t)));
             }
           }
         }
 
-        if (replyBuffer.trim() && !ctrl.signal.aborted) {
-          setSpeaking(true);
-          gibbsVoice.speakReply(replyBuffer, {
-            onStart: () => setSpeaking(true),
-            onEnd: () => {
-              setSpeaking(false);
-              if (liveModeRef.current && !ctrl.signal.aborted) {
-                const postSnap = getQuotaSnapshot();
-                if (
-                  liveTurnCountRef.current >= MAX_LIVE_CONSECUTIVE_TURNS ||
-                  postSnap.voiceRemaining <= 0 ||
-                  postSnap.tutorRemaining <= 0
-                ) {
-                  stopLiveLoop(
-                    `Hands-free Live paused after ${MAX_LIVE_CONSECUTIVE_TURNS} turns to conserve voice quota.`,
-                  );
-                  return;
-                }
-                setTimeout(() => {
-                  const latest = getQuotaSnapshot();
-                  if (
-                    liveModeRef.current &&
-                    latest.voiceRemaining > 0 &&
-                    latest.tutorRemaining > 0 &&
-                    liveTurnCountRef.current < MAX_LIVE_CONSECUTIVE_TURNS
-                  ) {
-                    startListeningRef.current();
-                  }
-                }, 260);
-              }
-            },
-          });
-        } else {
-          setSpeaking(false);
+        if (!ctrl.signal.aborted) {
+          const remainder = replyBuffer.slice(spokenOffset).trim();
+          if (remainder) {
+            enqueueClip(remainder, true);
+          } else if (firstSentenceEnqueued) {
+            // Only Sentence 1 was queued; wait gently for its playback completion if speaking
+            if (!gibbsVoice.isSpeaking()) setSpeaking(false);
+          } else {
+            setSpeaking(false);
+          }
         }
       } catch (err) {
         if ((err as { name?: string })?.name !== 'AbortError') {
           const msg = err instanceof Error ? err.message : 'Network error reaching Gibbs';
-          setTurns((prev) =>
-            prev.map((t) => (t.id === turnId ? { ...t, error: msg } : t)),
-          );
+          setTurns((prev) => prev.map((t) => (t.id === turnId ? { ...t, error: msg } : t)));
         }
       } finally {
         setThinking(false);
@@ -536,76 +664,139 @@ export function GibbsVoiceBar({
         if (abortRef.current === ctrl) abortRef.current = null;
       }
     },
-    [interruptAll, stopLiveLoop],
+    [equipment, interruptAll, statusText, stopLiveLoop],
   );
 
   const startListening = useCallback(() => {
     const snap = getQuotaSnapshot();
     if (snap.tutorRemaining <= 0) {
       stopLiveLoop(
-        `Daily Gibbs AI demo cap reached (${MAX_TUTOR_TURNS_PER_DAY}/${MAX_TUTOR_TURNS_PER_DAY} turns today). All 3D physics sliders, Autopsy & Guided Chapters remain live.`,
+        `Daily Gibbs AI demo cap reached (${MAX_TUTOR_TURNS_PER_DAY}/${MAX_TUTOR_TURNS_PER_DAY} turns today). All 3D controls & Guided Labs remain live.`,
       );
       return;
     }
     if (snap.voiceRemaining <= 0) {
       stopLiveLoop(
-        `Demo voice cap reached (${MAX_VOICE_TURNS_PER_DAY}/${MAX_VOICE_TURNS_PER_DAY} voice turns today). Use keyboard or explore the 3D workbench directly.`,
+        `Demo voice cap reached (${MAX_VOICE_TURNS_PER_DAY}/${MAX_VOICE_TURNS_PER_DAY} voice turns today). Use keyboard input below.`,
       );
       setKeyboardOpen(true);
       return;
     }
 
-    const Ctor = getSpeechCtor();
-    if (!Ctor) {
-      setMicNotice('Browser microphone speech recognition unavailable here — type below instead.');
+    if (!micSupported) {
+      setMicNotice('Microphone unavailable here — type to Gibbs below instead.');
       setKeyboardOpen(true);
       setTimeout(() => inputRef.current?.focus(), 40);
       return;
     }
 
+    onBargeInRef.current?.();
     interruptAll();
-    const rec = new Ctor();
-    rec.lang = 'en-US';
-    rec.interimResults = true;
-    rec.maxAlternatives = 1;
-    rec.continuous = false;
 
-    let finalStr = '';
-    rec.onresult = (ev) => {
-      let interim = '';
-      for (let i = 0; i < ev.results.length; i++) {
-        const res = ev.results[i];
-        const seg = res[0]?.transcript ?? '';
-        if (res.isFinal) finalStr += `${seg} `;
-        else interim += seg;
-      }
-      const combined = (finalStr + interim).trim();
-      setInterimText(combined);
-      if (finalStr.trim()) {
-        stopListening();
-        void sendTurn(finalStr.trim(), true);
-      }
-    };
-    rec.onerror = () => {
-      stopListening();
-      stopLiveLoop();
-      setMicNotice('Microphone permission blocked or unavailable — use keyboard mode if needed.');
-    };
-    rec.onend = () => {
-      setListening(false);
-      recRef.current = null;
-    };
+    void (async () => {
+      try {
+        const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+        mediaStreamRef.current = stream;
 
-    recRef.current = rec;
-    setListening(true);
-    setInterimText('');
-    setMicNotice(null);
-    try {
-      rec.start();
-    } catch {
-      stopListening();
-    }
-  }, [interruptAll, sendTurn, stopListening, stopLiveLoop]);
+        // Live RMS meter for 60 FPS mic waveform animation
+        try {
+          const ctx = new AudioContext();
+          micAudioCtxRef.current = ctx;
+          const src = ctx.createMediaStreamSource(stream);
+          const analyser = ctx.createAnalyser();
+          analyser.fftSize = 256;
+          src.connect(analyser);
+          const bins = new Uint8Array(analyser.frequencyBinCount);
+          const sampleRms = () => {
+            if (!micAudioCtxRef.current) return;
+            analyser.getByteTimeDomainData(bins);
+            let sum = 0;
+            for (let i = 0; i < bins.length; i++) {
+              const v = (bins[i] - 128) / 128;
+              sum += v * v;
+            }
+            micRmsRef.current = Math.min(1, Math.sqrt(sum / bins.length) * 3.5);
+            requestAnimationFrame(sampleRms);
+          };
+          requestAnimationFrame(sampleRms);
+        } catch {
+          micRmsRef.current = 0.45;
+        }
+
+        const mimeType = pickSupportedRecorderMime();
+        const rec = mimeType ? new MediaRecorder(stream, { mimeType }) : new MediaRecorder(stream);
+        const chunks: Blob[] = [];
+
+        rec.ondataavailable = (ev) => {
+          if (ev.data && ev.data.size > 0) chunks.push(ev.data);
+        };
+        rec.onerror = () => {
+          cleanupRecordingHandles();
+          setListening(false);
+          stopLiveLoop();
+          setMicNotice('Microphone error — switch to keyboard input below.');
+          setKeyboardOpen(true);
+        };
+        rec.onstop = () => {
+          const finalMime = rec.mimeType || mimeType || 'audio/webm';
+          cleanupRecordingHandles();
+          setListening(false);
+          recorderRef.current = null;
+
+          const blob = new Blob(chunks, { type: finalMime });
+          if (blob.size < 400) {
+            setMicNotice('Recording too short — tap TALK TO GIBBS and speak or type below.');
+            return;
+          }
+
+          setTranscribing(true);
+          void (async () => {
+            try {
+              const fd = new FormData();
+              fd.append('audio', blob, 'gibbs-query.webm');
+              const res = await fetch('/api/stt', { method: 'POST', body: fd });
+              const data = (await res.json().catch(() => null)) as
+                | { transcript?: string; error?: string }
+                | null;
+              if (!res.ok) {
+                setMicNotice(data?.error ?? 'Voice transcription failed — type below instead.');
+                setKeyboardOpen(true);
+                return;
+              }
+              const transcript = (data?.transcript ?? '').trim();
+              if (!transcript) {
+                setMicNotice('Didn’t catch speech clearly — try again or type below.');
+                return;
+              }
+              void sendTurn(transcript, true);
+            } catch {
+              setMicNotice('Network error transcribing audio — type below instead.');
+              setKeyboardOpen(true);
+            } finally {
+              setTranscribing(false);
+            }
+          })();
+        };
+
+        recorderRef.current = rec;
+        setListening(true);
+        setMicNotice(null);
+        rec.start(250);
+
+        recordStopTimerRef.current = setTimeout(() => {
+          if (recorderRef.current && recorderRef.current.state !== 'inactive') {
+            recorderRef.current.stop();
+          }
+        }, 12_000);
+      } catch {
+        cleanupRecordingHandles();
+        setListening(false);
+        stopLiveLoop();
+        setMicNotice('Microphone permission blocked or missing — type to Gibbs below instead.');
+        setKeyboardOpen(true);
+      }
+    })();
+  }, [cleanupRecordingHandles, interruptAll, micSupported, sendTurn, stopLiveLoop]);
 
   useEffect(() => {
     startListeningRef.current = startListening;
@@ -620,17 +811,14 @@ export function GibbsVoiceBar({
 
   useEffect(() => {
     return () => {
-      if (liveTimerRef.current) {
-        clearTimeout(liveTimerRef.current);
-        liveTimerRef.current = null;
-      }
+      if (liveTimerRef.current) clearTimeout(liveTimerRef.current);
+      cleanupRecordingHandles();
       interruptAll();
     };
-  }, [interruptAll]);
-
-  const activeTurn = turns[turns.length - 1] ?? null;
+  }, [cleanupRecordingHandles, interruptAll]);
 
   const quickChips = useMemo(() => {
+    if (quickChipsByMode) return quickChipsByMode[context.mode] ?? quickChipsByMode.lab;
     if (context.mode === 'guide') {
       return ['Raise reflux to 3.6 live', 'Switch to Temp °C', 'Quiz me on this chapter'];
     }
@@ -640,23 +828,59 @@ export function GibbsVoiceBar({
     if (context.mode === 'quiz') {
       return ['Give me a hint without spoiling', 'Ask me a bonus question'];
     }
-    return ['Set reflux to 3.8 & explain', 'Show X-Ray flow & preheater', 'Is tray 7 flooding?'];
-  }, [context.mode]);
+    return ['Show me the inlet valve', 'Flood the column and explain what breaks', 'Raise reflux to 3.8'];
+  }, [context.mode, quickChipsByMode]);
 
   const voiceCapped = quota.voiceRemaining <= 0 || quota.tutorRemaining <= 0;
+  const activeLiveCue = liveCues[liveCueIdx] ?? liveCues[0] ?? null;
 
   return (
     <div
-      className="pointer-events-none flex w-full max-w-[calc(100vw-24px)] flex-col items-center gap-1.5 sm:max-w-[560px]"
+      className="pointer-events-none flex w-full max-w-[calc(100vw-24px)] flex-col items-center gap-1.5 sm:max-w-[600px]"
       aria-label="Gibbs voice copilot"
     >
+      {/* Barge-in Resume Chip when Guided Tour was paused by voice/chat */}
+      {pausedDirectorInfo && !thinking && (
+        <div
+          className="glass-strong pointer-events-auto flex items-center gap-1.5 rounded-full border px-2.5 py-1 font-mono text-[10px] font-bold shadow-sm"
+          style={{ borderColor: C.chipBorder, color: C.chipText }}
+        >
+          <button
+            type="button"
+            onClick={() => {
+              setCaptionOpen(false);
+              interruptAll();
+              onResumeDirector?.();
+            }}
+            className="focus-ring hover-band inline-flex items-center gap-1.5 rounded-full px-1"
+          >
+            <Play className="h-3 w-3" aria-hidden="true" />
+            <span>
+              Resume Guided Lab · Beat {pausedDirectorInfo.beatIndex + 1}/{pausedDirectorInfo.totalBeats}
+            </span>
+          </button>
+          <button
+            type="button"
+            onClick={() => onDismissPausedDirector?.()}
+            aria-label="Dismiss resume guided lab notice"
+            className="focus-ring rounded-full p-0.5"
+            style={{ color: C.textMuted }}
+          >
+            <X className="h-3 w-3" aria-hidden="true" />
+          </button>
+        </div>
+      )}
+
       {/* Optional Past Turns Log Popover */}
       {historyOpen && turns.length > 0 && (
         <div
           className="glass-strong pointer-events-auto max-h-[210px] w-full space-y-2 overflow-y-auto rounded-[18px] p-3"
           aria-label="Gibbs voice transcript history"
         >
-          <div className="flex items-center justify-between font-mono text-[10px] font-bold tracking-wider" style={{ color: C.textMuted }}>
+          <div
+            className="flex items-center justify-between font-mono text-[10px] font-bold tracking-wider"
+            style={{ color: C.textMuted }}
+          >
             <span>VOICE LOG ({turns.length})</span>
             <button
               type="button"
@@ -668,161 +892,52 @@ export function GibbsVoiceBar({
             </button>
           </div>
           {turns.map((t) => (
-            <div key={t.id} className="space-y-1 border-t pt-1.5 first:border-t-0 first:pt-0" style={{ borderColor: C.glassBorder }}>
+            <div
+              key={t.id}
+              className="space-y-1 border-t pt-1.5 first:border-t-0 first:pt-0"
+              style={{ borderColor: C.glassBorder }}
+            >
               <div className="text-[11px] font-semibold" style={{ color: C.accentPrimary }}>
                 You: {t.userText}
               </div>
-              {t.assistantText && <CaptionProse text={t.assistantText} />}
+              {t.assistantText && <HistoryProse text={t.assistantText} />}
             </div>
           ))}
         </div>
       )}
 
-      {/* Floating Live Cinema Caption + Action Card */}
+      {/* Live Netflix-Style Streaming Caption Overlay */}
       {captionOpen && activeTurn && (
-        <div
-          className="glass-strong pointer-events-auto max-h-[168px] w-full space-y-2 overflow-y-auto rounded-[18px] p-3 shadow-md"
-          aria-live="polite"
-        >
-          <div className="flex items-start justify-between gap-2">
-            <div className="font-mono text-[9.5px] font-bold tracking-wider" style={{ color: C.accentPrimary }}>
-              {thinking
-                ? statusLabel ?? 'GIBBS THINKING...'
-                : speaking
-                  ? 'GIBBS SPEAKING'
-                  : `YOU · "${activeTurn.userText}"`}
-            </div>
-            <button
-              type="button"
-              onClick={() => setCaptionOpen(false)}
-              aria-label="Hide live caption"
-              className="focus-ring hover-band rounded p-0.5"
-              style={{ color: C.textMuted }}
-            >
-              <X className="h-3.5 w-3.5" aria-hidden="true" />
-            </button>
-          </div>
-
-          {activeTurn.actions.length > 0 && (
-            <div className="flex flex-wrap gap-1.5">
-              {activeTurn.actions.map((act, idx) => (
-                <div
-                  key={idx}
-                  className="inline-flex items-center gap-1 rounded-full border px-2.5 py-0.5 font-mono text-[9.5px] font-bold"
-                  style={{ borderColor: C.chipBorder, backgroundColor: C.chipBg, color: C.chipText }}
-                >
-                  {act.kind === 'update_sliders' ? (
-                    <Sliders className="h-3 w-3 shrink-0" aria-hidden="true" />
-                  ) : (
-                    <Compass className="h-3 w-3 shrink-0" aria-hidden="true" />
-                  )}
-                  {act.kind === 'update_sliders' && act.summaryDeltas.length > 0 ? (
-                    act.summaryDeltas.map((d) => (
-                      <span key={d.field} className="inline-flex items-center gap-1">
-                        {d.label}: {d.from}
-                        <ArrowRight className="h-2.5 w-2.5" aria-hidden="true" />
-                        {d.to}
-                      </span>
-                    ))
-                  ) : (
-                    <span>{act.narration}</span>
-                  )}
-                </div>
-              ))}
-            </div>
-          )}
-
-          {activeTurn.assistantText && <CaptionProse text={activeTurn.assistantText} />}
-
-          {activeTurn.quizCard && (
-            <div
-              className="rounded-xl border p-2.5"
-              style={{ borderColor: C.glassBorder, backgroundColor: C.bgBase }}
-            >
-              <div className="text-[11.5px] font-semibold" style={{ color: C.textPrimary }}>
-                {activeTurn.quizCard.prompt}
-              </div>
-              <div className="mt-1.5 grid grid-cols-1 gap-1 sm:grid-cols-3">
-                {activeTurn.quizCard.options.map((opt) => {
-                  const answered = Boolean(activeTurn.selectedOptionId);
-                  const chosen = activeTurn.selectedOptionId === opt.id;
-                  const right = opt.id === activeTurn.quizCard!.correctOptionId;
-                  return (
-                    <button
-                      key={opt.id}
-                      type="button"
-                      onClick={() =>
-                        setTurns((prev) =>
-                          prev.map((it) =>
-                            it.id === activeTurn.id ? { ...it, selectedOptionId: opt.id } : it,
-                          ),
-                        )
-                      }
-                      className="focus-ring rounded-lg border px-2 py-1 text-left text-[10.5px]"
-                      style={{
-                        borderColor:
-                          answered && right
-                            ? C.statusSuccess
-                            : chosen && !right
-                              ? C.statusError
-                              : C.glassBorder,
-                        backgroundColor: C.bgElevated,
-                        color: C.textPrimary,
-                      }}
-                    >
-                      <strong className="uppercase">{opt.id}.</strong> {opt.label}
-                    </button>
-                  );
-                })}
-              </div>
-              {activeTurn.selectedOptionId && (
-                <div className="mt-1.5 flex items-center gap-1.5 text-[11px]" style={{ color: C.textPrimary }}>
-                  {activeTurn.selectedOptionId === activeTurn.quizCard.correctOptionId ? (
-                    <CheckCircle2 className="h-3.5 w-3.5 shrink-0" style={{ color: C.statusSuccess }} />
-                  ) : (
-                    <XCircle className="h-3.5 w-3.5 shrink-0" style={{ color: C.statusError }} />
-                  )}
-                  <span>{activeTurn.quizCard.explanation}</span>
-                </div>
-              )}
-            </div>
-          )}
-
-          {activeTurn.error && (
-            <div className="text-[11px] font-medium" style={{ color: C.statusError }}>
-              {activeTurn.error}
-            </div>
-          )}
-
-          {activeTurn.citations &&
-            (activeTurn.citations.partIds.length > 0 ||
-              activeTurn.citations.provenanceIds.length > 0) && (
-              <div className="flex flex-wrap gap-1">
-                {activeTurn.citations.partIds.map((pid) => (
-                  <button
-                    key={pid}
-                    type="button"
-                    onClick={() => onFocusPart(pid)}
-                    className="focus-ring rounded-full border px-2 py-0.5 font-mono text-[9px] font-bold"
-                    style={{ borderColor: C.glassBorder, backgroundColor: C.bgBase, color: C.textPrimary }}
-                  >
-                    Focus {pid}
-                  </button>
-                ))}
-                {activeTurn.citations.provenanceIds.map((prId) => (
-                  <button
-                    key={prId}
-                    type="button"
-                    onClick={() => onOpenProvenance(prId)}
-                    className="focus-ring rounded-full border px-2 py-0.5 font-mono text-[9px] font-bold"
-                    style={{ borderColor: C.chipBorder, backgroundColor: C.chipBg, color: C.chipText }}
-                  >
-                    {provenanceById.get(prId) ?? prId}
-                  </button>
-                ))}
-              </div>
-            )}
-        </div>
+        <CinematicCaptionOverlay
+          variant="live"
+          userText={activeTurn.userText}
+          assistantText={activeTurn.assistantText}
+          thinking={thinking}
+          speaking={speaking}
+          statusLabel={statusLabel}
+          activeCue={activeLiveCue}
+          captionsEnabled={captionsEnabled}
+          expandedFullText={expandedFullText}
+          hasAudio={hasLiveAudio && !muted}
+          actions={activeTurn.actions}
+          quizCard={activeTurn.quizCard}
+          selectedOptionId={activeTurn.selectedOptionId}
+          citations={activeTurn.citations}
+          provenanceById={provenanceById}
+          error={activeTurn.error}
+          onSelectQuizOption={(optId) =>
+            setTurns((prev) =>
+              prev.map((it) =>
+                it.id === activeTurn.id ? { ...it, selectedOptionId: optId } : it,
+              ),
+            )
+          }
+          onFocusPart={onFocusPart}
+          onOpenProvenance={onOpenProvenance}
+          onToggleCaptions={() => setCaptionsEnabled((v) => !v)}
+          onToggleExpanded={() => setExpandedFullText((v) => !v)}
+          onClose={() => setCaptionOpen(false)}
+        />
       )}
 
       {/* Secondary Optional Keyboard Input Popover (collapsed by default — Voice First!) */}
@@ -869,7 +984,14 @@ export function GibbsVoiceBar({
               type="text"
               value={draft}
               onChange={(e) => setDraft(e.target.value)}
-              placeholder='Type to Gibbs (e.g. "Set reflux to 3.6 and switch to Temp C")...'
+              placeholder={
+                placeholder ??
+                (equipment === 'heat-exchanger'
+                  ? 'Ask Gibbs (e.g. "Show me the baffles" or "Simulate heavy fouling")...'
+                  : equipment === 'cstr'
+                    ? 'Ask Gibbs (e.g. "Show me PSV-100" or "Remove baffles at 200 RPM")...'
+                    : 'Ask Gibbs (e.g. "Show me the inlet valve" or "Flood the column")...')
+              }
               className="focus-ring h-8 min-w-0 flex-1 rounded-full border px-3 text-[12px]"
               style={{
                 borderColor: C.glassBorder,
@@ -909,22 +1031,21 @@ export function GibbsVoiceBar({
         </div>
       )}
 
-      {/* Primary Voice-First Orb & Mic Control Pill */}
+      {/* Primary Voice-First Control Pill */}
       <div
         className="glass-strong pointer-events-auto flex items-center gap-1 rounded-full px-1.5 py-1.5 shadow-sm sm:gap-1.5 sm:px-2"
         role="region"
         aria-label="Gibbs voice control bar"
       >
-        {/* Main Talk / Listen / Barge-In Trigger */}
         <button
           type="button"
-          disabled={!listening && !speaking && voiceCapped}
+          disabled={!listening && !speaking && !transcribing && voiceCapped}
           onClick={() => {
-            if (speaking) {
+            if (listening) {
+              stopListening(false);
+            } else if (speaking) {
               interruptAll();
-              if (speechSupported && !voiceCapped) startListening();
-            } else if (listening) {
-              stopListening();
+              if (!voiceCapped) startListening();
             } else {
               startListening();
             }
@@ -962,14 +1083,16 @@ export function GibbsVoiceBar({
 
           <span className="max-w-[145px] truncate sm:max-w-[190px]">
             {listening
-              ? interimText || 'LISTENING...'
-              : thinking
-                ? 'SOLVING...'
-                : speaking
-                  ? 'SPEAKING · TAP'
-                  : quota.voiceRemaining <= 0
-                    ? 'VOICE CAPPED'
-                    : 'TALK TO GIBBS'}
+              ? 'STOP & SEND'
+              : transcribing
+                ? 'TRANSCRIBING...'
+                : thinking
+                  ? 'SOLVING...'
+                  : speaking
+                    ? 'SPEAKING · TAP'
+                    : quota.voiceRemaining <= 0
+                      ? 'VOICE CAPPED'
+                      : 'TALK TO GIBBS'}
           </span>
 
           <span
@@ -985,12 +1108,14 @@ export function GibbsVoiceBar({
                     : C.chipText,
             }}
           >
-            {quota.voiceRemaining <= 0 ? '0/8' : `${quota.voiceRemaining}/${MAX_VOICE_TURNS_PER_DAY} VOICE`}
+            {quota.voiceRemaining <= 0
+              ? `0/${MAX_VOICE_TURNS_PER_DAY}`
+              : `${quota.voiceRemaining}/${MAX_VOICE_TURNS_PER_DAY} VOICE`}
           </span>
         </button>
 
-        {/* Stop button while thinking or speaking */}
-        {(thinking || speaking) && (
+        {/* Stop button while recording, thinking, or speaking */}
+        {(listening || transcribing || thinking || speaking) && (
           <button
             type="button"
             onClick={interruptAll}
@@ -1012,18 +1137,18 @@ export function GibbsVoiceBar({
             if (next) {
               if (voiceCapped) {
                 stopLiveLoop(
-                  `Demo voice cap reached (${MAX_VOICE_TURNS_PER_DAY}/${MAX_VOICE_TURNS_PER_DAY} voice turns today). Use keyboard or explore the 3D workbench directly.`,
+                  `Demo voice cap reached (${MAX_VOICE_TURNS_PER_DAY}/${MAX_VOICE_TURNS_PER_DAY} voice turns today). Use keyboard input below.`,
                 );
                 return;
               }
               liveTurnCountRef.current = 0;
               if (liveTimerRef.current) clearTimeout(liveTimerRef.current);
               liveTimerRef.current = setTimeout(() => {
-                stopLiveLoop('Hands-free Live paused after 90s to conserve voice quota.');
+                stopLiveLoop('Hands-free Live paused after 90s to conserve quota.');
               }, MAX_LIVE_DURATION_MS);
               setLiveMode(true);
               setCapNotice(null);
-              if (!listening && !speaking && !thinking) {
+              if (!listening && !speaking && !thinking && !transcribing) {
                 startListening();
               }
             } else {
@@ -1047,50 +1172,26 @@ export function GibbsVoiceBar({
           <span className="hidden sm:inline">LIVE</span>
         </button>
 
-        {/* Voice Fast / Neural HD Selector */}
-        <button
-          type="button"
-          disabled={quota.hdRemaining <= 0 && voiceMode === 'fast'}
-          onClick={() => {
-            if (quota.hdRemaining <= 0) {
-              setVoiceMode('fast');
-              gibbsVoice.setMode('fast');
-              setCapNotice('HD neural voice demo cap reached (5/5). Using Fast Voice.');
-              return;
-            }
-            const next: GibbsVoiceMode = voiceMode === 'fast' ? 'hd' : 'fast';
-            setVoiceMode(next);
-            gibbsVoice.setMode(next);
-          }}
-          title={
-            quota.hdRemaining <= 0
-              ? 'HD Voice cap reached — using Fast Voice (<40 ms)'
-              : voiceMode === 'fast'
-                ? `Fast Voice (<40 ms Web Speech) — click for Gemini HD Voice (${quota.hdRemaining}/5 left)`
-                : 'HD Neural Voice (Gemini Kore) — click for Fast Voice'
-          }
-          className="focus-ring hover-band hidden h-8 items-center rounded-full border px-2 font-mono text-[9.5px] font-bold disabled:opacity-50 sm:inline-flex"
-          style={{
-            borderColor: voiceMode === 'hd' ? C.accentPrimary : C.glassBorder,
-            color: voiceMode === 'hd' ? C.accentPrimary : C.textMuted,
-            backgroundColor: C.bgBase,
-          }}
-        >
-          {voiceMode === 'fast' ? 'FAST' : 'HD VOICE'}
-        </button>
-
-        {/* Mute / Unmute */}
+        {/* Mute / Unmute Studio Voice */}
         <button
           type="button"
           onClick={() => {
             const next = !muted;
-            setMuted(next);
+            if (onMutedChange) onMutedChange(next);
+            else setLocalMuted(next);
             gibbsVoice.setMuted(next);
-            if (next) setSpeaking(false);
+            if (next) {
+              setSpeaking(false);
+              setHasLiveAudio(false);
+            }
           }}
           aria-pressed={muted}
-          aria-label={muted ? 'Unmute Gibbs voice' : 'Mute Gibbs voice'}
-          title={muted ? 'Unmute Gibbs voice' : 'Mute Gibbs voice'}
+          aria-label={muted ? 'Unmute studio voice' : 'Mute studio voice'}
+          title={
+            muted
+              ? 'Studio voice muted (synced captions active) — click to unmute'
+              : 'Studio neural voice active — click to mute'
+          }
           className="focus-ring hover-band flex h-8 w-8 items-center justify-center rounded-full border"
           style={{
             borderColor: C.glassBorder,
@@ -1110,6 +1211,7 @@ export function GibbsVoiceBar({
           type="button"
           onClick={() => {
             const next = !keyboardOpen;
+            if (next) onBargeInRef.current?.();
             setKeyboardOpen(next);
             setHistoryOpen(false);
             if (next) setTimeout(() => inputRef.current?.focus(), 40);

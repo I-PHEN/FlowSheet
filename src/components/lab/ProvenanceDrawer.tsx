@@ -2,6 +2,7 @@
 
 import { useState } from 'react';
 import { ShieldAlert } from 'lucide-react';
+import { EquationBlock, MathText } from '@/components/ui/MathText';
 import { C } from '@/lib/design/tokens';
 import { getProvenanceCatalog } from '@/lib/distillation/knowledge';
 import type { ProvenanceTier } from '@/lib/distillation/schema';
@@ -28,20 +29,24 @@ export function ProvenanceDrawer({ focusedId }: ProvenanceDrawerProps) {
         style={{ borderColor: C.glassBorder, backgroundColor: C.bgBase }}
       >
         <div className="font-mono text-[10px] font-bold tracking-[0.14em]" style={{ color: C.accentPrimary }}>
-          STAGE-COUNT &amp; PRESSURE CONVENTION · {catalog.modelVersion.toUpperCase()}
+          STAGE-COUNT &amp; PRESSURE CONVENTION
         </div>
         <ul className="mt-2 space-y-1.5 text-[11.5px] leading-relaxed" style={{ color: C.textSecondary }}>
           <li>
-            <strong style={{ color: C.textPrimary }}>Condenser:</strong> {catalog.stageConvention.condenser}
+            <strong style={{ color: C.textPrimary }}>Condenser:</strong>{' '}
+            <MathText text={catalog.stageConvention.condenser} />
           </li>
           <li>
-            <strong style={{ color: C.textPrimary }}>Sieve Trays:</strong> {catalog.stageConvention.trays}
+            <strong style={{ color: C.textPrimary }}>Sieve Trays:</strong>{' '}
+            <MathText text={catalog.stageConvention.trays} />
           </li>
           <li>
-            <strong style={{ color: C.textPrimary }}>Kettle Reboiler:</strong> {catalog.stageConvention.reboiler}
+            <strong style={{ color: C.textPrimary }}>Kettle Reboiler:</strong>{' '}
+            <MathText text={catalog.stageConvention.reboiler} />
           </li>
           <li>
-            <strong style={{ color: C.textPrimary }}>Pressure Profile:</strong> {catalog.stageConvention.pressureProfile}
+            <strong style={{ color: C.textPrimary }}>Pressure Profile:</strong>{' '}
+            <MathText text={catalog.stageConvention.pressureProfile} />
           </li>
         </ul>
       </div>
@@ -93,7 +98,7 @@ export function ProvenanceDrawer({ focusedId }: ProvenanceDrawerProps) {
               >
                 <div className="flex flex-wrap items-center justify-between gap-1.5">
                   <span className="text-[12.5px] font-bold" style={{ color: C.textPrimary }}>
-                    {entry.label}
+                    <MathText text={entry.label} />
                   </span>
                   <span
                     className="rounded-full border px-2 py-0.5 font-mono text-[9.5px] font-bold"
@@ -106,14 +111,12 @@ export function ProvenanceDrawer({ focusedId }: ProvenanceDrawerProps) {
                     {st.label}
                   </span>
                 </div>
-                <p className="mt-1 font-mono text-[10.5px] leading-snug" style={{ color: C.textPrimary }}>
-                  {entry.valueSummary}
-                </p>
-                <p className="mt-1 text-[11px]" style={{ color: C.textSecondary }}>
-                  <strong>Source:</strong> {entry.source} · <em>{entry.validityRange}</em>
+                <EquationBlock equation={entry.valueSummary} compact className="mt-1.5" />
+                <p className="mt-1.5 text-[11px]" style={{ color: C.textSecondary }}>
+                  <strong>Source:</strong> {entry.source} · <em><MathText text={entry.validityRange} /></em>
                 </p>
                 <p className="mt-1 text-[11px] leading-relaxed" style={{ color: C.textMuted }}>
-                  {entry.notes}
+                  <MathText text={entry.notes} />
                 </p>
               </div>
             );
@@ -137,7 +140,7 @@ export function ProvenanceDrawer({ focusedId }: ProvenanceDrawerProps) {
                 {lim.phenomenon}
               </div>
               <p className="mt-0.5 text-[11px] leading-relaxed" style={{ color: C.textSecondary }}>
-                {lim.reason}
+                <MathText text={lim.reason} />
               </p>
               <p className="mt-0.5 font-mono text-[10px]" style={{ color: C.textMuted }}>
                 Required: {lim.requiredModel}

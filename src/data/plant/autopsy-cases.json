@@ -1,0 +1,368 @@
+{
+  "cases": [
+    {
+      "id": "plant_case_01_fouling_flood",
+      "caseNumber": "CASE P-01",
+      "title": "E-100 Fouling Surge → T-101 Jet Flooding",
+      "severity": "critical",
+      "faultUnit": "e100",
+      "symptomSummary": "T-101 overhead rectifying trays just entered severe jet flooding (>93%), differential pressure is spiking, and S-3 feed temperature has climbed past 67 °C even though R-100 is steady at 74.6 °C and T-101 boilup was never changed.",
+      "clues": [
+        "Check S-3 quality (q) and vapor fraction between E-100 and T-101: S-3 has crossed its vacuum bubble point (~57 °C) and is flashing 3% vapor directly onto tray 6.",
+        "Compare E-100 overall heat-transfer coefficient U and fouling resistance share in the Operate drawer against clean design (~614 W/m²·K).",
+        "Cleaning E-100 tube fouling back to 0.00015 m²·K/W and restoring cooling water flow subcools S-3 below 55 °C, stopping flash vapor and clearing T-101 flooding."
+      ],
+      "faultyInput": {
+        "r100": {
+          "feedFlowM3s": 0.004,
+          "feedConcMolM3": 3250,
+          "feedTempC": 20.0,
+          "coolantFlowKgS": 7.0,
+          "coolantInletTempC": 14.0,
+          "agitatorRpm": 120,
+          "jacketFouling": 0.0001,
+          "bafflesInstalled": true,
+          "controlMode": "manual",
+          "tempSetpointC": 75.0,
+          "pidKc": 0.22,
+          "pidTauISec": 70.0,
+          "branchPreference": "ignited"
+        },
+        "e100": {
+          "mColdKgS": 2.2,
+          "tColdInC": 26.0,
+          "foulingFactor": 0.0026,
+          "baffleCount": 10,
+          "baffleCutPct": 25.0,
+          "pluggedTubePct": 30.0,
+          "flowArrangement": "counter-current",
+          "tubePasses": 2
+        },
+        "t101": {
+          "boilupKmolH": 240.0,
+          "distillateFrac": 0.255,
+          "stages": 12,
+          "feedStage": 6,
+          "topPressureBar": 0.32,
+          "columnDiameterM": 1.45
+        }
+      },
+      "recoveryInput": {
+        "r100": {
+          "feedFlowM3s": 0.004,
+          "feedConcMolM3": 3250,
+          "feedTempC": 20.0,
+          "coolantFlowKgS": 7.0,
+          "coolantInletTempC": 14.0,
+          "agitatorRpm": 120,
+          "jacketFouling": 0.0001,
+          "bafflesInstalled": true,
+          "controlMode": "manual",
+          "tempSetpointC": 75.0,
+          "pidKc": 0.22,
+          "pidTauISec": 70.0,
+          "branchPreference": "ignited"
+        },
+        "e100": {
+          "mColdKgS": 4.8,
+          "tColdInC": 18.0,
+          "foulingFactor": 0.00015,
+          "baffleCount": 10,
+          "baffleCutPct": 25.0,
+          "pluggedTubePct": 0.0,
+          "flowArrangement": "counter-current",
+          "tubePasses": 2
+        },
+        "t101": {
+          "boilupKmolH": 240.0,
+          "distillateFrac": 0.255,
+          "stages": 12,
+          "feedStage": 6,
+          "topPressureBar": 0.32,
+          "columnDiameterM": 1.45
+        }
+      },
+      "faultLabel": "Severe E-100 Fouling & Tube Plugging",
+      "faultDiagnosis": "Scale fouling (Rf = 0.0026 m²·K/W), 30% plugged tubes, and throttled CW starved E-100 duty, sending 68 °C flashing S-3 into vacuum column T-101 and overloading the rectifying section past 93% jet flooding.",
+      "recommendedFix": "Reduce E-100 fouling Rf back to ≤ 0.0002 m²·K/W, clear plugged tubes to 0%, and restore cooling water flow to ≥ 4.8 kg/s at ≤ 20 °C.",
+      "recoveryCriteria": {
+        "maxS3TempC": 55.0,
+        "maxFloodFrac": 0.85,
+        "minPgProdKgH": 2900
+      }
+    },
+    {
+      "id": "plant_case_02_washout_po_slip",
+      "caseNumber": "CASE P-02",
+      "title": "R-100 Extinction & Unreacted PO Overhead Slip",
+      "severity": "critical",
+      "faultUnit": "r100",
+      "symptomSummary": "PG product rate in S-5 crashed below 200 kg/h, distillate stream S-4 is contaminated with >2,500 kg/h volatile propylene oxide, and R-100 bulk temperature has dropped near feed temperature.",
+      "clues": [
+        "Inspect R-100 in the Operate workbench: bulk temperature dropped below 25 °C on the lower extinguished van Heerden branch.",
+        "When R-100 loses ignition, unreacted PO passes straight through S-2 and E-100 into T-101 where its high volatility flashes it overhead into S-4.",
+        "Switch R-100 back to the ignited steady-state branch (with warm ≥ 20 °C feed and adequate residence time) to restore >85% conversion."
+      ],
+      "faultyInput": {
+        "r100": {
+          "feedFlowM3s": 0.004,
+          "feedConcMolM3": 3250,
+          "feedTempC": 16.0,
+          "coolantFlowKgS": 7.0,
+          "coolantInletTempC": 14.0,
+          "agitatorRpm": 120,
+          "jacketFouling": 0.0001,
+          "bafflesInstalled": true,
+          "controlMode": "manual",
+          "tempSetpointC": 75.0,
+          "pidKc": 0.22,
+          "pidTauISec": 70.0,
+          "branchPreference": "extinguished"
+        },
+        "e100": {
+          "mColdKgS": 4.8,
+          "tColdInC": 18.0,
+          "foulingFactor": 0.00015,
+          "baffleCount": 10,
+          "baffleCutPct": 25.0,
+          "pluggedTubePct": 0.0,
+          "flowArrangement": "counter-current",
+          "tubePasses": 2
+        },
+        "t101": {
+          "boilupKmolH": 240.0,
+          "distillateFrac": 0.255,
+          "stages": 12,
+          "feedStage": 6,
+          "topPressureBar": 0.32,
+          "columnDiameterM": 1.45
+        }
+      },
+      "recoveryInput": {
+        "r100": {
+          "feedFlowM3s": 0.004,
+          "feedConcMolM3": 3250,
+          "feedTempC": 20.0,
+          "coolantFlowKgS": 7.0,
+          "coolantInletTempC": 14.0,
+          "agitatorRpm": 120,
+          "jacketFouling": 0.0001,
+          "bafflesInstalled": true,
+          "controlMode": "manual",
+          "tempSetpointC": 75.0,
+          "pidKc": 0.22,
+          "pidTauISec": 70.0,
+          "branchPreference": "ignited"
+        },
+        "e100": {
+          "mColdKgS": 4.8,
+          "tColdInC": 18.0,
+          "foulingFactor": 0.00015,
+          "baffleCount": 10,
+          "baffleCutPct": 25.0,
+          "pluggedTubePct": 0.0,
+          "flowArrangement": "counter-current",
+          "tubePasses": 2
+        },
+        "t101": {
+          "boilupKmolH": 240.0,
+          "distillateFrac": 0.255,
+          "stages": 12,
+          "feedStage": 6,
+          "topPressureBar": 0.32,
+          "columnDiameterM": 1.45
+        }
+      },
+      "faultLabel": "R-100 Cold-Branch Washout",
+      "faultDiagnosis": "R-100 dropped onto the cold extinguished steady state (~18.5 °C, <5% conversion), letting nearly 2,600 kg/h unreacted PO bypass into T-101 overhead and starving PG synthesis.",
+      "recommendedFix": "Re-ignite R-100 onto the upper steady-state branch with feed temperature ≥ 20 °C and standard jacket cooling.",
+      "recoveryCriteria": {
+        "minR100Conv": 0.78,
+        "maxPoSlipKgH": 500.0,
+        "minPgProdKgH": 2900
+      }
+    },
+    {
+      "id": "plant_case_03_runaway_cascade",
+      "caseNumber": "CASE P-03",
+      "title": "R-100 Thermal Runaway → Downstream Train Overload",
+      "severity": "critical",
+      "faultUnit": "r100",
+      "symptomSummary": "Plant-wide red alarms: PSV-100 on R-100 is venting >1,500 kg/h vapor, S-2 effluent exceeds 120 °C, E-100 is thermally saturated, and T-101 is jet-flooding on flashing S-3 feed.",
+      "clues": [
+        "Look at R-100 pressure (>3.6 bar) and coolant flow TV-100 (nearly shut at 0.25 kg/s) while feed PO concentration is elevated (4,600 mol/m³).",
+        "Because S-2 enters E-100 >45 °C hotter than design, clean E-100 cannot condense S-3 below T_bub, causing downstream flooding in T-101 too.",
+        "Restore R-100 jacket coolant flow (≥ 7.0 kg/s) and return feed concentration/temperature toward baseline to reseat PSV-100 and clear the downstream surge."
+      ],
+      "faultyInput": {
+        "r100": {
+          "feedFlowM3s": 0.004,
+          "feedConcMolM3": 4600,
+          "feedTempC": 28.0,
+          "coolantFlowKgS": 0.25,
+          "coolantInletTempC": 14.0,
+          "agitatorRpm": 120,
+          "jacketFouling": 0.0001,
+          "bafflesInstalled": true,
+          "controlMode": "manual",
+          "tempSetpointC": 75.0,
+          "pidKc": 0.22,
+          "pidTauISec": 70.0,
+          "branchPreference": "ignited"
+        },
+        "e100": {
+          "mColdKgS": 4.8,
+          "tColdInC": 18.0,
+          "foulingFactor": 0.00015,
+          "baffleCount": 10,
+          "baffleCutPct": 25.0,
+          "pluggedTubePct": 0.0,
+          "flowArrangement": "counter-current",
+          "tubePasses": 2
+        },
+        "t101": {
+          "boilupKmolH": 240.0,
+          "distillateFrac": 0.255,
+          "stages": 12,
+          "feedStage": 6,
+          "topPressureBar": 0.32,
+          "columnDiameterM": 1.45
+        }
+      },
+      "recoveryInput": {
+        "r100": {
+          "feedFlowM3s": 0.004,
+          "feedConcMolM3": 3250,
+          "feedTempC": 20.0,
+          "coolantFlowKgS": 7.0,
+          "coolantInletTempC": 14.0,
+          "agitatorRpm": 120,
+          "jacketFouling": 0.0001,
+          "bafflesInstalled": true,
+          "controlMode": "manual",
+          "tempSetpointC": 75.0,
+          "pidKc": 0.22,
+          "pidTauISec": 70.0,
+          "branchPreference": "ignited"
+        },
+        "e100": {
+          "mColdKgS": 4.8,
+          "tColdInC": 18.0,
+          "foulingFactor": 0.00015,
+          "baffleCount": 10,
+          "baffleCutPct": 25.0,
+          "pluggedTubePct": 0.0,
+          "flowArrangement": "counter-current",
+          "tubePasses": 2
+        },
+        "t101": {
+          "boilupKmolH": 240.0,
+          "distillateFrac": 0.255,
+          "stages": 12,
+          "feedStage": 6,
+          "topPressureBar": 0.32,
+          "columnDiameterM": 1.45
+        }
+      },
+      "faultLabel": "R-100 Coolant Loss Thermal Runaway",
+      "faultDiagnosis": "Loss of R-100 jacket coolant at high PO concentration drove reactor temperature past 121 °C and pressure to 3.69 bar, lifting PSV-100 and thermally overloading both E-100 and T-101.",
+      "recommendedFix": "Open R-100 coolant valve TV-100 to ≥ 7.0 kg/s and return PO feed concentration/temperature back within baseline limits.",
+      "recoveryCriteria": {
+        "maxR100PressureBar": 3.5,
+        "maxS3TempC": 55.0,
+        "maxFloodFrac": 0.85
+      }
+    },
+    {
+      "id": "plant_case_04_cocurrent_pinch",
+      "caseNumber": "CASE P-04",
+      "title": "E-100 Co-Current Tie-In Pinch → Column Flood",
+      "severity": "high",
+      "faultUnit": "e100",
+      "symptomSummary": "E-100 fouling Rf is completely clean (0.00015), yet S-3 exits above 69 °C and trips T-101 jet flooding.",
+      "clues": [
+        "Notice E-100 has zero scale fouling, yet shell-side effectiveness and Bell-Delaware crossflow heat transfer are unusually low.",
+        "Check E-100 flow arrangement and baffle geometry: cooling water is piped co-current with wide 40% baffle cuts across only 4 baffles.",
+        "Switch E-100 back to 2-pass counter-current piping, restore 10 baffles at 25% cut, and restore normal CW flow."
+      ],
+      "faultyInput": {
+        "r100": {
+          "feedFlowM3s": 0.004,
+          "feedConcMolM3": 3250,
+          "feedTempC": 20.0,
+          "coolantFlowKgS": 7.0,
+          "coolantInletTempC": 14.0,
+          "agitatorRpm": 120,
+          "jacketFouling": 0.0001,
+          "bafflesInstalled": true,
+          "controlMode": "manual",
+          "tempSetpointC": 75.0,
+          "pidKc": 0.22,
+          "pidTauISec": 70.0,
+          "branchPreference": "ignited"
+        },
+        "e100": {
+          "mColdKgS": 2.2,
+          "tColdInC": 28.0,
+          "foulingFactor": 0.00015,
+          "baffleCount": 4,
+          "baffleCutPct": 40.0,
+          "pluggedTubePct": 0.0,
+          "flowArrangement": "co-current",
+          "tubePasses": 1
+        },
+        "t101": {
+          "boilupKmolH": 240.0,
+          "distillateFrac": 0.255,
+          "stages": 12,
+          "feedStage": 6,
+          "topPressureBar": 0.32,
+          "columnDiameterM": 1.45
+        }
+      },
+      "recoveryInput": {
+        "r100": {
+          "feedFlowM3s": 0.004,
+          "feedConcMolM3": 3250,
+          "feedTempC": 20.0,
+          "coolantFlowKgS": 7.0,
+          "coolantInletTempC": 14.0,
+          "agitatorRpm": 120,
+          "jacketFouling": 0.0001,
+          "bafflesInstalled": true,
+          "controlMode": "manual",
+          "tempSetpointC": 75.0,
+          "pidKc": 0.22,
+          "pidTauISec": 70.0,
+          "branchPreference": "ignited"
+        },
+        "e100": {
+          "mColdKgS": 4.8,
+          "tColdInC": 18.0,
+          "foulingFactor": 0.00015,
+          "baffleCount": 10,
+          "baffleCutPct": 25.0,
+          "pluggedTubePct": 0.0,
+          "flowArrangement": "counter-current",
+          "tubePasses": 2
+        },
+        "t101": {
+          "boilupKmolH": 240.0,
+          "distillateFrac": 0.255,
+          "stages": 12,
+          "feedStage": 6,
+          "topPressureBar": 0.32,
+          "columnDiameterM": 1.45
+        }
+      },
+      "faultLabel": "E-100 Co-Current Utility Pinch & Sparse Baffles",
+      "faultDiagnosis": "Co-current utility piping creates an internal thermodynamic pinch that caps heat recovery while 4 wide-cut baffles bypass shell crossflow, overheating S-3 into T-101.",
+      "recommendedFix": "Re-pipe E-100 to 2-pass counter-current, restore 10 segmental baffles at 25% cut, and restore 4.8 kg/s CW at 18 °C.",
+      "recoveryCriteria": {
+        "maxS3TempC": 55.0,
+        "maxFloodFrac": 0.85,
+        "minXd": 0.88
+      }
+    }
+  ]
+}

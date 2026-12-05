@@ -1,8 +1,19 @@
 'use client';
 
-import { ArrowLeft, ArrowRight, RotateCcw, Sparkles } from 'lucide-react';
-import { C } from '@/lib/design/tokens';
+import {
+  ArrowLeft,
+  ArrowRight,
+  Pause,
+  Play,
+  RotateCcw,
+  Sparkles,
+  Volume2,
+} from 'lucide-react';
+import { getDirectorScriptForChapter } from '@/data/distillation/director-scripts';
 import guideCatalogJson from '@/data/distillation/guide-chapters.json';
+import type { DirectorPlaybackStatus } from '@/lib/arena/directorTypes';
+import { C } from '@/lib/design/tokens';
+import { EquationBlock, MathText } from '@/components/ui/MathText';
 import { resolveProvenanceEntries } from '@/lib/distillation/knowledge';
 import type { GuideChapter, GuideChaptersCatalog } from '@/lib/distillation/schema';
 import { TIER_STYLE } from './LabTypes';
@@ -15,6 +26,14 @@ export interface GuidePanelProps {
   onResetChapter: (chapter: GuideChapter) => void;
   onOpenProvenance: (provenanceId: string) => void;
   onAskGibbs?: (prompt: string) => void;
+  directorStatus?: DirectorPlaybackStatus;
+  directorScriptId?: string | null;
+  directorBeatIndex?: number;
+  directorHasAudio?: boolean;
+  onPlayGuidedLab?: (chapter: GuideChapter, beatIdx?: number) => void;
+  onPauseGuidedLab?: () => void;
+  onResumeGuidedLab?: () => void;
+  onReplayGuidedLab?: (chapter: GuideChapter) => void;
 }
 
 export function GuidePanel({
@@ -23,10 +42,22 @@ export function GuidePanel({
   onResetChapter,
   onOpenProvenance,
   onAskGibbs,
+  directorStatus = 'idle',
+  directorScriptId = null,
+  directorBeatIndex = 0,
+  directorHasAudio = true,
+  onPlayGuidedLab,
+  onPauseGuidedLab,
+  onResumeGuidedLab,
+  onReplayGuidedLab,
 }: GuidePanelProps) {
   const chapters = guideCatalog.chapters;
   const active = chapters[chapterIndex] ?? chapters[0];
   const provenance = resolveProvenanceEntries(active.provenanceIds);
+  const script = getDirectorScriptForChapter(active.id);
+  const isThisChapterActive = directorScriptId === active.id && directorStatus !== 'idle';
+  const isPlaying = isThisChapterActive && directorStatus === 'playing';
+  const isPaused = isThisChapterActive && directorStatus === 'paused';
 
   return (
     <div className="space-y-4">
@@ -46,8 +77,8 @@ export function GuidePanel({
         </button>
       </div>
 
-      {/* Chapter selector pills */}
-      <div className="grid grid-cols-5 gap-1.5">
+      {/* Chapter selector pills (01..06) */}
+      <div className="grid grid-cols-6 gap-1.5">
         {chapters.map((ch, idx) => {
           const isCur = idx === chapterIndex;
           return (
@@ -79,16 +110,103 @@ export function GuidePanel({
         <p className="mt-1.5 text-[12.5px] font-semibold leading-snug" style={{ color: C.textPrimary }}>
           {active.subtitle}
         </p>
+
+        {/* Guided Tour Director Transport */}
+        {script && onPlayGuidedLab && (
+          <div
+            className="mt-3 rounded-xl border p-2.5"
+            style={{ borderColor: C.chipBorder, backgroundColor: C.bgElevated }}
+          >
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <button
+                type="button"
+                data-testid="play-guided-lab-btn"
+                onClick={() => {
+                  if (isPlaying) onPauseGuidedLab?.();
+                  else if (isPaused) onResumeGuidedLab?.();
+                  else onPlayGuidedLab(active, 0);
+                }}
+                className="focus-ring inline-flex items-center gap-1.5 rounded-full border px-3 py-1.5 font-mono text-[10px] font-extrabold tracking-[0.06em]"
+                style={{
+                  borderColor: C.ctaBorder,
+                  backgroundColor: isPlaying ? C.accentPrimary : C.ctaBg,
+                  color: isPlaying ? C.onAccentPrimary : C.ctaText,
+                }}
+              >
+                {isPlaying ? (
+                  <>
+                    <Pause className="h-3 w-3" aria-hidden="true" />
+                    PAUSE GUIDED LAB
+                  </>
+                ) : isPaused ? (
+                  <>
+                    <Play className="h-3 w-3" aria-hidden="true" />
+                    RESUME GUIDED LAB
+                  </>
+                ) : (
+                  <>
+                    <Play className="h-3 w-3" aria-hidden="true" />
+                    PLAY GUIDED LAB
+                  </>
+                )}
+              </button>
+
+              <div className="flex items-center gap-1.5">
+                <span
+                  className="inline-flex items-center gap-1 rounded-full border px-2 py-0.5 font-mono text-[8.5px] font-bold"
+                  style={{ borderColor: C.glassBorder, color: C.textSecondary }}
+                >
+                  <Volume2 className="h-2.5 w-2.5" style={{ color: C.accentPrimary }} aria-hidden="true" />
+                  {directorHasAudio ? 'STUDIO · 0 QUOTA' : 'SYNCED CAPTIONS'}
+                </span>
+                {isThisChapterActive && (
+                  <button
+                    type="button"
+                    onClick={() => onReplayGuidedLab?.(active)}
+                    aria-label="Replay guided chapter"
+                    className="focus-ring hover-band flex h-6 w-6 items-center justify-center rounded-full border"
+                    style={{ borderColor: C.glassBorder, color: C.textSecondary }}
+                  >
+                    <RotateCcw className="h-3 w-3" aria-hidden="true" />
+                  </button>
+                )}
+              </div>
+            </div>
+
+            {/* Interactive beat timeline strip */}
+            <div className="mt-2 grid grid-cols-1 gap-1">
+              {script.beats.map((b, bIdx) => {
+                const isCurBeat = isThisChapterActive && directorBeatIndex === bIdx;
+                return (
+                  <button
+                    key={b.id}
+                    type="button"
+                    onClick={() => onPlayGuidedLab(active, bIdx)}
+                    className="focus-ring hover-band flex items-center justify-between rounded-lg border px-2 py-1 text-left font-mono text-[9.5px] font-semibold transition-colors"
+                    style={{
+                      borderColor: isCurBeat ? C.accentPrimary : C.glassBorder,
+                      backgroundColor: isCurBeat ? C.chipBg : C.bgBase,
+                      color: isCurBeat ? C.accentPrimary : C.textSecondary,
+                    }}
+                  >
+                    <span className="truncate">
+                      {bIdx + 1}. {b.title}
+                    </span>
+                    <span className="ml-2 shrink-0 text-[8.5px] opacity-75">
+                      {isCurBeat && isPlaying ? 'LIVE' : 'JUMP'}
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+        )}
+
         <p className="mt-2.5 text-[12.5px] leading-relaxed" style={{ color: C.textSecondary }}>
-          {active.body}
+          <MathText text={active.body} />
         </p>
 
-        <div
-          className="mt-3 rounded-xl border px-3 py-2 font-mono text-[11px] font-bold"
-          style={{ borderColor: C.glassBorder, backgroundColor: C.bgElevated, color: C.textPrimary }}
-        >
-          {active.equation}
-        </div>
+        <EquationBlock equation={active.equation} compact className="mt-3" />
 
         {/* Provenance links */}
         <div className="mt-3 flex flex-wrap gap-1">

@@ -4,23 +4,67 @@
       "id": "tower_shell",
       "tag": "T-101 · VESSEL",
       "title": "Fractionating Column Shell & Skirt",
-      "summary": "Stainless pressure-vessel shell, dished heads, bolted girth flanges, and skirt operating across 1.30–1.45 bar.",
-      "detail": "Houses the sieve tray stack between the bottom vapor return nozzle and overhead vapor line. Axial pressure drop makes the bottom reboiler (~121 °C) noticeably hotter than the overhead condenser (~89 °C).",
-      "equation": "N_min = ln[(x_D / (1 − x_D)) · ((1 − x_B) / x_B)] / ln(α)",
+      "summary": "Stainless pressure-vessel shell, dished heads, bolted girth flanges, and skirt carrying live hydraulic stack ΔP.",
+      "detail": "Houses the 3.10 m diameter sieve tray stack (0.60 m tray spacing) between the bottom vapor return nozzle and overhead vapor line. Hydraulic tray ΔP makes the bottom reboiler noticeably hotter and higher pressure than the overhead condenser.",
+      "equation": "N_min = ln[(x_D / (1 − x_D)) · ((1 − x_B) / x_B)] / ln(α),   ΔP_col = Σ ΔP_tray",
       "presetId": "overview",
-      "linkedTelemetry": ["stages", "alpha", "Nmin", "feedPressureBar"],
-      "provenanceIds": ["steady_state_adiabatic", "ideal_stages", "vle_const_alpha"]
+      "linkedTelemetry": ["stages", "alpha", "maxFloodPct", "columnDeltaPBar", "effectiveEfficiencyPct"],
+      "provenanceIds": ["steady_state_adiabatic", "hydraulics_fair_flood", "hydraulics_francis_dp", "vle_const_alpha"]
+    },
+    {
+      "id": "feed_pump",
+      "tag": "P-101 · FEED PUMP",
+      "title": "Centrifugal Feed Pump & Motor",
+      "summary": "Boosts ambient benzene–toluene feed above column pressure to overcome static head, hydraulic stack ΔP, and piping friction.",
+      "detail": "Delivers steady molar flow F from storage battery limits into inline preheater E-101 against column operating pressure plus live hydraulic tray pressure drop ΔP_col.",
+      "equation": "ΔP_pump ≥ P_col + ΔP_line − P_supply",
+      "presetId": "feed",
+      "linkedTelemetry": ["feedFlow", "feedPressureBar", "zFeed"],
+      "provenanceIds": ["steady_state_adiabatic", "hydraulics_francis_dp"]
+    },
+    {
+      "id": "pi_102",
+      "tag": "PI-102 · GAUGE",
+      "title": "Pump Discharge Pressure Gauge",
+      "summary": "Local Bourdon pressure indicator verifying P-101 discharge header pressure (P_top + hydraulic ΔP_col) ahead of E-101.",
+      "detail": "Confirms positive feed delivery pressure above tower bottom pressure so liquid enters sparger F-101 cleanly without flashing back into the pump.",
+      "equation": "P_disch = P_top + ΔP_col",
+      "presetId": "feed",
+      "linkedTelemetry": ["feedPressureBar"],
+      "provenanceIds": ["steady_state_adiabatic", "hydraulics_francis_dp"]
     },
     {
       "id": "feed_preheater",
-      "tag": "P-101 / E-101 · FEED SKID",
-      "title": "Centrifugal Feed Pump & Inline Preheater",
-      "summary": "Pressurizes benzene–toluene feed up to column pressure and trims feed enthalpy (T_F, q) ahead of nozzle F-101.",
-      "detail": "Centrifugal pump P-101 boosts cold storage feed above column operating pressure, then inline heater E-101 adjusts T_F before entering tower T-101. Colder feed (q > 1) shifts duty downstream onto reboiler E-103; hot vaporized feed (q < 1) unloads the stripping section.",
+      "tag": "E-101 · PREHEATER",
+      "title": "Inline Feed Preheater",
+      "summary": "Trims feed enthalpy (T_F, q) ahead of feed valve FV-101 and sparger F-101.",
+      "detail": "Adjusts T_F before entering tower T-101. Colder feed (q > 1) shifts duty downstream onto reboiler E-103; hot vaporized feed (q < 1) unloads the stripping section.",
       "equation": "Q_preheat ≈ F · C_p · (T_F − T_amb),   q = (H_V − H_F) / λ_avg",
       "presetId": "feed",
       "linkedTelemetry": ["feedFlow", "feedTempC", "feedPressureBar", "q", "zFeed"],
       "provenanceIds": ["eos_peng_robinson", "prop_cp_linear"]
+    },
+    {
+      "id": "ti_101",
+      "tag": "TI-101 · THERMOMETER",
+      "title": "Feed Preheat Temp Indicator",
+      "summary": "Bimetallic dial thermometer measuring feed temperature T_F leaving preheater E-101.",
+      "detail": "Directly monitors preheater performance; a drop in TI-101 immediately raises thermal quality q above 1.0 and forces higher reboiler steam duty Q_r.",
+      "equation": "q = (H_V(z_F) − H_F(T_F, P, z_F)) / λ_avg",
+      "presetId": "feed",
+      "linkedTelemetry": ["feedTempC", "q", "zFeed"],
+      "provenanceIds": ["eos_peng_robinson", "prop_cp_linear"]
+    },
+    {
+      "id": "feed_valve",
+      "tag": "FV-101 · VALVE",
+      "title": "Feed Inlet Handwheel Valve",
+      "summary": "Throttling isolation & flow-trimming gate valve on the vertical feed riser immediately upstream of F-101.",
+      "detail": "Regulates total feed molar flow F entering column T-101 at the selected feed tray. Opening or throttling FV-101 shifts internal liquid and vapor traffic across every stage.",
+      "equation": "F = D + B,   L̄ = L + q·F",
+      "presetId": "feed",
+      "linkedTelemetry": ["feedFlow", "feedTempC", "q", "feedStage"],
+      "provenanceIds": ["cmo_assumption", "steady_state_adiabatic"]
     },
     {
       "id": "feed_nozzle",
@@ -34,6 +78,17 @@
       "provenanceIds": ["eos_peng_robinson", "prop_cp_linear", "vle_const_alpha"]
     },
     {
+      "id": "pi_101",
+      "tag": "PI-101 · GAUGE",
+      "title": "Overhead Vapor Pressure Gauge",
+      "summary": "Top-of-column Bourdon gauge measuring overhead vapor line pressure entering condenser E-102.",
+      "detail": "Tracks column top operating pressure (feedPressureBar), which sets the benzene–toluene dew/bubble temperature window and relative volatility α.",
+      "equation": "P_top = P_feed,   α = K_C6H6(T, P_top) / K_C7H8(T, P_top)",
+      "presetId": "condenser",
+      "linkedTelemetry": ["feedPressureBar", "TdewTopC", "TtopC"],
+      "provenanceIds": ["eos_peng_robinson", "vle_const_alpha"]
+    },
+    {
       "id": "condenser",
       "tag": "E-102 · CONDENSER",
       "title": "Total Overhead Condenser",
@@ -43,6 +98,28 @@
       "presetId": "condenser",
       "linkedTelemetry": ["QcMW", "V", "TtopC", "TdewTopC"],
       "provenanceIds": ["eos_peng_robinson", "utility_turton", "steady_state_adiabatic"]
+    },
+    {
+      "id": "cw_valve_in",
+      "tag": "CWV-101 · VALVE",
+      "title": "Cooling Water Supply Valve",
+      "summary": "Tube-side cooling water supply isolation valve feeding condenser E-102.",
+      "detail": "Controls cold utility water flow to remove overhead latent heat Q_c; higher reflux ratio R increases V and cooling water demand proportionally.",
+      "equation": "Q_c = m_cw · C_p,w · ΔT_cw",
+      "presetId": "condenser",
+      "linkedTelemetry": ["QcMW", "cwCostPerHr", "V"],
+      "provenanceIds": ["utility_turton", "steady_state_adiabatic"]
+    },
+    {
+      "id": "cw_valve_out",
+      "tag": "CWV-102 · VALVE",
+      "title": "Cooling Water Return Valve",
+      "summary": "Tube-side warm cooling water return header valve leaving condenser E-102.",
+      "detail": "Balances tube-side backpressure in E-102 so cooling water remains liquid throughout the copper tube bundle while rejecting duty Q_c.",
+      "equation": "Cost_CW = Q_c · $0.38/GJ",
+      "presetId": "condenser",
+      "linkedTelemetry": ["QcMW", "cwCostPerHr", "TtopC"],
+      "provenanceIds": ["utility_turton", "steady_state_adiabatic"]
     },
     {
       "id": "reflux_drum",
@@ -56,6 +133,61 @@
       "provenanceIds": ["cmo_assumption", "ideal_stages"]
     },
     {
+      "id": "lg_101",
+      "tag": "LG-101 · SIGHT GLASS",
+      "title": "Reflux Drum Level Sight Glass",
+      "summary": "Armored borosilicate level gauge indicating condensed overhead liquid inventory in drum V-101.",
+      "detail": "At steady state, condensate inflow V = L + D equals reflux pump P-102 suction plus distillate product takeoff D, keeping drum holdup steady.",
+      "equation": "V = L + D = (R + 1)·D",
+      "presetId": "condenser",
+      "linkedTelemetry": ["refluxRatio", "L", "D", "xD"],
+      "provenanceIds": ["cmo_assumption", "steady_state_adiabatic"]
+    },
+    {
+      "id": "reflux_pump",
+      "tag": "P-102 · REFLUX PUMP",
+      "title": "Centrifugal Reflux Pump",
+      "summary": "Pumps saturated overhead condensate L = R·D from drum V-101 back up to top sieve tray_01.",
+      "detail": "Overcomes the elevation head between V-101 (3.24 m) and tray_01 (4.72 m) plus control-valve drop across LV-101 to sustain internal rectifying liquid downflow.",
+      "equation": "L = R · D",
+      "presetId": "condenser",
+      "linkedTelemetry": ["L", "D", "refluxRatio", "TtopC"],
+      "provenanceIds": ["cmo_assumption", "steady_state_adiabatic"]
+    },
+    {
+      "id": "reflux_valve",
+      "tag": "LV-101 · VALVE",
+      "title": "Reflux Return Handwheel Valve",
+      "summary": "Sets liquid reflux return L entering top tray_01, directly governing the reflux ratio R = L/D.",
+      "detail": "Throttling LV-101 starves the rectifying section of liquid reflux (flattening slope R/(R+1) toward pinch); opening LV-101 steepens the rectifying line and raises overhead purity x_D.",
+      "equation": "R = L / D,   m_rect = R / (R + 1)",
+      "presetId": "condenser",
+      "linkedTelemetry": ["refluxRatio", "Rmin", "L", "xD"],
+      "provenanceIds": ["cmo_assumption", "ideal_stages"]
+    },
+    {
+      "id": "distillate_valve",
+      "tag": "DV-101 · VALVE",
+      "title": "Distillate Product Valve",
+      "summary": "Controls overhead benzene-rich product drawoff D = (D/F)·F leaving reflux drum V-101.",
+      "detail": "Sets the overall product split D/F; drawing D above z_F/x_D,spec violates the benzene component balance ceiling and forces toluene into the distillate.",
+      "equation": "D = (D/F)·F,   x_D,max = min(1, z_F / (D/F))",
+      "presetId": "condenser",
+      "linkedTelemetry": ["D", "distillateFrac", "xD"],
+      "provenanceIds": ["cmo_assumption", "steady_state_adiabatic"]
+    },
+    {
+      "id": "fi_101",
+      "tag": "FI-101 · ROTAMETER",
+      "title": "Distillate Product Rotameter",
+      "summary": "Armored sight-flow rotameter metering purified benzene distillate product D to battery limits.",
+      "detail": "Provides visual verification of overhead product rate (kmol/h and t/day) leaving distillate control valve DV-101.",
+      "equation": "ṁ_D = D · [x_D·MW_B + (1 − x_D)·MW_T]",
+      "presetId": "condenser",
+      "linkedTelemetry": ["D", "xD"],
+      "provenanceIds": ["prop_c6h6_critical", "prop_c7h8_critical"]
+    },
+    {
       "id": "reboiler",
       "tag": "E-103 · REBOILER",
       "title": "TEMA-K Partial Kettle Reboiler (Stage N)",
@@ -65,16 +197,60 @@
       "presetId": "reboiler",
       "linkedTelemetry": ["QrMW", "Vbar", "Lbar", "B", "xB", "TbotC"],
       "provenanceIds": ["eos_peng_robinson", "ideal_stages", "utility_turton"]
+    },
+    {
+      "id": "steam_valve",
+      "tag": "SV-101 · VALVE",
+      "title": "Reboiler Heating Steam Valve",
+      "summary": "Regulates heating steam admission into kettle reboiler E-103 U-tubes, supplying boilup duty Q_r.",
+      "detail": "Drives stripping boilup vapor V̄ = V − (1 − q)F. Increasing reflux R or dropping feed preheat T_F demands higher steam rate through SV-101.",
+      "equation": "Q_r ≈ V̄ · λ_bot + ΔH_sensible",
+      "presetId": "reboiler",
+      "linkedTelemetry": ["QrMW", "steamCostPerHr", "TbotC", "Vbar"],
+      "provenanceIds": ["eos_peng_robinson", "utility_turton"]
+    },
+    {
+      "id": "lg_102",
+      "tag": "LG-102 · SIGHT GLASS",
+      "title": "Reboiler Kettle Level Sight Glass",
+      "summary": "Liquid level gauge monitoring the toluene-rich boiling pool submerging E-103's copper U-tube bundle.",
+      "detail": "Ensures the heating tubes remain submerged beneath bottoms liquid while boilup vapor V̄ disengages above the kettle weir.",
+      "equation": "L̄ = V̄ + B",
+      "presetId": "reboiler",
+      "linkedTelemetry": ["boilupRatio", "B", "xB", "TbotC"],
+      "provenanceIds": ["ideal_stages", "steady_state_adiabatic"]
+    },
+    {
+      "id": "bottoms_valve",
+      "tag": "BV-101 · VALVE",
+      "title": "Bottoms Product Control Valve",
+      "summary": "Controls toluene-rich bottoms drawoff B = F − D exiting kettle reboiler E-103.",
+      "detail": "Maintains kettle liquid inventory by discharging heavy bottoms product at composition x_B toward rotameter FI-102.",
+      "equation": "B = F − D,   B·x_B = F·z_F − D·x_D",
+      "presetId": "reboiler",
+      "linkedTelemetry": ["B", "xB", "TbotC"],
+      "provenanceIds": ["steady_state_adiabatic", "prop_c7h8_critical"]
+    },
+    {
+      "id": "fi_102",
+      "tag": "FI-102 · ROTAMETER",
+      "title": "Bottoms Product Rotameter",
+      "summary": "Vertical sight-flow rotameter metering bottoms toluene product B discharged past valve BV-101.",
+      "detail": "Displays steady bottoms drawoff rate and composition-dependent product hue leaving the reboiler takeoff skid.",
+      "equation": "ṁ_B = B · [x_B·MW_B + (1 − x_B)·MW_T]",
+      "presetId": "reboiler",
+      "linkedTelemetry": ["B", "xB"],
+      "provenanceIds": ["prop_c6h6_critical", "prop_c7h8_critical"]
     }
   ],
   "trayTemplate": {
     "tagPrefix": "T-101 · TRAY",
     "titleFormat": "Perforated Sieve Tray {index}",
-    "summary": "Ideal equilibrium contacting stage {index} ({section} section) separating rising benzene-enriched vapor from descending toluene-enriched liquid.",
-    "detail": "Liquid flows across the perforated deck over the outlet weir into the downcomer apron to {nextIndex}, while rising vapor bubbles strip volatile benzene toward the top of the tower.",
-    "equation": "y_n = α·x_n / [1 + (α − 1)·x_n]",
+    "summary": "Sieve contacting stage {index} ({section} section) governed by PR–VLE, Fair flooding, Eduljee weeping, and Francis weir hydraulics.",
+    "detail": "Liquid flows across the perforated deck over the outlet weir into the downcomer apron to {nextIndex}, while rising vapor bubbles strip benzene upward at coupled efficiency E_a.",
+    "equation": "y_n = y_(n+1) + E_a·[y_eq(x_n) − y_(n+1)]",
     "presetId": "trays",
-    "linkedTelemetry": ["stageX", "stageY", "stageTempC", "stagePressureBar"],
-    "provenanceIds": ["vle_const_alpha", "cmo_assumption", "ideal_stages", "prop_c6h6_critical", "prop_c7h8_critical"]
+    "linkedTelemetry": ["stageX", "stageY", "stageTempC", "stagePressureBar", "trayDeltaPMbar", "stageEfficiencyPct"],
+    "provenanceIds": ["vle_const_alpha", "hydraulics_fair_flood", "hydraulics_francis_dp", "hydraulics_eduljee_weep", "hydraulics_colburn_eff"]
   }
 }

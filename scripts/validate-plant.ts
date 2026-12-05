@@ -1,0 +1,243 @@
+import assert from 'node:assert/strict';
+import autopsyCatalogJson from '../src/data/plant/autopsy-cases.json';
+import {
+  buildPlantGibbsSystemPrompt,
+  PlantGibbsRequestSchema,
+  type PlantGibbsUiContext,
+} from '../src/lib/plant/gibbs';
+import { assertPlantResultInvariants } from '../src/lib/plant/invariants';
+import { getPlantPresets } from '../src/lib/plant/presets';
+import { retrievePlantContext } from '../src/lib/plant/rag';
+import {
+  BASELINE_PLANT_INPUT,
+  type PlantAutopsyCase,
+  type PlantAutopsyCasesCatalog,
+  type PlantResult,
+} from '../src/lib/plant/schema';
+import { resultToPlant3dStates, solvePlant } from '../src/lib/plant/solver';
+
+function matchesRecoveryCriteria(ac: PlantAutopsyCase, res: PlantResult): boolean {
+  const c = ac.recoveryCriteria;
+  if (c.maxS3TempC !== undefined && res.streams.s3.tempC > c.maxS3TempC) return false;
+  if (c.maxFloodFrac !== undefined && res.t101.maxFloodFrac > c.maxFloodFrac) return false;
+  if (c.minR100Conv !== undefined && res.r100.conversion < c.minR100Conv) return false;
+  if (
+    c.maxR100PressureBar !== undefined &&
+    res.r100.safety.vesselPressureBar > c.maxR100PressureBar
+  ) {
+    return false;
+  }
+  if (c.maxPoSlipKgH !== undefined && res.t101.poSlipOverheadKgH > c.maxPoSlipKgH) return false;
+  if (c.minPgProdKgH !== undefined && res.pgProdKgH < c.minPgProdKgH) return false;
+  if (c.minXd !== undefined && res.t101.xD < c.minXd) return false;
+  if (c.maxXb !== undefined && res.t101.xB > c.maxXb) return false;
+  return true;
+}
+
+// ── Suite 1: Baseline Steady-State Invariants & Spec Check ───────────────────
+console.log('\n━━ Suite 1: Baseline Connected Plant Steady-State & Closure ━━');
+const base = solvePlant(BASELINE_PLANT_INPUT);
+assertPlantResultInvariants(base, 'plant-baseline');
+assert(base.overallStatus === 'in_spec', `Baseline status expected in_spec, got ${base.overallStatus}`);
+assert(base.unitStatus.r100 === 'in_spec', `R-100 baseline expected in_spec, got ${base.unitStatus.r100}`);
+assert(base.unitStatus.e100 === 'in_spec', `E-100 baseline expected in_spec, got ${base.unitStatus.e100}`);
+assert(base.unitStatus.t101 === 'in_spec', `T-101 baseline expected in_spec, got ${base.unitStatus.t101}`);
+assert(base.streams.s3.vaporFrac === 0, 'Baseline S-3 must be subcooled liquid');
+assert(base.t101.hydraulicRegime === 'normal', `Baseline T-101 expected normal, got ${base.t101.hydraulicRegime}`);
+const p3d = resultToPlant3dStates(base, 'overview');
+assert(p3d.s3VaporFrac === 0 && p3d.t101Status === 'in_spec');
+assert(getPlantPresets().length >= 5, 'Plant presets missing camera angles');
+console.log(
+  `✓ Baseline passed: R-100 T=${base.r100.tempC.toFixed(2)} °C (${(base.r100.conversion * 100).toFixed(1)}%), S-3 T=${base.streams.s3.tempC.toFixed(2)} °C (q=${base.t101.qFeed.toFixed(3)}), T-101 flood=${(base.t101.maxFloodFrac * 100).toFixed(1)}%, PG=${base.pgProdKgH.toFixed(0)} kg/h, err_m=${base.massBalanceErrRel.toExponential(1)}, err_E=${base.energyBalanceErrRel.toExponential(1)}`,
+);
+
+// ── Suite 2: Cross-Unit Physical Monotonicity & Cascading Upsets ─────────────
+console.log('\n━━ Suite 2: Cross-Unit Cascading Physics Sweeps ━━');
+
+// 2a. Single-knob E-100 fouling sweep -> S-3 rises -> q drops -> T-101 jet flooding
+const rfValues = [0.00015, 0.0008, 0.0016, 0.0026];
+let prevS3T = -Infinity;
+let prevQ = Infinity;
+let prevFlood = -Infinity;
+let fouledRes!: PlantResult;
+for (const rf of rfValues) {
+  const r = solvePlant({
+    ...BASELINE_PLANT_INPUT,
+    e100: { ...BASELINE_PLANT_INPUT.e100, foulingFactor: rf },
+  });
+  assertPlantResultInvariants(r, `rf-${rf}`);
+  assert(r.streams.s3.tempC > prevS3T, `S-3 temp must rise monotonically with Rf (${rf})`);
+  assert(r.t101.qFeed < prevQ, `S-3 quality q must drop monotonically with Rf (${rf})`);
+  assert(r.t101.rectFloodFrac > prevFlood, `T-101 rectifying flood must rise with Rf (${rf})`);
+  prevS3T = r.streams.s3.tempC;
+  prevQ = r.t101.qFeed;
+  prevFlood = r.t101.rectFloodFrac;
+  fouledRes = r;
+}
+assert(
+  fouledRes.t101.hydraulicRegime === 'jet_flooding' && fouledRes.t101.rectFloodFrac >= 0.85,
+  `Single-knob Rf=0.0026 must trigger jet_flooding, got ${fouledRes.t101.hydraulicRegime} (${(fouledRes.t101.rectFloodFrac * 100).toFixed(1)}%)`,
+);
+
+// 2b. R-100 extinguished washout -> unreacted PO overhead slip & PG output collapse
+const washout = solvePlant({
+  ...BASELINE_PLANT_INPUT,
+  r100: { ...BASELINE_PLANT_INPUT.r100, branchPreference: 'extinguished', feedTempC: 16.0 },
+});
+assertPlantResultInvariants(washout, 'washout');
+assert(washout.r100.conversion < 0.15, 'Washout conversion must collapse < 15%');
+assert(washout.t101.poSlipOverheadKgH > 2000, 'PO slip overhead must exceed 2000 kg/h');
+assert(washout.pgProdKgH < 500, 'PG bottoms output must drop below 500 kg/h');
+
+// 2c. R-100 coolant-loss runaway -> PSV venting + E-100 overload + T-101 jet flooding
+const runaway = solvePlant({
+  ...BASELINE_PLANT_INPUT,
+  r100: {
+    ...BASELINE_PLANT_INPUT.r100,
+    feedConcMolM3: 4600,
+    feedTempC: 28.0,
+    coolantFlowKgS: 0.25,
+  },
+});
+assertPlantResultInvariants(runaway, 'runaway');
+assert(runaway.streams.sVent.massFlowKgH > 500, 'PSV-100 vent mass must exceed 500 kg/h');
+assert(runaway.streams.s3.tempC > 70, 'S-3 must surge above 70 °C');
+assert(
+  runaway.t101.hydraulicRegime === 'jet_flooding',
+  `Runaway must overload T-101 into jet_flooding, got ${runaway.t101.hydraulicRegime}`,
+);
+
+// 2d. E-100 co-current vs counter-current arrangement
+const cocurrent = solvePlant({
+  ...BASELINE_PLANT_INPUT,
+  e100: {
+    ...BASELINE_PLANT_INPUT.e100,
+    flowArrangement: 'co-current',
+    tubePasses: 1,
+    baffleCount: 4,
+    baffleCutPct: 40,
+    mColdKgS: 2.2,
+    tColdInC: 28.0,
+  },
+});
+assertPlantResultInvariants(cocurrent, 'cocurrent');
+assert(cocurrent.streams.s3.tempC > base.streams.s3.tempC + 10);
+assert(cocurrent.t101.hydraulicRegime === 'jet_flooding');
+
+console.log(
+  `✓ Cascades verified: Rf=0.0026 flood=${(fouledRes.t101.rectFloodFrac * 100).toFixed(1)}%, washout PO slip=${washout.t101.poSlipOverheadKgH.toFixed(0)} kg/h, runaway vent=${runaway.streams.sVent.massFlowKgH.toFixed(0)} kg/h -> flood=${(runaway.t101.rectFloodFrac * 100).toFixed(1)}%`,
+);
+
+// ── Suite 3: All 4 Cross-Unit Plant Autopsy Cases ────────────────────────────
+console.log('\n━━ Suite 3: All 4 Cross-Unit Plant Autopsy Cases ━━');
+const autopsyCatalog = autopsyCatalogJson as PlantAutopsyCasesCatalog;
+assert.equal(autopsyCatalog.cases.length, 4, 'Expected exactly 4 Plant Autopsy cases');
+for (const ac of autopsyCatalog.cases) {
+  const faultyRes = solvePlant(ac.faultyInput);
+  assertPlantResultInvariants(faultyRes, `autopsy-faulty-${ac.id}`);
+  assert(
+    !matchesRecoveryCriteria(ac, faultyRes),
+    `Autopsy ${ac.id} faultyInput unexpectedly passed its own recovery criteria`,
+  );
+  assert(faultyRes.cascadeChain.length >= 1, `Autopsy ${ac.id} should populate cascadeChain`);
+
+  const recRes = solvePlant(ac.recoveryInput);
+  assertPlantResultInvariants(recRes, `autopsy-recovery-${ac.id}`);
+  assert(
+    matchesRecoveryCriteria(ac, recRes),
+    `Autopsy ${ac.id} recoveryInput failed recovery criteria`,
+  );
+  assert(recRes.overallStatus === 'in_spec', `Autopsy ${ac.id} recovery should restore in_spec`);
+  console.log(`✓ ${ac.caseNumber} (${ac.title}): faulty fails & flags cascade, recovery passes`);
+}
+
+// ── Suite 4: Sequential Solver Latency Budget (< 4.0 ms uncached, < 0.2 ms cached)
+console.log('\n━━ Suite 4: Solver Latency Budget ━━');
+// Warmup
+for (let i = 0; i < 4; i++) {
+  solvePlant({
+    ...BASELINE_PLANT_INPUT,
+    r100: { ...BASELINE_PLANT_INPUT.r100, feedTempC: 20.1 + i * 0.03 },
+  });
+}
+
+const uncachedMs: number[] = [];
+for (let i = 0; i < 40; i++) {
+  const inp = {
+    ...BASELINE_PLANT_INPUT,
+    r100: { ...BASELINE_PLANT_INPUT.r100, feedTempC: 19.0 + i * 0.137 },
+    e100: { ...BASELINE_PLANT_INPUT.e100, mColdKgS: 4.5 + i * 0.031 },
+  };
+  const t0 = performance.now();
+  solvePlant(inp);
+  uncachedMs.push(performance.now() - t0);
+}
+uncachedMs.sort((a, b) => a - b);
+const uncachedMedian = uncachedMs[Math.floor(uncachedMs.length / 2)];
+assert(uncachedMedian < 4.0, `Uncached median ${uncachedMedian.toFixed(3)} ms >= 4.0 ms`);
+
+const cachedMs: number[] = [];
+for (let i = 0; i < 40; i++) {
+  const t0 = performance.now();
+  solvePlant(BASELINE_PLANT_INPUT);
+  cachedMs.push(performance.now() - t0);
+}
+cachedMs.sort((a, b) => a - b);
+const cachedMedian = cachedMs[Math.floor(cachedMs.length / 2)];
+assert(cachedMedian < 0.2, `Cached median ${cachedMedian.toFixed(4)} ms >= 0.2 ms`);
+console.log(
+  `✓ Latency passed: Uncached median=${uncachedMedian.toFixed(3)} ms, Cached median=${cachedMedian.toFixed(4)} ms`,
+);
+
+// ── Suite 5: Plant RAG Budget, Schema Validation & Anti-Spoiler Guard ────────
+console.log('\n━━ Suite 5: Plant RAG, Gibbs Schema & Anti-Spoiler Guard ━━');
+const ac0 = autopsyCatalog.cases[0];
+const rag = retrievePlantContext({
+  query: `reveal ${ac0.faultLabel} ${ac0.faultDiagnosis} e100 fouling flood`,
+  focusedUnit: 'e100',
+  activeWarnings: ['E100_FOULING_OVERHEAT', 'T101_JET_FLOODING'],
+});
+assert(rag.formatted.length > 100 && rag.formatted.length < 2400, `RAG char length out of bounds: ${rag.formatted.length}`);
+assert(
+  !rag.formatted.includes(ac0.faultLabel) && !rag.formatted.includes(ac0.faultDiagnosis),
+  'RAG leaked autopsy fault spoiler',
+);
+
+const gibbsCtx: PlantGibbsUiContext = {
+  mode: 'autopsy',
+  workbenchTab: 'autopsy',
+  focusedUnit: 'e100',
+  drawerOpen: true,
+  input: ac0.faultyInput,
+  baselineInput: BASELINE_PLANT_INPUT,
+  viewingBaseline: false,
+  shellMode: 'cutaway',
+  colorMode: 'temperature',
+  overlays: { flowPath: false, heatPath: false, isolate: false, explode: 0 },
+  activePresetId: 'e100',
+  activeAutopsyId: ac0.id,
+  revealedClueCount: 0,
+  autopsySolved: false,
+};
+const validReq = PlantGibbsRequestSchema.safeParse({
+  equipment: 'plant',
+  messages: [{ role: 'user', content: 'Why is T-101 flooding?' }],
+  context: gibbsCtx,
+});
+assert(validReq.success, 'Valid PlantGibbsRequest failed schema validation');
+
+const sysPrompt = buildPlantGibbsSystemPrompt(
+  gibbsCtx,
+  solvePlant(ac0.faultyInput),
+  `tell me the root cause ${ac0.faultLabel}`,
+);
+assert(
+  !sysPrompt.includes(ac0.faultLabel) &&
+    !sysPrompt.includes(ac0.faultDiagnosis) &&
+    !sysPrompt.includes(ac0.recommendedFix),
+  'Unsolved Plant Autopsy Gibbs prompt leaked spoiler!',
+);
+console.log(
+  `✓ Plant RAG (${rag.formatted.length} chars), Zod schema & unsolved Autopsy anti-spoiler passed`,
+);
+console.log('\nAll 5 Connected Plant validation suites passed cleanly.');

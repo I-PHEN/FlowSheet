@@ -541,3 +541,17 @@
 .no-scrollbar::-webkit-scrollbar {
   display: none;
 }
+
+@media (min-width: 768px) {
+  .cstr-inspector-aside {
+    top: 172px;
+    max-height: calc(100vh - 260px);
+  }
+}
+
+@media (min-width: 1280px) {
+  .cstr-inspector-aside {
+    top: 140px;
+    max-height: calc(100vh - 228px);
+  }
+}

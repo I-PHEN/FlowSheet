@@ -4,7 +4,7 @@
 
 export type ShellMode = 'assembled' | 'cutaway' | 'glass';
 
-export type ColorMode3D = 'realistic' | 'composition' | 'temperature';
+export type ColorMode3D = 'realistic' | 'composition' | 'temperature' | 'fouling' | 'conversion';
 
 export interface CameraPreset {
   id: string;
@@ -28,6 +28,8 @@ export interface StageOverlays3D {
   flowPath: boolean;
   heatPath: boolean;
   isolate: boolean;
+  ghost?: boolean;
+  pidTags?: boolean;
   explode: number; // 0..1 continuous 3-stage CAD teardown
 }
 
@@ -35,13 +37,15 @@ export const DEFAULT_OVERLAYS_3D: StageOverlays3D = {
   flowPath: false,
   heatPath: false,
   isolate: false,
+  ghost: false,
+  pidTags: false,
   explode: 0,
 };
 
 export interface ModelEntry {
   id: string;
   src?: string;
-  component?: 'distillation-column';
+  component?: 'distillation-column' | 'shell-and-tube' | 'cstr-reactor' | 'plant-bay';
   title: string;
   blurb: string;
   credit: string;
@@ -62,6 +66,81 @@ export const DISTILLATION_MODEL_ENTRY: ModelEntry = {
   cutawayCaption: 'SECTIONED · SIEVE TRAYS · DOWNCOMERS · OVERHEAD CONDENSER · KETTLE REBOILER',
 };
 
+export const SHELL_AND_TUBE_MODEL_ENTRY: ModelEntry = {
+  id: 'shell-and-tube',
+  component: 'shell-and-tube',
+  title: 'TEMA-AES Shell & Tube Cooler (E-100 · Toluene / Cooling Water)',
+  blurb:
+    'A 1:1 metric TEMA-AES process cooler with a pull-through copper tube bundle, segmental baffles, pass-partitioned front channel head, and bolted flanges driven by ε-NTU, LMTD Ft, Gnielinski, and Bell–Delaware correlations.',
+  credit: 'Procedural PBR exchanger rig · Copper C12200 bundle · live Bell–Delaware / ε-NTU solver state',
+  dims: [1.1, 1.25, 3.25],
+  cutaway: true,
+  cutawayCaption: 'TEMA-AES · SEGMENTAL BAFFLES · COPPER BUNDLE · BELL–DELAWARE',
+};
+
+export const CSTR_MODEL_ENTRY: ModelEntry = {
+  id: 'cstr-reactor',
+  component: 'cstr-reactor',
+  title: 'ASME VIII Jacketed Exothermic CSTR (R-100 · PO Hydrolysis)',
+  blurb:
+    'A 1:1 metric 2.5 m³ 316L stainless-steel agitated reactor with a spiral-baffle SA-516-70 cooling jacket, Rushton + 45° PBT dual impellers, Plan 53A mechanical seal pot, PSV-100 relief stack, and live van Heerden / RK4 dynamic ODE physics.',
+  credit: 'Procedural PBR reactor rig · 316L SS / SA-516-70 jacket · live Fogler kinetics & RK4 ODE state',
+  dims: [3.2, 4.6, 2.2],
+  cutaway: true,
+  cutawayCaption: 'ASME VIII · SPIRAL JACKET · RUSHTON + PBT · VAN HEERDEN & RK4 ODE',
+};
+
+export interface Cstr3dState {
+  tempC: number;
+  jacketTempC: number;
+  jacketInletTempC: number;
+  jacketOutletTempC: number;
+  conversion: number;
+  qGenKW: number;
+  qJacketKW: number;
+  actualRpm: number;
+  bafflesInstalled: boolean;
+  vortexDepthNorm: number;
+  effectiveMixFrac: number;
+  hotspotDeltaC: number;
+  jacketVelocityMs: number;
+  jacketFouling: number;
+  foulingSharePct: number;
+  tv100OpeningPct: number;
+  fv100OpeningPct: number;
+  vesselPressureBar: number;
+  boilIntensity: number;
+  psvLiftFrac: number;
+  psvVentKgS: number;
+  safetyRegime: string;
+  warnings: string[];
+}
+
+export interface HeatExchanger3dState {
+  tHotInC: number;
+  tHotOutC: number;
+  tColdInC: number;
+  tColdOutC: number;
+  dutyMW: number;
+  uOverall: number;
+  foulingFactor: number;
+  foulingSharePct: number;
+  baffleCount: number;
+  baffleCutPct: number;
+  pluggedTubePct: number;
+  flowArrangement: 'counter-current' | 'co-current';
+  tubePasses: 1 | 2;
+  vShellMs: number;
+  vTubeMs: number;
+  deltaPShellKPa: number;
+  deltaPTubeKPa: number;
+  bypassFraction: number;
+  axialTempsHot: number[];
+  axialTempsCold: number[];
+  axialFluxNorm: number[];
+  warnings: string[];
+}
+
 export interface Distill3dState {
   stages: number;
   feedStage: number;
@@ -81,4 +160,42 @@ export interface Distill3dState {
   stageTempC: number[];
   heaterTC?: number;
   feedBenzene?: number;
+  topPressureBar?: number;
+  columnDeltaPBar?: number;
+  q?: number;
+  floodFrac?: number;
+  downcomerBackupFrac?: number;
+  weepRatio?: number;
+  hydraulicRegime?: string;
 }
+
+export interface PlantBay3dState {
+  focusedUnit: 'overview' | 'r100' | 'e100' | 't101';
+  cstrState: Cstr3dState;
+  hxState: HeatExchanger3dState;
+  distillState: Distill3dState;
+  s2TempC: number;
+  s2MassFlowKgS: number;
+  s2Alarm: boolean;
+  s3TempC: number;
+  s3MassFlowKgS: number;
+  s3VaporFrac: number;
+  s3Alarm: boolean;
+  r100Status: 'in_spec' | 'warning' | 'alarm';
+  e100Status: 'in_spec' | 'warning' | 'alarm';
+  t101Status: 'in_spec' | 'warning' | 'alarm';
+}
+
+export const PLANT_BAY_MODEL_ENTRY: ModelEntry = {
+  id: 'plant-bay',
+  component: 'plant-bay',
+  title: 'Connected Propylene Glycol Plant (R-100 → E-100 → T-101)',
+  blurb:
+    'Integrated 1:1 metric process train coupling exothermic PO hydrolysis (R-100), TEMA-AES effluent conditioning (E-100), and vacuum product recovery (T-101) with live stream transfer and Smart-LOD 3D cutaways.',
+  credit:
+    'Connected 3-Unit Flowsheet · R-100 / E-100 / T-101 · Sequential 1st-Principles Plant Solver',
+  dims: [17.0, 5.95, 4.4],
+  cutaway: true,
+  cutawayCaption: 'CONNECTED PG PLANT · S-1 → R-100 → S-2 → E-100 → S-3 → T-101 → PG PRODUCT',
+};
+

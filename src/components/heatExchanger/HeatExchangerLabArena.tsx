@@ -1,0 +1,878 @@
+'use client';
+
+import { useCallback, useDeferredValue, useEffect, useMemo, useRef, useState } from 'react';
+import { useSearchParams } from 'next/navigation';
+import { AlertTriangle, CheckCircle2 } from 'lucide-react';
+import { CinematicCaptionOverlay } from '@/components/arena/CinematicCaptionOverlay';
+import { EquipmentArenaShell } from '@/components/arena/EquipmentArenaShell';
+import { FeedbackModal } from '@/components/feedback/FeedbackModal';
+import { GibbsVoiceBar, type PendingGibbsPrompt } from '@/components/lab/GibbsVoiceBar';
+import {
+  PersistentStageViewport,
+  usePersistentStageReady,
+} from '@/components/three/PersistentStageProvider';
+import { StageLoader } from '@/components/three/StageLoader';
+import autopsyCatalogJson from '@/data/heat-exchanger/autopsy-cases.json';
+import {
+  buildHxLiveDemoScript,
+  getHxDirectorScriptForChapter,
+  type HxDirectorBeat,
+} from '@/data/heat-exchanger/director-scripts';
+import guideAudioManifestJson from '@/data/heat-exchanger/guide-audio-manifest.json';
+import provenanceCatalogJson from '@/data/heat-exchanger/provenance.json';
+import type { GuideAudioManifest } from '@/lib/arena/directorTypes';
+import type { ArenaColorOption, ArenaMode, ArenaTeardownConfig } from '@/lib/arena/types';
+import { useDirectorEngine } from '@/lib/arena/useDirectorEngine';
+import { C } from '@/lib/design/tokens';
+import { HX_SPEC_MAX_SHELL_DP, HX_SPEC_MAX_TH_OUT, HX_SPEC_MAX_TUBE_DP } from '@/lib/heatExchanger/compare';
+import type { HxGibbsClientAction, HxGibbsUiContext } from '@/lib/heatExchanger/gibbs';
+import {
+  formatHxCalloutTelemetry,
+  getHxComponentRecord,
+  resultToHx3dState,
+} from '@/lib/heatExchanger/knowledge';
+import { getHeatExchangerPresets } from '@/lib/heatExchanger/presets';
+import {
+  BASELINE_HX_INPUT,
+  type HeatExchangerInput,
+  type HeatExchangerResult,
+  type HxAutopsyCase,
+  type HxAutopsyCasesCatalog,
+  type HxGuideChapter,
+  type HxProvenanceCatalog,
+  type HxQuizItem,
+} from '@/lib/heatExchanger/schema';
+import { solveHeatExchanger } from '@/lib/heatExchanger/solver';
+import { useDeviceGraphicsProfile } from '@/lib/three/deviceProfile';
+import { buildHeatExchangerSpatialTargets } from '@/lib/three/spatialRegistry';
+import {
+  DEFAULT_OVERLAYS_3D,
+  SHELL_AND_TUBE_MODEL_ENTRY,
+  type ColorMode3D,
+  type ShellMode,
+  type StageOverlays3D,
+} from '@/lib/three/types';
+import { HeatExchangerInspector } from './HeatExchangerInspector';
+import { HeatExchangerWorkbench, type HxWorkbenchTab } from './HeatExchangerWorkbench';
+
+const guideAudioManifest = guideAudioManifestJson as GuideAudioManifest;
+const autopsyCatalog = autopsyCatalogJson as HxAutopsyCasesCatalog;
+const provenanceCatalog = provenanceCatalogJson as HxProvenanceCatalog;
+
+const HX_COLOR_OPTIONS: ArenaColorOption[] = [
+  { id: 'realistic', label: 'REAL' },
+  { id: 'temperature', label: 'TEMP °C' },
+  { id: 'fouling', label: 'FOULING' },
+];
+
+const HX_TEARDOWN_CONFIG: ArenaTeardownConfig = {
+  title: 'TEMA-AES TEARDOWN',
+  stages: [
+    { maxProgress: 0.05, label: 'Assembled' },
+    { maxProgress: 0.38, label: 'Stage 1: Front Head & Bolts' },
+    { maxProgress: 0.72, label: 'Stage 2: Shell Barrel Lift' },
+    { maxProgress: 1.0, label: 'Stage 3: Bundle Pull' },
+  ],
+  presets: [
+    { label: '0% CLOSE', value: 0 },
+    { label: '55% SHELL', value: 0.55 },
+    { label: '100% PULL', value: 1.0 },
+  ],
+};
+
+const HX_QUICK_CHIPS: Record<ArenaMode, string[]> = {
+  guide: ['Pull bundle teardown 100%', 'Switch to Fouling mode', 'Quiz me on Bell–Delaware'],
+  lab: ['Show me the segmental baffles', 'Simulate heavy fouling Rf 0.0016', 'Switch to co-current flow'],
+  autopsy: ['Give me a telemetry clue', 'Focus 3D on key suspect', 'Compare to baseline'],
+  quiz: ['Give me a hint without spoiling', 'Ask me a bonus question'],
+};
+
+function parseInitialMode(raw: string | null): ArenaMode {
+  if (raw === 'guide' || raw === 'lab' || raw === 'autopsy' || raw === 'quiz') {
+    return raw;
+  }
+  return 'lab';
+}
+
+function HeatExchangerTelemetryStrip({
+  result,
+  viewingBaseline,
+}: {
+  result: HeatExchangerResult;
+  viewingBaseline: boolean;
+}) {
+  const thOk = result.tHotOutC <= HX_SPEC_MAX_TH_OUT;
+  const dpOk =
+    result.bellDelaware.deltaPShellKPa <= HX_SPEC_MAX_SHELL_DP &&
+    result.tubeSide.deltaPTubeKPa <= HX_SPEC_MAX_TUBE_DP;
+  const inSpec = thOk && dpOk;
+
+  return (
+    <div
+      className="glass pointer-events-auto hidden h-[40px] shrink-0 items-center gap-2 rounded-full px-2.5 font-mono text-[10.5px] lg:flex"
+      style={{ color: C.textPrimary }}
+    >
+      {viewingBaseline && (
+        <span
+          className="rounded-full px-2 py-0.5 text-[9.5px] font-extrabold tracking-wider"
+          style={{ backgroundColor: C.chipBg, color: C.chipText }}
+        >
+          BASELINE
+        </span>
+      )}
+      <span>
+        <i className="italic">T</i>
+        <sub className="text-[0.74em]">h,out</sub>{' '}
+        <strong style={{ color: thOk ? C.textPrimary : C.statusError }}>{result.tHotOutC.toFixed(1)}°C</strong>
+      </span>
+      <span>
+        <i className="italic">Q</i> <strong>{result.dutyMW.toFixed(2)} MW</strong>
+      </span>
+      <span className="hidden 2xl:inline">
+        <i className="italic">U</i>
+        <sub className="text-[0.74em]">o</sub> <strong>{result.uOverallWm2K.toFixed(0)}</strong>
+      </span>
+      <span className="hidden 2xl:inline">
+        Δ<i className="italic">P</i>
+        <sub className="text-[0.74em]">s</sub>/Δ<i className="italic">P</i>
+        <sub className="text-[0.74em]">t</sub>{' '}
+        <strong>
+          {result.bellDelaware.deltaPShellKPa.toFixed(1)}/{result.tubeSide.deltaPTubeKPa.toFixed(1)} kPa
+        </strong>
+      </span>
+      {inSpec ? (
+        <span className="flex items-center gap-1 font-bold" style={{ color: C.statusSuccess }}>
+          <CheckCircle2 className="h-3.5 w-3.5" aria-hidden="true" />
+          IN SPEC
+        </span>
+      ) : (
+        <span className="flex items-center gap-1 font-bold" style={{ color: C.statusWarning }}>
+          <AlertTriangle className="h-3.5 w-3.5" aria-hidden="true" />
+          {thOk ? 'HIGH ΔP' : 'OFF SPEC'}
+        </span>
+      )}
+    </div>
+  );
+}
+
+export function HeatExchangerLabArena() {
+  const searchParams = useSearchParams();
+  const initialMode = parseInitialMode(searchParams.get('mode'));
+  const { isMobile, isConstrained } = useDeviceGraphicsProfile();
+
+  const [mode, setMode] = useState<ArenaMode>(initialMode);
+  const [drawerOverride, setDrawerOverride] = useState<boolean | null>(null);
+  const [workbenchTab, setWorkbenchTab] = useState<HxWorkbenchTab>('operate');
+  const [lowPowerOverride, setLowPowerOverride] = useState<boolean | null>(null);
+  const drawerOpen = drawerOverride ?? !isMobile;
+  const lowPower = lowPowerOverride ?? isConstrained;
+
+  const [input, setInput] = useState<HeatExchangerInput>(BASELINE_HX_INPUT);
+  const [baselineInput, setBaselineInput] = useState<HeatExchangerInput | null>(null);
+  const [viewingBaseline, setViewingBaseline] = useState(false);
+
+  const [shellMode, setShellMode] = useState<ShellMode>('assembled');
+  const [colorMode, setColorMode] = useState<ColorMode3D>('temperature');
+  const [overlays, setOverlays] = useState<StageOverlays3D>(DEFAULT_OVERLAYS_3D);
+  const [selectedPartId, setSelectedPartId] = useState<string | null>(null);
+  const [inspectorOpen, setInspectorOpen] = useState(false);
+  const [cinemaMode, setCinemaMode] = useState(false);
+  const [activePresetId, setActivePresetId] = useState('overview');
+  const [useTargetCamera, setUseTargetCamera] = useState(false);
+  const [focusNonce, setFocusNonce] = useState(0);
+
+  const [focusedProvenanceId, setFocusedProvenanceId] = useState<string | null>(null);
+  const [chapterIndex, setChapterIndex] = useState(0);
+  const [activeAutopsyId, setActiveAutopsyId] = useState<string | null>(null);
+  const [revealedCluesByCase, setRevealedCluesByCase] = useState<Record<string, number>>({});
+  const [autopsySolvedIds, setAutopsySolvedIds] = useState<string[]>([]);
+  const [activeQuizId, setActiveQuizId] = useState<string | null>(null);
+  const [quizCompletedIds, setQuizCompletedIds] = useState<string[]>([]);
+
+  const [pendingGibbsPrompt, setPendingGibbsPrompt] = useState<PendingGibbsPrompt | null>(null);
+  const [aiHighlightedFields, setAiHighlightedFields] = useState<Set<keyof HeatExchangerInput>>(
+    () => new Set(),
+  );
+  const [feedbackOpen, setFeedbackOpen] = useState(false);
+  const [voiceMuted, setVoiceMuted] = useState(false);
+  const [liveCaptionVisible, setLiveCaptionVisible] = useState(false);
+  const [bargeInDismissed, setBargeInDismissed] = useState(false);
+
+  const inputRef = useRef(input);
+  const isMobileRef = useRef(isMobile);
+  const animRafRef = useRef<number | null>(null);
+  const highlightTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  useEffect(() => {
+    inputRef.current = input;
+    isMobileRef.current = isMobile;
+  });
+
+  useEffect(() => {
+    return () => {
+      if (animRafRef.current !== null) cancelAnimationFrame(animRafRef.current);
+      if (highlightTimerRef.current !== null) clearTimeout(highlightTimerRef.current);
+    };
+  }, []);
+
+  const persistentReady = usePersistentStageReady();
+  const [stageReadyLocal, setStageReadyLocal] = useState(() => persistentReady);
+  const stageReady = stageReadyLocal || persistentReady;
+
+  const activeInput = viewingBaseline && baselineInput ? baselineInput : input;
+  const deferredInput = useDeferredValue(activeInput);
+  const liveResult = useMemo(() => solveHeatExchanger(activeInput), [activeInput]);
+  const chartResult = useMemo(() => solveHeatExchanger(deferredInput), [deferredInput]);
+  const baselineResult = useMemo(
+    () => (baselineInput ? solveHeatExchanger(baselineInput) : null),
+    [baselineInput],
+  );
+
+  const cameraPresets = useMemo(() => getHeatExchangerPresets(), []);
+  const hxState = useMemo(() => resultToHx3dState(liveResult), [liveResult]);
+  const selectedRecord = useMemo(
+    () => getHxComponentRecord(selectedPartId, liveResult),
+    [selectedPartId, liveResult],
+  );
+  const spatialTargets = useMemo(
+    () =>
+      buildHeatExchangerSpatialTargets({
+        baffleCount: activeInput.baffleCount,
+        tubePasses: liveResult.tubeSide.effectivePasses,
+        explode: overlays.explode,
+      }),
+    [activeInput.baffleCount, liveResult.tubeSide.effectivePasses, overlays.explode],
+  );
+  const focusTarget = useMemo(
+    () => (selectedPartId ? spatialTargets.find((t) => t.id === selectedPartId) ?? null : null),
+    [selectedPartId, spatialTargets],
+  );
+  const calloutTelemetry = useMemo(() => {
+    if (!selectedPartId) return null;
+    const rows = formatHxCalloutTelemetry(selectedPartId, liveResult);
+    return rows.map((r) => `${r.label} ${r.value}`).join(' · ');
+  }, [selectedPartId, liveResult]);
+
+  const animateInputsTo = useCallback((target: HeatExchangerInput) => {
+    if (animRafRef.current !== null) cancelAnimationFrame(animRafRef.current);
+    const start = { ...inputRef.current };
+    const t0 = performance.now();
+    const dur = 680;
+    const numericFields = [
+      'mHotKgS',
+      'tHotInC',
+      'mColdKgS',
+      'tColdInC',
+      'foulingFactor',
+      'baffleCount',
+      'baffleCutPct',
+      'pluggedTubePct',
+    ] as const;
+
+    const changed = new Set<keyof HeatExchangerInput>();
+    numericFields.forEach((f) => {
+      if (Math.abs(target[f] - start[f]) > 1e-7) changed.add(f);
+    });
+    if (target.flowArrangement !== start.flowArrangement) changed.add('flowArrangement');
+    if (target.tubePasses !== start.tubePasses) changed.add('tubePasses');
+    setAiHighlightedFields(changed);
+    if (highlightTimerRef.current) clearTimeout(highlightTimerRef.current);
+    highlightTimerRef.current = setTimeout(() => setAiHighlightedFields(new Set()), 2200);
+
+    const step = (now: number) => {
+      const u = Math.min(1, (now - t0) / dur);
+      const ease = 1 - Math.pow(1 - u, 3);
+      setInput({
+        mHotKgS: start.mHotKgS + (target.mHotKgS - start.mHotKgS) * ease,
+        tHotInC: start.tHotInC + (target.tHotInC - start.tHotInC) * ease,
+        mColdKgS: start.mColdKgS + (target.mColdKgS - start.mColdKgS) * ease,
+        tColdInC: start.tColdInC + (target.tColdInC - start.tColdInC) * ease,
+        foulingFactor: start.foulingFactor + (target.foulingFactor - start.foulingFactor) * ease,
+        baffleCount: Math.round(start.baffleCount + (target.baffleCount - start.baffleCount) * ease),
+        baffleCutPct: start.baffleCutPct + (target.baffleCutPct - start.baffleCutPct) * ease,
+        pluggedTubePct: start.pluggedTubePct + (target.pluggedTubePct - start.pluggedTubePct) * ease,
+        flowArrangement: u >= 0.5 ? target.flowArrangement : start.flowArrangement,
+        tubePasses: u >= 0.5 ? target.tubePasses : start.tubePasses,
+      });
+      if (u < 1) {
+        animRafRef.current = requestAnimationFrame(step);
+      } else {
+        setInput(target);
+        animRafRef.current = null;
+      }
+    };
+    animRafRef.current = requestAnimationFrame(step);
+  }, []);
+
+  const applyDirectorBeat = useCallback(
+    ({ beat, resolvedInput }: { beat: HxDirectorBeat; resolvedInput: HeatExchangerInput }) => {
+      setViewingBaseline(false);
+      animateInputsTo(resolvedInput);
+      if (beat.shellMode) setShellMode(beat.shellMode);
+      if (beat.colorMode) setColorMode(beat.colorMode);
+      if (
+        beat.workbenchTab === 'operate' ||
+        beat.workbenchTab === 'profile' ||
+        beat.workbenchTab === 'hydraulics' ||
+        beat.workbenchTab === 'provenance'
+      ) {
+        setWorkbenchTab(beat.workbenchTab);
+      }
+      if (beat.overlays) {
+        setOverlays((prev) => ({
+          ...prev,
+          flowPath: beat.overlays?.flowPath ?? prev.flowPath,
+          heatPath: beat.overlays?.heatPath ?? prev.heatPath,
+          explode: beat.overlays?.explode ?? prev.explode,
+          ghost: beat.viewMode === 'ghost',
+          isolate: beat.viewMode === 'isolate',
+        }));
+      } else {
+        setOverlays((prev) => ({
+          ...prev,
+          ghost: beat.viewMode === 'ghost',
+          isolate: beat.viewMode === 'isolate',
+        }));
+      }
+
+      if (beat.targetPartId !== undefined) {
+        setSelectedPartId(beat.targetPartId);
+        // Never open inspector sheet on mobile during Guided Lab beats so Netflix captions remain clear
+        setInspectorOpen(Boolean(beat.targetPartId) && !isMobileRef.current);
+        setUseTargetCamera(!beat.cameraPreset && Boolean(beat.targetPartId));
+        if (beat.cameraPreset) setActivePresetId(beat.cameraPreset);
+        setFocusNonce((n) => n + 1);
+      } else if (beat.cameraPreset) {
+        setUseTargetCamera(false);
+        setActivePresetId(beat.cameraPreset);
+        setFocusNonce((n) => n + 1);
+      }
+    },
+    [animateInputsTo],
+  );
+
+  const director = useDirectorEngine<HeatExchangerInput, HeatExchangerResult>({
+    manifest: guideAudioManifest,
+    solve: solveHeatExchanger,
+    getCurrentInput: () => inputRef.current,
+    onApplyBeat: applyDirectorBeat,
+    muted: voiceMuted,
+  });
+
+  const handleSelectPart = useCallback((partId: string | null) => {
+    setSelectedPartId(partId);
+    if (partId) {
+      setCinemaMode(false);
+      setUseTargetCamera(true);
+      setFocusNonce((n) => n + 1);
+      setInspectorOpen(true);
+    } else {
+      setInspectorOpen(false);
+      setOverlays((prev) => (prev.ghost || prev.isolate ? { ...prev, ghost: false, isolate: false } : prev));
+    }
+  }, []);
+
+  const handleSelectCameraPreset = useCallback((presetId: string) => {
+    setUseTargetCamera(false);
+    setActivePresetId(presetId);
+    setFocusNonce((n) => n + 1);
+
+    if (presetId === 'bundle' || presetId === 'baffles' || presetId === 'bonnet') {
+      setShellMode((prev) => (prev === 'assembled' ? 'cutaway' : prev));
+      setSelectedPartId(presetId);
+      setInspectorOpen(false);
+      setOverlays((prev) => ({
+        ...prev,
+        explode: 0,
+        flowPath: presetId === 'baffles' ? true : prev.flowPath,
+        ghost: false,
+        isolate: false,
+        pidTags: false,
+      }));
+    } else if (presetId === 'nozzles') {
+      setSelectedPartId(null);
+      setInspectorOpen(false);
+      setOverlays((prev) => ({
+        ...prev,
+        explode: 0,
+        pidTags: true,
+        ghost: false,
+        isolate: false,
+      }));
+    } else if (presetId === 'teardown') {
+      setSelectedPartId(null);
+      setInspectorOpen(false);
+      setOverlays((prev) => ({
+        ...prev,
+        explode: 0.85,
+        ghost: false,
+        isolate: false,
+        pidTags: false,
+      }));
+    } else {
+      // 'overview' (or fallback)
+      setSelectedPartId(null);
+      setInspectorOpen(false);
+      setOverlays((prev) => ({
+        ...prev,
+        explode: 0,
+        ghost: false,
+        isolate: false,
+        pidTags: false,
+      }));
+    }
+  }, []);
+
+  const handleModeChange = useCallback(
+    (nextMode: ArenaMode) => {
+      director.stop();
+      setCinemaMode(false);
+      setMode(nextMode);
+      setDrawerOverride(true);
+      setViewingBaseline(false);
+      if (nextMode === 'autopsy' || nextMode === 'guide' || nextMode === 'quiz') {
+        setWorkbenchTab('operate');
+      }
+    },
+    [director],
+  );
+
+  const handleToggleCinemaMode = useCallback(() => {
+    setCinemaMode((prev) => {
+      const next = !prev;
+      if (next) {
+        setDrawerOverride(false);
+        setInspectorOpen(false);
+      } else {
+        setDrawerOverride(!isMobileRef.current);
+      }
+      return next;
+    });
+  }, []);
+
+  const handlePlayGuidedLab = useCallback(
+    (chapter: HxGuideChapter, startBeatIdx = 0) => {
+      const idx = Math.max(0, chapter.number - 1);
+      setChapterIndex(idx);
+      setMode('guide');
+      setBargeInDismissed(false);
+      if (isMobileRef.current) {
+        setDrawerOverride(false);
+        setInspectorOpen(false);
+      }
+      const script = getHxDirectorScriptForChapter(chapter.id);
+      if (script) {
+        director.playScript(script, startBeatIdx);
+      }
+    },
+    [director],
+  );
+
+  const handleAskGibbs = useCallback((prompt: string) => {
+    setPendingGibbsPrompt({ nonce: Date.now(), text: prompt });
+  }, []);
+
+  const handleExecuteGibbsAction = useCallback(
+    (act: HxGibbsClientAction) => {
+      if (act.kind === 'update_sliders') {
+        if (act.pinBaselineFirst && !baselineInput) {
+          setBaselineInput(act.prevInput);
+        }
+        setViewingBaseline(false);
+        animateInputsTo(act.nextInput);
+        return;
+      }
+      if (act.kind === 'viewport') {
+        if (act.shellMode) setShellMode(act.shellMode);
+        if (act.colorMode) setColorMode(act.colorMode);
+        if (act.workbenchTab) setWorkbenchTab(act.workbenchTab);
+        if (act.focusedProvenanceId) setFocusedProvenanceId(act.focusedProvenanceId);
+        setOverlays((prev) => ({
+          ...prev,
+          flowPath: act.flowPath ?? prev.flowPath,
+          heatPath: act.heatPath ?? prev.heatPath,
+          isolate: act.isolate ?? prev.isolate,
+          ghost: act.ghost ?? prev.ghost,
+          pidTags: act.pidTags ?? prev.pidTags,
+          explode: act.explode ?? prev.explode,
+        }));
+        if (act.selectPartId !== undefined) {
+          setSelectedPartId(act.selectPartId);
+          setInspectorOpen(Boolean(act.selectPartId) && !isMobileRef.current);
+          setUseTargetCamera(!act.cameraPreset && Boolean(act.selectPartId));
+          setFocusNonce((n) => n + 1);
+        }
+        if (act.cameraPreset) {
+          setUseTargetCamera(false);
+          setActivePresetId(act.cameraPreset);
+          setFocusNonce((n) => n + 1);
+        }
+        return;
+      }
+      if (act.kind === 'navigate_mode') {
+        director.stop();
+        setMode(act.mode);
+        setDrawerOverride(true);
+        if (act.resetToBaseline) animateInputsTo(BASELINE_HX_INPUT);
+        if (act.autopsyCaseId) {
+          const found = autopsyCatalog.cases.find((c) => c.id === act.autopsyCaseId);
+          if (found) {
+            setActiveAutopsyId(found.id);
+            animateInputsTo(found.faultyInput);
+          }
+        }
+        return;
+      }
+      if (act.kind === 'run_demo') {
+        const script = buildHxLiveDemoScript(act.demoTitle, act.beats, inputRef.current);
+        if (isMobileRef.current) {
+          setDrawerOverride(false);
+          setInspectorOpen(false);
+        }
+        director.playScript(script, 0);
+      }
+    },
+    [animateInputsTo, baselineInput, director],
+  );
+
+  const gibbsContext: HxGibbsUiContext = useMemo(
+    () => ({
+      mode,
+      workbenchTab,
+      drawerOpen,
+      inspectorOpen,
+      input,
+      baselineInput,
+      viewingBaseline,
+      shellMode,
+      colorMode,
+      overlays: {
+        flowPath: overlays.flowPath,
+        heatPath: overlays.heatPath,
+        isolate: overlays.isolate,
+        ghost: Boolean(overlays.ghost),
+        pidTags: Boolean(overlays.pidTags),
+        explode: overlays.explode,
+      },
+      activePresetId,
+      selectedPartId,
+      chapterIndex,
+      activeAutopsyId,
+      revealedClueCount: activeAutopsyId ? revealedCluesByCase[activeAutopsyId] ?? 0 : 0,
+      autopsySolved: activeAutopsyId ? autopsySolvedIds.includes(activeAutopsyId) : false,
+      activeQuizId,
+      activeDirectorBeat:
+        director.script && director.activeBeat && director.status !== 'idle'
+          ? {
+              scriptId: director.script.id,
+              chapterTitle: director.script.title,
+              beatIndex: director.beatIndex,
+              totalBeats: director.totalBeats,
+              beatTitle: director.activeBeat.title,
+            }
+          : null,
+    }),
+    [
+      activeAutopsyId,
+      activePresetId,
+      activeQuizId,
+      autopsySolvedIds,
+      baselineInput,
+      chapterIndex,
+      colorMode,
+      director.activeBeat,
+      director.beatIndex,
+      director.script,
+      director.status,
+      director.totalBeats,
+      drawerOpen,
+      input,
+      inspectorOpen,
+      mode,
+      overlays,
+      revealedCluesByCase,
+      selectedPartId,
+      shellMode,
+      viewingBaseline,
+      workbenchTab,
+    ],
+  );
+
+  const directorOverlayVisible =
+    director.status !== 'idle' && Boolean(director.script && director.activeBeat) && !liveCaptionVisible;
+
+  const pausedDirectorSummary =
+    director.pausedByBargeIn && !bargeInDismissed && director.script && director.status === 'paused'
+      ? {
+          title: director.script.title,
+          beatIndex: director.beatIndex,
+          totalBeats: director.totalBeats,
+        }
+      : null;
+
+  const captionSlot = directorOverlayVisible ? (
+    <CinematicCaptionOverlay
+      variant="director"
+      scriptTitle={director.script!.title}
+      chapterLabel={director.script!.source === 'guide' ? 'GUIDED LAB' : 'GIBBS DEMO'}
+      beatTitle={director.activeBeat!.title}
+      beatIndex={director.beatIndex}
+      totalBeats={director.totalBeats}
+      status={director.status}
+      hasAudio={director.hasAudio}
+      muted={voiceMuted}
+      captionsEnabled={director.captionsEnabled}
+      activeCue={director.activeCue}
+      registerProgressBar={director.registerProgressBar}
+      onTogglePlayPause={() => (director.status === 'playing' ? director.pause(false) : director.resume())}
+      onPrevBeat={director.prevBeat}
+      onNextBeat={director.nextBeat}
+      onReplay={director.replay}
+      onToggleCaptions={director.toggleCaptions}
+      onStop={director.stop}
+    />
+  ) : undefined;
+
+  const phaseLegendSlot = overlays.flowPath ? (
+    <div
+      className="glass pointer-events-auto flex flex-wrap items-center justify-center gap-3 rounded-full px-3 py-1 font-mono text-[9.5px] font-bold"
+      style={{ color: C.textPrimary }}
+    >
+      <span className="inline-flex items-center gap-1.5">
+        <span className="h-2 w-2 rounded-full bg-orange-500" />
+        Hot Toluene (Shell)
+      </span>
+      <span className="inline-flex items-center gap-1.5">
+        <span className="h-2 w-2 rounded-full bg-sky-400" />
+        Cooling Water ({liveResult.tubeSide.effectivePasses}P Tube)
+      </span>
+      {hxState.bypassFraction > 0.22 && (
+        <span className="inline-flex items-center gap-1.5" style={{ color: C.statusWarning }}>
+          <span className="h-2 w-2 rounded-full bg-yellow-400" />
+          Baffle Bypass Leak
+        </span>
+      )}
+    </div>
+  ) : undefined;
+
+  return (
+    <>
+      <EquipmentArenaShell
+        stageSlot={
+          <div className="absolute inset-0">
+            <PersistentStageViewport
+              model={SHELL_AND_TUBE_MODEL_ENTRY}
+              shellMode={shellMode}
+              colorMode={colorMode}
+              hxState={hxState}
+              overlays={overlays}
+              lowPower={lowPower}
+              onReady={() => setStageReadyLocal(true)}
+              cameraPresets={cameraPresets}
+              activePresetId={activePresetId}
+              focusNonce={focusNonce}
+              selectedPartId={selectedPartId}
+              focusTarget={focusTarget}
+              useTargetCamera={useTargetCamera}
+              spatialTargets={spatialTargets}
+              calloutTelemetry={calloutTelemetry}
+              onPartSelect={handleSelectPart}
+              onToggleGhost={() =>
+                setOverlays((p) => ({ ...p, ghost: !p.ghost, isolate: p.ghost ? p.isolate : false }))
+              }
+              onToggleIsolate={() =>
+                setOverlays((p) => ({ ...p, isolate: !p.isolate, ghost: p.isolate ? p.ghost : false }))
+              }
+              onAskGibbs={handleAskGibbs}
+              drawerOffsetPx={drawerOpen ? 360 : 0}
+              cinemaMode={cinemaMode}
+            />
+            {!stageReady && <StageLoader visible label="Warming E-100 3D Exchanger Stage..." />}
+          </div>
+        }
+        headerProps={{
+          mode,
+          onModeChange: handleModeChange,
+          equipmentTag: 'E-100 · Shell & Tube',
+          telemetrySlot: <HeatExchangerTelemetryStrip result={liveResult} viewingBaseline={viewingBaseline} />,
+          drawerOpen,
+          onToggleDrawer: () => {
+            const next = !drawerOpen;
+            if (next) setCinemaMode(false);
+            setDrawerOverride(next);
+          },
+          cinemaMode,
+          onToggleCinemaMode: handleToggleCinemaMode,
+          lowPower,
+          onToggleLowPower: () => setLowPowerOverride(!lowPower),
+          drawerBadgeText:
+            liveResult.warnings.length > 0 ? String(liveResult.warnings.length) : null,
+          drawerBadgeTone: liveResult.warnings.length > 0 ? 'warning' : 'chip',
+          onOpenFeedback: () => setFeedbackOpen(true),
+        }}
+        principleAidsProps={{
+          shellMode,
+          onShellModeChange: setShellMode,
+          colorMode,
+          onColorModeChange: setColorMode,
+          colorModeOptions: HX_COLOR_OPTIONS,
+          teardownConfig: HX_TEARDOWN_CONFIG,
+          overlays,
+          onOverlaysChange: setOverlays,
+          hasSelectedPart: Boolean(selectedPartId),
+          hasBaseline: Boolean(baselineInput),
+          viewingBaseline,
+          onToggleViewingBaseline: () => setViewingBaseline((v) => !v),
+          spatialTargets,
+          selectedPartId,
+          onSelectPart: handleSelectPart,
+        }}
+        workbenchSlot={
+          <HeatExchangerWorkbench
+            open={drawerOpen}
+            onClose={() => setDrawerOverride(false)}
+            mode={mode}
+            tab={workbenchTab}
+            onTabChange={setWorkbenchTab}
+            input={input}
+            onInputChange={(next) => {
+              setViewingBaseline(false);
+              setInput(next);
+            }}
+            aiHighlightedFields={aiHighlightedFields}
+            onResetToBaseline={() => {
+              setViewingBaseline(false);
+              animateInputsTo(BASELINE_HX_INPUT);
+            }}
+            result={chartResult}
+            baselineInput={baselineInput}
+            baselineResult={baselineResult}
+            onPinBaseline={() => setBaselineInput(input)}
+            onClearBaseline={() => {
+              setBaselineInput(null);
+              setViewingBaseline(false);
+            }}
+            onSelectStagePart={handleSelectPart}
+            focusedProvenanceId={focusedProvenanceId}
+            onOpenProvenance={(pid) => {
+              setFocusedProvenanceId(pid);
+              setWorkbenchTab('provenance');
+              setDrawerOverride(true);
+            }}
+            onAskGibbs={handleAskGibbs}
+            chapterIndex={chapterIndex}
+            onSelectChapter={(idx, ch) => {
+              setChapterIndex(idx);
+              setViewingBaseline(false);
+              setShellMode(ch.shellMode);
+              setColorMode(ch.colorMode);
+              setWorkbenchTab(ch.workbenchTab);
+              setOverlays((p) => ({
+                ...p,
+                flowPath: ch.flowPath,
+                heatPath: ch.heatPath,
+                explode: ch.explode,
+              }));
+              animateInputsTo({ ...BASELINE_HX_INPUT, ...ch.suggestedInput });
+              handleSelectPart(ch.targetPartId);
+            }}
+            directorStatus={director.status}
+            directorScriptId={director.script?.id ?? null}
+            directorBeatIndex={director.beatIndex}
+            directorHasAudio={director.hasAudio}
+            onPlayGuidedLab={handlePlayGuidedLab}
+            onPauseGuidedLab={() => director.pause(false)}
+            onResumeGuidedLab={director.resume}
+            activeAutopsyId={activeAutopsyId}
+            onLoadAutopsyCase={(ac) => {
+              setActiveAutopsyId(ac.id);
+              setViewingBaseline(false);
+              setBaselineInput(BASELINE_HX_INPUT);
+              animateInputsTo(ac.faultyInput);
+              handleSelectPart(ac.focusPartId);
+            }}
+            onClearAutopsyCase={() => setActiveAutopsyId(null)}
+            revealedClueCount={activeAutopsyId ? revealedCluesByCase[activeAutopsyId] ?? 0 : 0}
+            onRevealAutopsyClue={(cid, n) => setRevealedCluesByCase((p) => ({ ...p, [cid]: n }))}
+            onFocusAutopsyClue={(cl) => {
+              setShellMode(cl.shellMode);
+              setColorMode(cl.colorMode);
+              handleSelectPart(cl.targetPartId);
+            }}
+            autopsySolvedIds={autopsySolvedIds}
+            onMarkAutopsySolved={(cid) =>
+              setAutopsySolvedIds((p) => (p.includes(cid) ? p : [...p, cid]))
+            }
+            activeQuizId={activeQuizId}
+            onLoadQuizItem={(q: HxQuizItem) => {
+              setActiveQuizId(q.id);
+              animateInputsTo({ ...BASELINE_HX_INPUT, ...q.setupInput });
+              handleSelectPart(q.focusPartId);
+            }}
+            quizCompletedIds={quizCompletedIds}
+            onMarkQuizCompleted={(qid) =>
+              setQuizCompletedIds((p) => (p.includes(qid) ? p : [...p, qid]))
+            }
+          />
+        }
+        inspectorSlot={
+          <HeatExchangerInspector
+            record={selectedRecord}
+            open={inspectorOpen}
+            onClose={() => setInspectorOpen(false)}
+            onFocusCamera={handleSelectCameraPreset}
+            onOpenProvenance={(pid) => {
+              setCinemaMode(false);
+              setFocusedProvenanceId(pid);
+              setWorkbenchTab('provenance');
+              setDrawerOverride(true);
+            }}
+            onAskGibbs={handleAskGibbs}
+          />
+        }
+        inspectorOpen={inspectorOpen}
+        onOpenInspector={() => {
+          setCinemaMode(false);
+          setInspectorOpen(true);
+        }}
+        captionSlot={captionSlot}
+        phaseLegendSlot={phaseLegendSlot}
+        copilotSlot={
+          <GibbsVoiceBar<HxGibbsUiContext, HxGibbsClientAction>
+            equipment="heat-exchanger"
+            context={gibbsContext}
+            pendingPrompt={pendingGibbsPrompt}
+            onExecuteAction={handleExecuteGibbsAction}
+            onFocusPart={handleSelectPart}
+            onOpenProvenance={(pid) => {
+              setFocusedProvenanceId(pid);
+              setWorkbenchTab('provenance');
+              setDrawerOverride(true);
+            }}
+            provenanceEntries={provenanceCatalog.entries}
+            quickChipsByMode={HX_QUICK_CHIPS}
+            muted={voiceMuted}
+            onMutedChange={setVoiceMuted}
+            onBargeIn={() => director.pause(true)}
+            pausedDirectorInfo={pausedDirectorSummary}
+            onResumeDirector={() => {
+              setBargeInDismissed(false);
+              director.resume();
+            }}
+            onDismissPausedDirector={() => setBargeInDismissed(true)}
+            onLiveCaptionVisibilityChange={setLiveCaptionVisible}
+          />
+        }
+        cameraPresets={cameraPresets}
+        activePresetId={activePresetId}
+        onSelectPreset={handleSelectCameraPreset}
+      />
+
+      <FeedbackModal
+        isOpen={feedbackOpen}
+        onClose={() => setFeedbackOpen(false)}
+        equipmentTag="E-100"
+      />
+    </>
+  );
+}

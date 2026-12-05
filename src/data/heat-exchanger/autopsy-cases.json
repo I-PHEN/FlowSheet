@@ -1,0 +1,256 @@
+{
+  "cases": [
+    {
+      "id": "case_01_tube_fouling",
+      "caseNumber": "CASE 01",
+      "title": "Scale-Choked Cooling Tubes",
+      "symptomHeadline": "Toluene outlet crept up to 80.8 °C with normal ΔPs and normal ΔPt",
+      "symptomSummary": "Over six months of brackish cooling-water service, E-100 duty sagged 28% from 0.99 MW to 0.71 MW. Pumping flows and baffle pressure drops look completely normal.",
+      "focusPartId": "bundle",
+      "recommendedCameraPreset": "bundle",
+      "faultLabel": "Severe Tube-Side Fouling Deposit (Rf = 0.0016 m²·K/W)",
+      "faultDiagnosis": "Calcium-carbonate and silt scale built up to Rf = 0.0016 m²·K/W on the inner copper surfaces, accounting for over 52% of total thermal resistance and slashing U_o from 623 to 329 W/(m²·K).",
+      "recommendedFix": "Schedule hydro-blasting / chemical descaling to restore Rf ≤ 0.00025 m²·K/W cleanly bringing T_h,out back below 70.0 °C.",
+      "provenanceIds": ["tema_fouling", "tema_aes"],
+      "faultyInput": {
+        "mHotKgS": 7.2,
+        "tHotInC": 130.0,
+        "mColdKgS": 12.0,
+        "tColdInC": 25.0,
+        "foulingFactor": 0.0016,
+        "baffleCount": 10,
+        "baffleCutPct": 25.0,
+        "pluggedTubePct": 0.0,
+        "flowArrangement": "counter-current",
+        "tubePasses": 2
+      },
+      "recoveryExampleInput": {
+        "mHotKgS": 7.2,
+        "tHotInC": 130.0,
+        "mColdKgS": 12.0,
+        "tColdInC": 25.0,
+        "foulingFactor": 0.0002,
+        "baffleCount": 10,
+        "baffleCutPct": 25.0,
+        "pluggedTubePct": 0.0,
+        "flowArrangement": "counter-current",
+        "tubePasses": 2
+      },
+      "clues": [
+        {
+          "id": "c1_clue1",
+          "title": "Check Resistance Pie & Overall U_o",
+          "hint": "Open the PROFILE tab and compare overall U_o against clean U_clean — notice which single resistance bar dwarfs h_i and h_o despite high Reynolds numbers.",
+          "targetPartId": "bundle",
+          "cameraPreset": "bundle",
+          "shellMode": "cutaway",
+          "colorMode": "fouling"
+        },
+        {
+          "id": "c1_clue2",
+          "title": "Inspect Copper Tubes in FOULING Mode",
+          "hint": "Switch 3D Colormap to FOULING (or pull teardown to inspect the bundle) — crust layers coat every tube without starving ΔPt or ΔPs.",
+          "targetPartId": "ti_201",
+          "cameraPreset": "teardown",
+          "shellMode": "cutaway",
+          "colorMode": "fouling"
+        }
+      ],
+      "recoveryCriteria": {
+        "maxTHotOutC": 70.0,
+        "maxFoulingSharePct": 20.0,
+        "maxShellDpKPa": 70.0,
+        "maxTubeDpKPa": 35.0
+      }
+    },
+    {
+      "id": "case_02_baffle_bypass",
+      "caseNumber": "CASE 02",
+      "title": "Fabricated Bundle Bypass Error",
+      "symptomHeadline": "Brand-new bundle misses duty with strangely LOW shell ΔP (8.9 kPa)",
+      "symptomSummary": "Following a shop retube, toluene leaves at 88.6 °C (U_o = 256 W/(m²·K)) even with spotless tubes. Tube-side flow and ΔPt are healthy.",
+      "focusPartId": "baffles",
+      "recommendedCameraPreset": "baffles",
+      "faultLabel": "Undersized Baffle Count (Nb = 3) & Oversized Cut (43%)",
+      "faultDiagnosis": "The fabricated bundle installed only 3 widely spaced baffles with a 43% window cut, letting hot toluene short-circuit through bundle bypass paths (Jc = 0.78, Jb = 0.79) and collapsing h_o to 284 W/(m²·K).",
+      "recommendedFix": "Specify proper Bell–Delaware baffle spacing (8–12 baffles) and ~22–28% baffle cut to force cross-flow across the copper tubes without exceeding ΔPs = 70 kPa.",
+      "provenanceIds": ["bell_delaware", "tema_aes"],
+      "faultyInput": {
+        "mHotKgS": 7.2,
+        "tHotInC": 130.0,
+        "mColdKgS": 12.0,
+        "tColdInC": 25.0,
+        "foulingFactor": 0.00015,
+        "baffleCount": 3,
+        "baffleCutPct": 43.0,
+        "pluggedTubePct": 0.0,
+        "flowArrangement": "counter-current",
+        "tubePasses": 2
+      },
+      "recoveryExampleInput": {
+        "mHotKgS": 7.2,
+        "tHotInC": 130.0,
+        "mColdKgS": 12.0,
+        "tColdInC": 25.0,
+        "foulingFactor": 0.00015,
+        "baffleCount": 10,
+        "baffleCutPct": 25.0,
+        "pluggedTubePct": 0.0,
+        "flowArrangement": "counter-current",
+        "tubePasses": 2
+      },
+      "clues": [
+        {
+          "id": "c2_clue1",
+          "title": "Inspect Bell–Delaware Factors in HYDRAULICS",
+          "hint": "Check HYDRAULICS for Jc, Jb, and Shell ΔP — unusually low ΔPs paired with collapsed h_o screams shell-side cross-flow starvation.",
+          "targetPartId": "baffles",
+          "cameraPreset": "baffles",
+          "shellMode": "glass",
+          "colorMode": "temperature"
+        },
+        {
+          "id": "c2_clue2",
+          "title": "Enable FLOW Overlay to Spot Bypass",
+          "hint": "Toggle FLOW in Glass mode to watch toluene sneak past sparse, over-cut baffles instead of zig-zagging cleanly across all tube rows.",
+          "targetPartId": "pi_201",
+          "cameraPreset": "overview",
+          "shellMode": "glass",
+          "colorMode": "temperature"
+        }
+      ],
+      "recoveryCriteria": {
+        "maxTHotOutC": 70.0,
+        "minBypassJcJb": 0.85,
+        "maxShellDpKPa": 70.0,
+        "maxTubeDpKPa": 35.0
+      }
+    },
+    {
+      "id": "case_03_plugged_tubes",
+      "caseNumber": "CASE 03",
+      "title": "Blocked Pass Tube Plugging",
+      "symptomHeadline": "Tube ΔP spiked 5.5× to 54.0 kPa while cooling duty fell off spec",
+      "symptomSummary": "Operations reports severe cooling-water backpressure across the front channel bonnet and toluene discharging at 80.0 °C even though Rf is low.",
+      "focusPartId": "tubesheet_front",
+      "recommendedCameraPreset": "bonnet",
+      "faultLabel": "52% Plugged Tubes Over-Pressurizing Remaining Passes",
+      "faultDiagnosis": "Over half of the tubes (52%) are blocked by corrosion debris and legacy leak plugs, halving heat-transfer area (128 -> 61 active tubes) and forcing water velocity up 2.1× so ΔPt ∝ v² explodes to 54.0 kPa.",
+      "recommendedFix": "Pull the front channel head, unplug cleared rows (< 10% plugged), and rebalance cooling-water velocity under ΔPt ≤ 35 kPa.",
+      "provenanceIds": ["darcy_weisbach", "tema_aes"],
+      "faultyInput": {
+        "mHotKgS": 7.2,
+        "tHotInC": 130.0,
+        "mColdKgS": 12.0,
+        "tColdInC": 25.0,
+        "foulingFactor": 0.00015,
+        "baffleCount": 10,
+        "baffleCutPct": 25.0,
+        "pluggedTubePct": 52.0,
+        "flowArrangement": "counter-current",
+        "tubePasses": 2
+      },
+      "recoveryExampleInput": {
+        "mHotKgS": 7.2,
+        "tHotInC": 130.0,
+        "mColdKgS": 12.0,
+        "tColdInC": 25.0,
+        "foulingFactor": 0.00015,
+        "baffleCount": 10,
+        "baffleCutPct": 25.0,
+        "pluggedTubePct": 5.0,
+        "flowArrangement": "counter-current",
+        "tubePasses": 2
+      },
+      "clues": [
+        {
+          "id": "c3_clue1",
+          "title": "Explode Front Channel Head",
+          "hint": "Increase TEARDOWN slightly (20–35%) or click Front Tubesheet to inspect dark blocked tube orifices cutting active area in half.",
+          "targetPartId": "tubesheet_front",
+          "cameraPreset": "bonnet",
+          "shellMode": "cutaway",
+          "colorMode": "realistic"
+        },
+        {
+          "id": "c3_clue2",
+          "title": "Check Tube Velocity vs Darcy ΔPt",
+          "hint": "Look at v_t and Tube ΔP in HYDRAULICS: U_o looks deceivingly high (because v_t doubled h_i!), yet Q drops because active area A_o collapsed.",
+          "targetPartId": "tube_inlet",
+          "cameraPreset": "bonnet",
+          "shellMode": "cutaway",
+          "colorMode": "temperature"
+        }
+      ],
+      "recoveryCriteria": {
+        "maxTHotOutC": 70.0,
+        "maxTubeDpKPa": 35.0,
+        "maxShellDpKPa": 70.0
+      }
+    },
+    {
+      "id": "case_04_cocurrent_piping",
+      "caseNumber": "CASE 04",
+      "title": "Reversed Co-Current Utility Tie-In",
+      "symptomHeadline": "Zero fouling, low ΔP, yet outlet approaches a 53 °C pinch cap",
+      "symptomSummary": "Both shell and tube hydraulics are crisp with 1-pass piping, yet E-100 fails the 70 °C target (74.5 °C) and cooling water stops heating halfway down the shell.",
+      "focusPartId": "bonnet",
+      "recommendedCameraPreset": "overview",
+      "faultLabel": "Co-Current Flow Arrangement Pinched Against Equilibrium",
+      "faultDiagnosis": "Field piping connected cooling water into the same end as hot toluene (co-current parallel flow). In co-current flow, T_h,out can never cross below T_c,out, capping effectiveness at 53% despite clean copper tubes.",
+      "recommendedFix": "Reverse the cooling-water tie-in to counter-current flow so cold 25 °C water meets chilled toluene at the outlet end, restoring temperature cross.",
+      "provenanceIds": ["eps_ntu_lmtd"],
+      "faultyInput": {
+        "mHotKgS": 7.2,
+        "tHotInC": 130.0,
+        "mColdKgS": 6.8,
+        "tColdInC": 25.0,
+        "foulingFactor": 0.00015,
+        "baffleCount": 10,
+        "baffleCutPct": 25.0,
+        "pluggedTubePct": 0.0,
+        "flowArrangement": "co-current",
+        "tubePasses": 1
+      },
+      "recoveryExampleInput": {
+        "mHotKgS": 7.2,
+        "tHotInC": 130.0,
+        "mColdKgS": 6.8,
+        "tColdInC": 25.0,
+        "foulingFactor": 0.00015,
+        "baffleCount": 10,
+        "baffleCutPct": 25.0,
+        "pluggedTubePct": 0.0,
+        "flowArrangement": "counter-current",
+        "tubePasses": 1
+      },
+      "clues": [
+        {
+          "id": "c4_clue1",
+          "title": "Examine Axial Convergence in PROFILE",
+          "hint": "Open the PROFILE chart — notice both T_h(z) and T_c(z) enter on the left (z = 0) with a massive 105 °C ΔT that decays rapidly toward a mutual equilibrium pinch on the right.",
+          "targetPartId": "shell_outlet",
+          "cameraPreset": "overview",
+          "shellMode": "glass",
+          "colorMode": "temperature"
+        },
+        {
+          "id": "c4_clue2",
+          "title": "Watch Flow Stream Directions in 3D",
+          "hint": "Turn on FLOW and TEMP °C: hot shell toluene and cold tube water march side by side in the same direction instead of opposing each other.",
+          "targetPartId": "tube_outlet",
+          "cameraPreset": "overview",
+          "shellMode": "glass",
+          "colorMode": "temperature"
+        }
+      ],
+      "recoveryCriteria": {
+        "maxTHotOutC": 70.0,
+        "requireArrangement": "counter-current",
+        "minFt": 0.8,
+        "maxShellDpKPa": 70.0,
+        "maxTubeDpKPa": 35.0
+      }
+    }
+  ]
+}

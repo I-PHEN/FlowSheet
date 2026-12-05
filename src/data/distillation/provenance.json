@@ -1,5 +1,5 @@
 {
-  "modelVersion": "processx-distill-v1.0",
+  "modelVersion": "processx-distill-v2.0",
   "mixture": {
     "system": "Benzene–Toluene Binary",
     "lightKey": {
@@ -17,7 +17,7 @@
     "condenser": "Total overhead condenser E-102 (0 equilibrium stages; overhead vapor leaving tray_01 condenses completely to saturated liquid at distillate composition xD).",
     "trays": "Perforated sieve trays tray_01 through tray_{N-1} inside tower T-101, numbered top-down (tray_01 is the top tray).",
     "reboiler": "Partial TEMA-K kettle reboiler E-103 counts as equilibrium stage N; boilup vapor y_N is in phase equilibrium with bottoms liquid xB.",
-    "pressureProfile": "Column top pressure equals feedPressureBar (baseline 1.30 bar) with linear pressure drop ΔP = 0.15 bar across the tray stack (bottom 1.45 bar)."
+    "pressureProfile": "Column top pressure equals feedPressureBar (baseline 1.30 bar), with real tray-by-tray hydraulic pressure drop ΔP_t = ρ_L·g·(h_d + h_cl)/10^5 summed downward to stage N (≈ 0.094 bar at baseline)."
   },
   "entries": [
     {
@@ -76,21 +76,21 @@
     },
     {
       "id": "ideal_stages",
-      "label": "100% Equilibrium Stage Efficiency",
+      "label": "Hydraulically Coupled Sieve-Tray Efficiency",
       "tier": "idealization",
-      "valueSummary": "Murphree vapor efficiency E_MV = 1.0 on all trays (1..N−1) and partial reboiler (stage N)",
-      "source": "Ideal theoretical-stage modeling convention",
-      "validityRange": "Teaching-grade rating and stage-stepping analysis",
-      "notes": "Real industrial sieve trays typically operate at 60–85% stage efficiency; actual tray count would exceed theoretical stages."
+      "valueSummary": "Murphree efficiency E_a = 1.0 inside the safe hydraulic envelope; Fair entrainment / Eduljee weeping smoothly degrades E_a outside limits",
+      "source": "Ideal-tray baseline with Colburn entrainment & weeping bypass coupling",
+      "validityRange": "Clean textbook McCabe–Thiele inside safe envelope, realistic degradation at hydraulic boundaries",
+      "notes": "Inside the safe hydraulic operating window, trays act as ideal equilibrium stages for clear McCabe–Thiele visualization; past 80% flood or 1.0× weep ratio, E_a drops continuously down to 0.15."
     },
     {
       "id": "steady_state_adiabatic",
-      "label": "Steady-State Adiabatic Column & Linear ΔP",
+      "label": "Steady-State Adiabatic Column & Hydraulic ΔP",
       "tier": "idealization",
-      "valueSummary": "Zero ambient heat loss; linear pressure gradient of 0.15 bar top-to-bottom; zero tray holdup dynamics",
-      "source": "Steady-state process modeling idealization",
+      "valueSummary": "Zero ambient heat loss; section-wise hydraulic pressure drop ΔP_col summed across active trays; zero tray holdup dynamics",
+      "source": "Steady-state process modeling with real tray ΔP coupling",
       "validityRange": "Time-invariant operating points",
-      "notes": "Stage temperatures reflect PR bubble points along the linear pressure gradient and achieved composition profile."
+      "notes": "Stage pressures accumulate actual dry + aerated clear-liquid head drop from tray_01 to reboiler E-103."
     },
     {
       "id": "utility_turton",
@@ -100,15 +100,54 @@
       "source": "Turton et al., Analysis, Synthesis, and Design of Chemical Processes (5th ed.)",
       "validityRange": "Order-of-magnitude Class 4/5 educational economic comparison",
       "notes": "Used solely to illustrate energy-vs-purity trade-offs when changing reflux ratio or feed preheat."
+    },
+    {
+      "id": "prop_rackett_brock_bird",
+      "label": "Modified Rackett Density & Brock–Bird Surface Tension",
+      "tier": "literature",
+      "valueSummary": "Liquid molar volume via Z_RA = 0.29056 − 0.08775·ω and surface tension σ via Brock–Bird corresponding states; vapor ρ_V from PR Z_V",
+      "source": "Poling, Prausnitz & O'Connell, The Properties of Gases and Liquids (5th ed.)",
+      "validityRange": "Subcritical aromatic hydrocarbon mixtures (~0.25–0.95 T_r)",
+      "notes": "Supplies tray-section ρ_L, ρ_V, and σ directly from critical constants without empirical lookup tables."
+    },
+    {
+      "id": "hydraulics_fair_flood",
+      "label": "Fair (1961) Souders–Brown Jet Flooding",
+      "tier": "eos_correlation",
+      "valueSummary": "u_f = C_sb(F_lv, T_s) · (σ/0.020)^0.2 · F_ha · √[(ρ_L − ρ_V)/ρ_V] with 12% downcomer net area A_n",
+      "source": "Fair (1961), Petro/Chem Engineer; Kister, Distillation Design (Ch. 6)",
+      "validityRange": "Perforated sieve trays (T_s 0.20–0.90 m, F_lv 0.01–1.0)",
+      "notes": "Predicts entrainment jet flooding when rising net vapor velocity u_n exceeds u_f."
+    },
+    {
+      "id": "hydraulics_francis_dp",
+      "label": "Francis Weir Crest, Tray ΔP & Downcomer Backup",
+      "tier": "eos_correlation",
+      "valueSummary": "h_ow = 0.750·(Q_L/l_w)^(2/3), dry orifice head h_d, clear liquid h_cl, ΔP_t = ρ_L·g·(h_d + h_cl), h_db ≤ φ_dc·(T_s + h_w)",
+      "source": "Sinnott & Towler, Chemical Engineering Design (Ch. 11) / Kister (Ch. 6)",
+      "validityRange": "Segmental chord-weir sieve trays (l_w = 0.769 D_c, φ_dc = 0.55)",
+      "notes": "Evaluates real tray-by-tray pressure drop ΔP_t and downcomer froth backup flooding limit."
+    },
+    {
+      "id": "hydraulics_eduljee_weep",
+      "label": "Eduljee (1959) Sieve-Tray Weeping Limit",
+      "tier": "eos_correlation",
+      "valueSummary": "u_h,min = [K_2(h_w + h_ow) − 0.90·(25.4 − d_h,mm)] / √ρ_V; active weeping when u_h < u_h,min",
+      "source": "Eduljee (1959) / Sinnott & Towler, Chemical Engineering Design (Ch. 11)",
+      "validityRange": "Sieve hole diameter d_h = 5 mm across industrial clear-liquid depths",
+      "notes": "Predicts low-turndown liquid raining directly through sieve perforations instead of flowing across the outlet weir."
+    },
+    {
+      "id": "hydraulics_colburn_eff",
+      "label": "Colburn Entrainment & Weeping Efficiency Coupling",
+      "tier": "eos_correlation",
+      "valueSummary": "E_a = E_MV / [1 + E_MV·ψ/(1 − ψ)] above 80% flood, plus weeping bypass & over-flooding tray bridging penalties",
+      "source": "Colburn (1936), Ind. Eng. Chem. 28: 526; Kister Distillation Design",
+      "validityRange": "Coupled Murphree vapor efficiency bounded to [0.15, 1.00]",
+      "notes": "Preserves exact stage-by-stage and overall component conservation while quantifying separation collapse during flooding or dumping."
     }
   ],
   "limitations": [
-    {
-      "id": "no_hydraulics",
-      "phenomenon": "Tray Hydraulics (Flooding, Weeping, Entrainment & ΔP Prediction)",
-      "reason": "The solver treats stages as thermodynamic equilibrium contacts without tray geometry, weir loading, downcomer backup, or vapor velocity limits.",
-      "requiredModel": "Fair flooding correlation, Souders–Brown capacity parameter, and dry/wet tray pressure-drop hydraulics."
-    },
     {
       "id": "no_cfd",
       "phenomenon": "3D Computational Fluid Dynamics & Froth Turbulence",

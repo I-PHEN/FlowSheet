@@ -2,6 +2,8 @@ import { Suspense } from 'react';
 import type { Metadata } from 'next';
 import { notFound } from 'next/navigation';
 import { EquipmentPreviewPage } from '@/components/arena/EquipmentPreviewPage';
+import { CstrLabArena } from '@/components/cstr/CstrLabArena';
+import { HeatExchangerLabArena } from '@/components/heatExchanger/HeatExchangerLabArena';
 import { DistillationLabArena } from '@/components/lab/DistillationLabArena';
 import { StageLoader } from '@/components/three/StageLoader';
 import { getEquipmentBySlug } from '@/lib/arena/equipmentRegistry';
@@ -33,6 +35,22 @@ export default async function EquipmentLabPage({
     return (
       <Suspense fallback={<StageLoader visible label="Loading T-101 Distillation Lab..." />}>
         <DistillationLabArena />
+      </Suspense>
+    );
+  }
+
+  if (entry.slug === 'heat-exchanger') {
+    return (
+      <Suspense fallback={<StageLoader visible label="Loading E-100 Shell & Tube Lab..." />}>
+        <HeatExchangerLabArena />
+      </Suspense>
+    );
+  }
+
+  if (entry.slug === 'cstr') {
+    return (
+      <Suspense fallback={<StageLoader visible label="Loading R-100 Jacketed CSTR Lab..." />}>
+        <CstrLabArena />
       </Suspense>
     );
   }

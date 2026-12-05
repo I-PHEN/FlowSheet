@@ -1,0 +1,90 @@
+{
+  "entries": [
+    {
+      "id": "fogler_po_kinetics",
+      "label": "Propylene Oxide Hydrolysis Arrhenius Kinetics",
+      "category": "Kinetics",
+      "citation": "Fogler, H. S. (2016). Elements of Chemical Reaction Engineering (5th ed.), Ch. 11–12, Example 12-4.",
+      "equation": "k(T) = (8.48×10¹² / 3600)·exp(-75,360 / R·T),  ΔH_rxn = -84,666 J/mol",
+      "scope": "Acid-catalyzed (0.05 wt% H₂SO₄) pseudo-first-order hydrolysis of propylene oxide in excess water/methanol co-solvent."
+    },
+    {
+      "id": "van_heerden_multiplicity",
+      "label": "Van Heerden Thermal Multiplicity & Stability Criterion",
+      "category": "Thermodynamics",
+      "citation": "van Heerden, C. (1953), Ind. Eng. Chem. 45(6), 1242–1247; Uppal, Ray & Poore (1974), Chem. Eng. Sci.",
+      "equation": "Q_gen(T) = F₀·C_A0·X(T)·(-ΔH_rxn),  Stability: d(Q_rem - Q_gen)/dT > 0",
+      "scope": "Identifies extinguished lower stable root, unstable middle saddle ignition threshold, and ignited upper production steady state."
+    },
+    {
+      "id": "chilton_drew_jebens",
+      "label": "Chilton–Drew–Jebens Agitated Vessel Wall Film",
+      "category": "Heat Transfer",
+      "citation": "Chilton, T. H., Drew, T. B., & Jebens, R. H. (1944), Ind. Eng. Chem. 36, 510–516.",
+      "equation": "Nu_i = (h_i·D_t)/k = C·Re^(2/3)·Pr^(1/3),  C = 0.74 (baffled), 0.54 (unbaffled)",
+      "scope": "Internal process-side convection coefficient to the jacketed 316L stainless vessel wall, floored at natural convection (165 W/m²·K) on agitator trip."
+    },
+    {
+      "id": "spiral_jacket_ht",
+      "label": "Spiral-Baffle Annular Jacket Convection, ΔP & γ(NTU) Profile",
+      "category": "Heat Transfer",
+      "citation": "Kern, D. Q. (1950), Process Heat Transfer; Fogler (2016) Ch. 12 variable jacket temperature model.",
+      "equation": "Nu_j = 0.023·Re_j^0.8·Pr^0.38·(1 + 3.5·D_h/D_t),  ε_j = 1 - exp(-NTU)",
+      "scope": "6.2-turn helical spiral-baffle annular cooling channel (60 mm × 280 mm pitch) with exact profile matching between steady-state and dynamic ODE."
+    },
+    {
+      "id": "grenville_nienow_mixing",
+      "label": "Dual-Impeller Power Number & Grenville–Nienow Blend Time",
+      "category": "Mixing",
+      "citation": "Grenville, R. K., & Nienow, A. W. (2004), Handbook of Industrial Mixing, Wiley; Paul, Atiemo-Obeng & Kresta.",
+      "equation": "P = N_p·ρ·N³·D_i⁵,  θ_95 = 5.2·(H/D_t) / [N_p^(1/3)·N·(D_i/D_t)²]",
+      "scope": "Combined 6-blade Rushton turbine + 4-blade 45° pitched-blade turbine hydrodynamics, active volume turnover, and unmixed dead-zone hotspot penalty."
+    },
+    {
+      "id": "nagata_vortex",
+      "label": "Nagata / Rankine Unbaffled Free-Surface Vortex Model",
+      "category": "Mixing",
+      "citation": "Nagata, S. (1975). Mixing: Principles and Applications, Kodansha / Wiley.",
+      "equation": "Fr = N²·D_i / g,  h_vortex/D_t = f(Fr, Baffles)",
+      "scope": "Predicts deep funnel air-drawdown vortex formation and 56% power-number collapse when 4 wall baffles are absent or removed."
+    },
+    {
+      "id": "nist_antoine_bp",
+      "label": "NIST Antoine Bubble-Point & Vessel Vapor Pressure",
+      "category": "Thermodynamics",
+      "citation": "NIST Chemistry WebBook; Poling, Prausnitz & O'Connell, Properties of Gases and Liquids (5th ed.).",
+      "equation": "P_vap(T) = Σ γ_i·x_i·10^(A_i - B_i / (T + C_i)),  P = max(P_pad, P_vap)",
+      "scope": "Non-ideal PO/MeOH/H₂O/PG bubble-point onset (~102 °C at 2.0 bar N₂ blanket) and nucleate boiling superheat."
+    },
+    {
+      "id": "api520_psv",
+      "label": "API 520 Spring-Loaded Relief Valve & Evaporative Venting",
+      "category": "Safety",
+      "citation": "API Standard 520 Part I (10th ed.) & DIERS Two-Phase / Vapor Emergency Relief Sizing.",
+      "equation": "Lift = clamp((P_raw - P_set)/(P_full - P_set), 0, 1),  Q_evap = m_vent·ΔH_vap",
+      "scope": "Proportional spring lift above P_set = 3.6 bar (full lift 4.3 bar, MAWP 4.5 bar) removing runaway latent heat via emergency vapor relief."
+    },
+    {
+      "id": "asme_viii_vessel",
+      "label": "ASME Section VIII Div. 1 Jacketed Pressure Vessel Design",
+      "category": "Standard",
+      "citation": "ASME Boiler & Pressure Vessel Code, Section VIII, Division 1 (316L SS / SA-516-70).",
+      "equation": "V = 2.50 m³,  D_t = 1.40 m,  H_tan = 1.80 m,  A_j = 9.20 m²,  MAWP = 4.5 bar",
+      "scope": "1:1 metric mechanical anatomy: 2:1 ellipsoidal heads, 24-stud main body flange, Plan 53A double mechanical seal, and flush-bottom Y-valve."
+    },
+    {
+      "id": "luyben_pid_cstr",
+      "label": "Exothermic CSTR Cascade/PI Temperature Control & Anti-Windup",
+      "category": "Control",
+      "citation": "Luyben, W. L. (2007). Chemical Reactor Design and Control, Wiley-AIChE; Seborg, Edgar, Mellichamp & Doyle.",
+      "equation": "u_v(t) = u_bias + K_c·e(t) + (K_c/τ_I)∫e dt,  τ_meas = 8 s, τ_valve = 3 s",
+      "scope": "Closed-loop TIC-100 dynamics accounting for TT-100 thermowell lag, TV-100 diaphragm actuator lag, conditional anti-windup, and gain-induced hunting."
+    }
+  ],
+  "modelBoundaries": [
+    "Lumped bulk CSTR energy/species balances with effective active-volume multiplier (local 3D CFD concentration/velocity plumes are physics-driven visual representations).",
+    "Liquid-phase PO hydrolysis with non-ideal bubble-point pressure; runaway relief vents vapor latent heat (DIERS two-phase swell entrainment is not separately integrated).",
+    "Steady-state van Heerden solver locates exact static roots via 120-point scan + 38-step bisection; transient thermal lag and PID hunting require Dynamic ODE mode or 20-min preview.",
+    "Fixed ASME VIII 2.50 m³ 316L SS / SA-516-70 spiral-jacket rig geometry (A_j = 9.20 m², D_i = 0.48 m dual Rushton/PBT) matching the 1:1 3D model."
+  ]
+}

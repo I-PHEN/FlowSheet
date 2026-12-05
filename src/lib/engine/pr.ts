@@ -142,6 +142,29 @@ export function prZ(y: number[], T: number, P: number): number {
 }
 
 /**
+ * Allocation-free binary Peng–Robinson compressibility factor for (iL, iH).
+ */
+export function prZBinary(
+  iL: number,
+  iH: number,
+  xL: number,
+  T: number,
+  P: number,
+  phase: 'vapor' | 'liquid' = 'vapor',
+): number {
+  const xH = 1 - xL;
+  const sqrtT = Math.sqrt(T);
+  const sL = Math.abs(sqrtAc[iL] * (1 + kappaArr[iL] * (1 - sqrtT * invSqrtTc[iL])));
+  const sH = Math.abs(sqrtAc[iH] * (1 + kappaArr[iH] * (1 - sqrtT * invSqrtTc[iH])));
+  const S = xL * sL + xH * sH;
+  const bMix = xL * bArr[iL] + xH * bArr[iH];
+
+  const A = (S * S * P) / (RG * RG * T * T);
+  const B = (bMix * P) / (RG * T);
+  return cubicRoot(A, B, phase);
+}
+
+/**
  * PR residual (departure) enthalpy of a mixture, J/mol (O(N)).
  * H^R = RT(Z−1) + [T·∂a/∂T − a]/(2√2·b) · ln[(Z+(1+√2)B)/(Z+(1−√2)B)]
  * Captures latent heat across phase changes (condenser duty).

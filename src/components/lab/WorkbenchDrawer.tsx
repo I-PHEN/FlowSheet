@@ -1,5 +1,6 @@
 'use client';
 
+import { useSyncExternalStore } from 'react';
 import {
   AlertTriangle,
   CheckCircle2,
@@ -13,6 +14,7 @@ import { C } from '@/lib/design/tokens';
 import autopsyCatalogJson from '@/data/distillation/autopsy-cases.json';
 import quizCatalogJson from '@/data/distillation/quiz-items.json';
 import { compareDistillationRuns } from '@/lib/distillation/compare';
+import type { DirectorPlaybackStatus } from '@/lib/arena/directorTypes';
 import type {
   AutopsyCase,
   AutopsyCasesCatalog,
@@ -24,11 +26,29 @@ import type {
 } from '@/lib/distillation/schema';
 import { AutopsyPanel } from './AutopsyPanel';
 import { GuidePanel } from './GuidePanel';
+import { HydraulicWindowChart } from './HydraulicWindowChart';
 import { McCabeThieleChart } from './McCabeThieleChart';
 import { OperateSlider } from './OperateSlider';
 import { ProvenanceDrawer } from './ProvenanceDrawer';
 import { QuizPanel } from './QuizPanel';
+import { formatSciNotation, MathText } from '@/components/ui/MathText';
 import type { LabMode, WorkbenchTab } from './LabTypes';
+
+const DISTILL_WARNING_LABELS: Record<string, string> = {
+  INFEASIBLE_INTERNAL_FLOWS: 'Infeasible Internal Flows',
+  JET_FLOODING: 'Fair Jet Flooding',
+  DOWNCOMER_FLOOD: 'Downcomer Froth Backup Flood',
+  NEAR_FLOOD: 'Approaching Flood Limit',
+  TRAY_DUMPING: 'Severe Tray Dumping',
+  TRAY_WEEPING: 'Sieve-Tray Weeping',
+  MASS_BALANCE_CEILING: 'Mass-Balance Ceiling',
+  PINCH_ZONE: 'Equilibrium Pinch Zone',
+  NEAR_PINCH: 'Tight Reflux Margin',
+  LOW_REFLUX_MARGIN: 'Low Reflux Margin',
+  SUBOPTIMAL_FEED_STAGE: 'Suboptimal Feed Tray',
+  COLD_FEED_HIGH_DUTY: 'Subcooled Feed Load Shift',
+  SUPERHEATED_FEED: 'Superheated Vapor Feed',
+};
 
 const autopsyCatalog = autopsyCatalogJson as AutopsyCasesCatalog;
 const quizCatalog = quizCatalogJson as QuizItemsCatalog;
@@ -57,6 +77,14 @@ export interface WorkbenchDrawerProps {
   chapterIndex: number;
   onSelectChapter: (idx: number, chapter: GuideChapter) => void;
   onResetChapter: (chapter: GuideChapter) => void;
+  directorStatus?: DirectorPlaybackStatus;
+  directorScriptId?: string | null;
+  directorBeatIndex?: number;
+  directorHasAudio?: boolean;
+  onPlayGuidedLab?: (chapter: GuideChapter, beatIdx?: number) => void;
+  onPauseGuidedLab?: () => void;
+  onResumeGuidedLab?: () => void;
+  onReplayGuidedLab?: (chapter: GuideChapter) => void;
   activeAutopsyId: string | null;
   onLoadAutopsyCase: (ac: AutopsyCase) => void;
   onClearAutopsyCase: () => void;
@@ -95,6 +123,14 @@ export function WorkbenchDrawer({
   chapterIndex,
   onSelectChapter,
   onResetChapter,
+  directorStatus,
+  directorScriptId,
+  directorBeatIndex,
+  directorHasAudio,
+  onPlayGuidedLab,
+  onPauseGuidedLab,
+  onResumeGuidedLab,
+  onReplayGuidedLab,
   activeAutopsyId,
   onLoadAutopsyCase,
   onClearAutopsyCase,
@@ -108,6 +144,11 @@ export function WorkbenchDrawer({
   quizCompletedIds,
   onMarkQuizCompleted,
 }: WorkbenchDrawerProps) {
+  const isClient = useSyncExternalStore(
+    () => () => {},
+    () => true,
+    () => false,
+  );
   if (!open) return null;
 
   const comparison =
@@ -119,35 +160,53 @@ export function WorkbenchDrawer({
       aria-label="Engineering workbench drawer"
     >
       {/* Drawer Header & Tabs */}
-      <div className="flex items-center justify-between border-b px-4 py-2.5" style={{ borderColor: C.glassBorder }}>
-        <div className="flex items-center gap-1 font-mono text-[10.5px] font-bold">
+      <div className="flex items-center justify-between gap-1 border-b px-3 py-2.5" style={{ borderColor: C.glassBorder }}>
+        <div className="flex min-w-0 items-center gap-0.5 font-mono text-[9.5px] font-bold">
           {(
             [
               ['operate', mode === 'guide' ? 'STORY' : mode === 'autopsy' ? 'AUTOPSY' : mode === 'quiz' ? 'QUIZ' : 'OPERATE'],
-              ['mccabe', 'MCCABE–THIELE'],
-              ['provenance', 'PROVENANCE'],
+              ['mccabe', 'MCCABE'],
+              ['hydraulics', 'HYDRAULICS'],
+              ['provenance', 'SOURCES'],
             ] as const
-          ).map(([id, label]) => (
-            <button
-              key={id}
-              type="button"
-              onClick={() => onTabChange(id)}
-              className="focus-ring rounded-full px-2.5 py-1 transition-colors"
-              style={{
-                backgroundColor: tab === id ? C.bgElevated : 'transparent',
-                color: tab === id ? C.textPrimary : C.textMuted,
-              }}
-            >
-              {label}
-            </button>
-          ))}
+          ).map(([id, label]) => {
+            const hydAlert = id === 'hydraulics' && result.hydraulics.regime !== 'normal';
+            const hydCritical =
+              hydAlert &&
+              (result.hydraulics.regime === 'flooding' ||
+                result.hydraulics.regime === 'downcomer_flood' ||
+                result.hydraulics.regime === 'dumping' ||
+                result.hydraulics.regime === 'infeasible');
+            return (
+              <button
+                key={id}
+                type="button"
+                aria-label={id === 'provenance' ? 'Provenance and assumptions' : undefined}
+                onClick={() => onTabChange(id)}
+                className="focus-ring inline-flex shrink-0 items-center gap-1 rounded-full px-2 py-1 transition-colors"
+                style={{
+                  backgroundColor: tab === id ? C.bgElevated : 'transparent',
+                  color: tab === id ? C.textPrimary : C.textMuted,
+                }}
+              >
+                <span>{label}</span>
+                {hydAlert && (
+                  <span
+                    className="h-1.5 w-1.5 rounded-full"
+                    style={{ backgroundColor: hydCritical ? C.statusError : C.statusWarning }}
+                    aria-hidden="true"
+                  />
+                )}
+              </button>
+            );
+          })}
         </div>
 
         <button
           type="button"
           onClick={onClose}
           aria-label="Close workbench drawer"
-          className="focus-ring hover-band rounded-md border p-1"
+          className="focus-ring hover-band shrink-0 rounded-md border p-1"
           style={{ borderColor: C.glassBorder, color: C.textSecondary }}
         >
           <X className="h-3.5 w-3.5" aria-hidden="true" />
@@ -165,6 +224,16 @@ export function WorkbenchDrawer({
           />
         )}
 
+        {tab === 'hydraulics' && (
+          <HydraulicWindowChart
+            result={result}
+            input={input}
+            onInputChange={onInputChange}
+            aiHighlightedFields={aiHighlightedFields}
+            onOpenProvenance={onOpenProvenance}
+          />
+        )}
+
         {tab === 'provenance' && <ProvenanceDrawer focusedId={focusedProvenanceId} />}
 
         {tab === 'operate' && mode === 'guide' && (
@@ -174,6 +243,14 @@ export function WorkbenchDrawer({
             onResetChapter={onResetChapter}
             onOpenProvenance={onOpenProvenance}
             onAskGibbs={onAskGibbs}
+            directorStatus={directorStatus}
+            directorScriptId={directorScriptId}
+            directorBeatIndex={directorBeatIndex}
+            directorHasAudio={directorHasAudio}
+            onPlayGuidedLab={onPlayGuidedLab}
+            onPauseGuidedLab={onPauseGuidedLab}
+            onResumeGuidedLab={onResumeGuidedLab}
+            onReplayGuidedLab={onReplayGuidedLab}
           />
         )}
 
@@ -273,21 +350,21 @@ export function WorkbenchDrawer({
                 </div>
                 <div className="mt-2 grid grid-cols-2 gap-1.5 font-mono text-[10.5px]">
                   <div>
-                    ΔxD:{' '}
+                    <MathText text="Δx_D" />:{' '}
                     <strong style={{ color: comparison.deltaXD >= -1e-4 ? C.statusSuccess : C.statusError }}>
                       {comparison.deltaXD >= 0 ? '+' : ''}
                       {(comparison.deltaXD * 100).toFixed(2)}%
                     </strong>
                   </div>
                   <div>
-                    ΔxB:{' '}
+                    <MathText text="Δx_B" />:{' '}
                     <strong style={{ color: comparison.deltaXB <= 1e-4 ? C.statusSuccess : C.statusError }}>
                       {comparison.deltaXB >= 0 ? '+' : ''}
                       {(comparison.deltaXB * 100).toFixed(2)}%
                     </strong>
                   </div>
                   <div>
-                    ΔQr:{' '}
+                    <MathText text="ΔQ_r" />:{' '}
                     <strong>
                       {comparison.deltaQrMW >= 0 ? '+' : ''}
                       {comparison.deltaQrMW.toFixed(2)} MW
@@ -307,9 +384,14 @@ export function WorkbenchDrawer({
             {/* 7 Rating-Mode Operating Sliders */}
             <div className="space-y-3">
               <OperateSlider
-                label="Reflux ratio R"
+                label={<MathText text="Reflux ratio R" mode="equation" />}
+                ariaLabel="Reflux ratio R"
                 value={input.refluxRatio}
-                unit="L/D"
+                unit={
+                  <>
+                    <i className="italic">L</i>/<i className="italic">D</i>
+                  </>
+                }
                 min={0.3}
                 max={7.5}
                 step={0.05}
@@ -318,7 +400,12 @@ export function WorkbenchDrawer({
                 aiHighlighted={aiHighlightedFields?.has('refluxRatio')}
               />
               <OperateSlider
-                label="Distillate split D/F"
+                label={
+                  <>
+                    Distillate split <i className="italic">D</i>/<i className="italic">F</i>
+                  </>
+                }
+                ariaLabel="Distillate split D/F"
                 value={input.distillateFrac}
                 unit="frac"
                 min={0.15}
@@ -340,7 +427,8 @@ export function WorkbenchDrawer({
                 aiHighlighted={aiHighlightedFields?.has('feedTempC')}
               />
               <OperateSlider
-                label="Feed benzene zF"
+                label={<MathText text="Feed benzene z_F" />}
+                ariaLabel="Feed benzene mole fraction z_F"
                 value={input.zFeed}
                 unit="mol %"
                 min={0.15}
@@ -351,7 +439,12 @@ export function WorkbenchDrawer({
                 aiHighlighted={aiHighlightedFields?.has('zFeed')}
               />
               <OperateSlider
-                label="Stages N (incl. reboiler)"
+                label={
+                  <>
+                    Stages <i className="italic">N</i> (incl. reboiler)
+                  </>
+                }
+                ariaLabel="Stages N"
                 value={input.stages}
                 unit="stages"
                 min={6}
@@ -379,7 +472,12 @@ export function WorkbenchDrawer({
                 aiHighlighted={aiHighlightedFields?.has('feedStage')}
               />
               <OperateSlider
-                label="Feed flow F"
+                label={
+                  <>
+                    Feed flow <i className="italic">F</i>
+                  </>
+                }
+                ariaLabel="Feed flow F"
                 value={input.feedFlow}
                 unit="kmol/h"
                 min={100}
@@ -394,35 +492,36 @@ export function WorkbenchDrawer({
             {/* Active Warnings */}
             {result.diagnostics.warnings.length > 0 && (
               <div className="space-y-1.5">
-                {result.diagnostics.warnings.map((w) => (
-                  <div
-                    key={w.code}
-                    className="flex items-start gap-2 rounded-xl border px-3 py-2 text-[11.5px] leading-snug"
-                    style={{
-                      borderColor:
-                        w.severity === 'error'
-                          ? 'rgba(176, 62, 32, 0.35)'
-                          : 'rgba(180, 83, 9, 0.32)',
-                      backgroundColor:
-                        w.severity === 'error'
-                          ? 'rgba(176, 62, 32, 0.10)'
-                          : 'rgba(180, 83, 9, 0.10)',
-                      color: C.textPrimary,
-                    }}
-                  >
-                    <AlertTriangle
-                      className="mt-0.5 h-3.5 w-3.5 shrink-0"
-                      style={{ color: w.severity === 'error' ? C.statusError : C.statusWarning }}
-                      aria-hidden="true"
-                    />
-                    <div>
-                      <div className="font-mono text-[9.5px] font-bold tracking-wider" style={{ color: C.textMuted }}>
-                        {w.code}
+                {result.diagnostics.warnings.map((w) => {
+                  const isError = w.severity === 'error';
+                  const accent = isError ? C.statusError : C.statusWarning;
+                  return (
+                    <div
+                      key={w.code}
+                      className="flex items-start gap-2 rounded-xl border border-l-[3px] px-3 py-2 text-[11.5px] leading-snug"
+                      style={{
+                        borderColor: isError ? 'rgba(239, 68, 68, 0.28)' : 'rgba(245, 158, 11, 0.30)',
+                        borderLeftColor: accent,
+                        backgroundColor: isError ? 'rgba(239, 68, 68, 0.055)' : 'rgba(245, 158, 11, 0.07)',
+                        color: C.textPrimary,
+                      }}
+                    >
+                      <AlertTriangle
+                        className="mt-0.5 h-3.5 w-3.5 shrink-0"
+                        style={{ color: accent }}
+                        aria-hidden="true"
+                      />
+                      <div>
+                        <div className="text-[11px] font-semibold" style={{ color: C.textPrimary }}>
+                          {DISTILL_WARNING_LABELS[w.code] ?? w.code}
+                        </div>
+                        <p className="mt-0.5 text-[11px] leading-relaxed" style={{ color: C.textSecondary }}>
+                          <MathText text={w.message} />
+                        </p>
                       </div>
-                      <p className="mt-0.5">{w.message}</p>
                     </div>
-                  </div>
-                ))}
+                  );
+                })}
               </div>
             )}
 
@@ -435,8 +534,15 @@ export function WorkbenchDrawer({
                 <CheckCircle2 className="h-3 w-3" aria-hidden="true" />
                 BALANCES CLOSED
               </span>
-              <span suppressHydrationWarning>
-                stage err {result.diagnostics.maxStageBalanceError.toExponential(1)}
+              <span>
+                Stage err{' '}
+                {isClient ? (
+                  formatSciNotation(result.diagnostics.maxStageBalanceError)
+                ) : (
+                  <span>
+                    &lt; 10<sup className="text-[0.74em] leading-none">−11</sup>
+                  </span>
+                )}
               </span>
             </div>
           </div>

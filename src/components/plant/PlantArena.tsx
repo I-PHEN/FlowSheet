@@ -1,0 +1,496 @@
+'use client';
+
+import { useCallback, useMemo, useState } from 'react';
+import { AlertTriangle, CheckCircle2, Flame, Layers, Wind } from 'lucide-react';
+import { ArenaBottomDock } from '@/components/arena/ArenaBottomDock';
+import { ArenaHeader } from '@/components/arena/ArenaHeader';
+import { FeedbackModal } from '@/components/feedback/FeedbackModal';
+import { GibbsVoiceBar, type PendingGibbsPrompt } from '@/components/lab/GibbsVoiceBar';
+import {
+  PersistentStageViewport,
+  usePersistentStageReady,
+} from '@/components/three/PersistentStageProvider';
+import { StageLoader } from '@/components/three/StageLoader';
+import type { ArenaMode } from '@/lib/arena/types';
+import { C } from '@/lib/design/tokens';
+import type { PlantGibbsClientAction, PlantGibbsUiContext } from '@/lib/plant/gibbs';
+import { getPlantPresets } from '@/lib/plant/presets';
+import {
+  BASELINE_PLANT_INPUT,
+  type PlantAutopsyCase,
+  type PlantFocusId,
+  type PlantInput,
+  type PlantResult,
+} from '@/lib/plant/schema';
+import { resultToPlant3dStates, solvePlant } from '@/lib/plant/solver';
+import { useDeviceGraphicsProfile } from '@/lib/three/deviceProfile';
+import {
+  type ColorMode3D,
+  DEFAULT_OVERLAYS_3D,
+  PLANT_BAY_MODEL_ENTRY,
+  type ShellMode,
+  type StageOverlays3D,
+} from '@/lib/three/types';
+import { PlantPfdBar } from './PlantPfdBar';
+import { PlantWorkbench, type PlantWorkbenchTab } from './PlantWorkbench';
+
+const PLANT_HEADER_MODES: Array<{ id: ArenaMode; label: string }> = [
+  { id: 'lab', label: 'Lab' },
+  { id: 'autopsy', label: 'Autopsy' },
+];
+
+const PLANT_QUICK_CHIPS: Record<ArenaMode, string[]> = {
+  guide: ['Zoom to E-100 Cooler', 'Explain S-3 flash vapor', 'Compare against baseline'],
+  lab: [
+    'Zoom to E-100 and explain U',
+    'Foul E-100 and trace T-101 flooding',
+    'Quench R-100 and show PO slip',
+  ],
+  autopsy: ['Give me a diagnostic clue', 'Focus on the suspect unit', 'Compare against baseline'],
+  quiz: ['Explain the coupling cascade'],
+};
+
+function PlantTelemetryBadge({ result }: { result: PlantResult }) {
+  let label = 'TRAIN IN SPEC';
+  let color: string = C.statusSuccess;
+  let icon = <CheckCircle2 className="h-3 w-3 shrink-0" aria-hidden="true" />;
+
+  if (result.overallStatus === 'alarm') {
+    label = result.warnings.includes('T101_JET_FLOODING')
+      ? 'CASCADE FLOOD'
+      : result.warnings.includes('R100_RUNAWAY_RELIEF')
+        ? 'PSV RUNAWAY'
+        : 'TRAIN ALARM';
+    color = C.statusError;
+    icon = <Flame className="h-3 w-3 shrink-0" aria-hidden="true" />;
+  } else if (result.overallStatus === 'warning') {
+    label = 'OFF SPEC';
+    color = C.statusWarning;
+    icon = <AlertTriangle className="h-3 w-3 shrink-0" aria-hidden="true" />;
+  }
+
+  return (
+    <div
+      className="glass hidden items-center gap-2 rounded-full px-3 py-1.5 font-mono text-[10px] font-bold lg:inline-flex"
+      style={{ color: C.textPrimary }}
+    >
+      <span>PG {result.pgProdKgH.toFixed(0)} kg/h</span>
+      <span style={{ color: C.textMuted }}>·</span>
+      <span>S-3 {result.streams.s3.tempC.toFixed(1)}°C</span>
+      <span style={{ color: C.textMuted }}>·</span>
+      <span>Fld {(result.t101.maxFloodFrac * 100).toFixed(0)}%</span>
+      <span className="inline-flex items-center gap-1" style={{ color }}>
+        {icon}
+        {label}
+      </span>
+    </div>
+  );
+}
+
+export function PlantArena() {
+  const persistentReady = usePersistentStageReady();
+  const { isConstrained } = useDeviceGraphicsProfile();
+
+  const [stageReadyLocal, setStageReadyLocal] = useState(() => persistentReady);
+  const stageReady = stageReadyLocal || persistentReady;
+
+  const [mode, setMode] = useState<ArenaMode>('lab');
+  const [workbenchTab, setWorkbenchTab] = useState<PlantWorkbenchTab>('operate');
+  const [drawerOpen, setDrawerOpen] = useState(true);
+  const [cinemaMode, setCinemaMode] = useState(false);
+  const [lowPowerOverride, setLowPowerOverride] = useState<boolean | null>(null);
+  const lowPower = lowPowerOverride ?? isConstrained;
+
+  const [focusedUnit, setFocusedUnit] = useState<PlantFocusId>('overview');
+  const [activePresetId, setActivePresetId] = useState<string>('overview');
+  const [focusNonce, setFocusNonce] = useState(0);
+  const [shellMode, setShellMode] = useState<ShellMode>('cutaway');
+  const [colorMode, setColorMode] = useState<ColorMode3D>('temperature');
+  const [overlays, setOverlays] = useState<StageOverlays3D>(DEFAULT_OVERLAYS_3D);
+
+  const [input, setInput] = useState<PlantInput>(() => structuredClone(BASELINE_PLANT_INPUT));
+  const [baselineInput, setBaselineInput] = useState<PlantInput | null>(null);
+  const [activeAutopsyId, setActiveAutopsyId] = useState<string | null>(null);
+  const [revealedCluesByCase, setRevealedCluesByCase] = useState<Record<string, number>>({});
+  const [autopsySolvedIds, setAutopsySolvedIds] = useState<string[]>([]);
+
+  const [voiceMuted, setVoiceMuted] = useState(false);
+  const [pendingGibbsPrompt, setPendingGibbsPrompt] = useState<PendingGibbsPrompt | null>(null);
+  const [gibbsPromptNonce, setGibbsPromptNonce] = useState(0);
+  const [feedbackOpen, setFeedbackOpen] = useState(false);
+
+  const plantPresets = useMemo(() => getPlantPresets(), []);
+  const result = useMemo(() => solvePlant(input), [input]);
+  const plant3dState = useMemo(
+    () => resultToPlant3dStates(result, focusedUnit),
+    [result, focusedUnit],
+  );
+
+  const handleFocusUnit = useCallback((unit: PlantFocusId) => {
+    setFocusedUnit(unit);
+    setActivePresetId(unit);
+    setFocusNonce((n) => n + 1);
+    if (unit !== 'overview') {
+      setShellMode((prev) => (prev === 'assembled' ? 'cutaway' : prev));
+    }
+  }, []);
+
+  const handleSelectPreset = useCallback(
+    (presetId: string) => {
+      setActivePresetId(presetId);
+      setFocusNonce((n) => n + 1);
+      if (
+        presetId === 'overview' ||
+        presetId === 'r100' ||
+        presetId === 'e100' ||
+        presetId === 't101'
+      ) {
+        setFocusedUnit(presetId);
+        if (presetId !== 'overview') {
+          setShellMode((prev) => (prev === 'assembled' ? 'cutaway' : prev));
+        }
+      }
+    },
+    [],
+  );
+
+  const handleTriggerScenario = useCallback(
+    (id: 'baseline' | 'foul_flood' | 'quench_po' | 'runaway') => {
+      const next = structuredClone(BASELINE_PLANT_INPUT);
+      if (id === 'foul_flood') {
+        next.e100.foulingFactor = 0.0026;
+        next.e100.mColdKgS = 2.2;
+        next.e100.tColdInC = 26.0;
+        next.e100.pluggedTubePct = 30;
+      } else if (id === 'quench_po') {
+        next.r100.branchPreference = 'extinguished';
+        next.r100.feedTempC = 16.0;
+      } else if (id === 'runaway') {
+        next.r100.feedConcMolM3 = 4600;
+        next.r100.feedTempC = 28.0;
+        next.r100.coolantFlowKgS = 0.25;
+      }
+      setInput(next);
+    },
+    [],
+  );
+
+  const handleModeChange = useCallback((nextMode: ArenaMode) => {
+    const normalized: ArenaMode = nextMode === 'autopsy' ? 'autopsy' : 'lab';
+    setMode(normalized);
+    if (normalized === 'autopsy') {
+      setWorkbenchTab('autopsy');
+      setDrawerOpen(true);
+    } else if (workbenchTab === 'autopsy') {
+      setWorkbenchTab('operate');
+    }
+  }, [workbenchTab]);
+
+  const handleLoadAutopsyCase = useCallback(
+    (ac: PlantAutopsyCase) => {
+      setMode('autopsy');
+      setActiveAutopsyId(ac.id);
+      setBaselineInput(structuredClone(BASELINE_PLANT_INPUT));
+      setInput(structuredClone(ac.faultyInput));
+      handleFocusUnit(ac.faultUnit);
+    },
+    [handleFocusUnit],
+  );
+
+  const handleToggleCinemaMode = useCallback(() => {
+    setCinemaMode((prev) => {
+      const next = !prev;
+      if (next) setDrawerOpen(false);
+      else setDrawerOpen(true);
+      return next;
+    });
+  }, []);
+
+  const handleAskGibbs = useCallback(
+    (text: string) => {
+      const nextNonce = gibbsPromptNonce + 1;
+      setGibbsPromptNonce(nextNonce);
+      setPendingGibbsPrompt({ nonce: nextNonce, text });
+    },
+    [gibbsPromptNonce],
+  );
+
+  const handleExecuteGibbsAction = useCallback(
+    (action: PlantGibbsClientAction) => {
+      if (action.kind === 'focus_plant_unit') {
+        handleFocusUnit(action.focusedUnit);
+        if (action.shellMode) setShellMode(action.shellMode);
+        if (action.workbenchTab) setWorkbenchTab(action.workbenchTab);
+      } else if (action.kind === 'update_plant_controls') {
+        if (action.pinBaselineFirst) {
+          setBaselineInput(input);
+        }
+        setInput(action.nextInput);
+      }
+    },
+    [handleFocusUnit, input],
+  );
+
+  const gibbsContext: PlantGibbsUiContext = useMemo(
+    () => ({
+      mode,
+      workbenchTab,
+      focusedUnit,
+      drawerOpen,
+      input,
+      baselineInput,
+      viewingBaseline: false,
+      shellMode,
+      colorMode,
+      overlays: {
+        flowPath: overlays.flowPath,
+        heatPath: overlays.heatPath,
+        isolate: overlays.isolate,
+        ghost: overlays.ghost,
+        pidTags: overlays.pidTags,
+        explode: overlays.explode,
+      },
+      activePresetId,
+      activeAutopsyId,
+      revealedClueCount: activeAutopsyId ? revealedCluesByCase[activeAutopsyId] ?? 0 : 0,
+      autopsySolved: activeAutopsyId ? autopsySolvedIds.includes(activeAutopsyId) : false,
+    }),
+    [
+      mode,
+      workbenchTab,
+      focusedUnit,
+      drawerOpen,
+      input,
+      baselineInput,
+      shellMode,
+      colorMode,
+      overlays,
+      activePresetId,
+      activeAutopsyId,
+      revealedCluesByCase,
+      autopsySolvedIds,
+    ],
+  );
+
+  return (
+    <div
+      className="relative flex h-dvh flex-col overflow-hidden"
+      style={{ backgroundColor: C.bgBase }}
+    >
+      <main className="relative min-h-0 flex-1">
+        <div className="relative h-full w-full">
+          <PersistentStageViewport
+            model={PLANT_BAY_MODEL_ENTRY}
+            shellMode={shellMode}
+            colorMode={colorMode}
+            plantState={plant3dState}
+            overlays={overlays}
+            lowPower={lowPower}
+            onReady={() => setStageReadyLocal(true)}
+            cameraPresets={plantPresets}
+            activePresetId={activePresetId}
+            focusNonce={focusNonce}
+            drawerOffsetPx={drawerOpen ? 372 : 0}
+            cinemaMode={cinemaMode}
+            onPlantFocusUnit={handleFocusUnit}
+            onAskGibbs={handleAskGibbs}
+          />
+          {!stageReady && <StageLoader visible label="Warming Connected PG Plant 3D Bay..." />}
+        </div>
+
+        <ArenaHeader
+          mode={mode}
+          onModeChange={handleModeChange}
+          modes={PLANT_HEADER_MODES}
+          equipmentTag="PLANT · PG Train"
+          telemetrySlot={<PlantTelemetryBadge result={result} />}
+          drawerOpen={drawerOpen}
+          onToggleDrawer={() => {
+            const next = !drawerOpen;
+            if (next) setCinemaMode(false);
+            setDrawerOpen(next);
+          }}
+          cinemaMode={cinemaMode}
+          onToggleCinemaMode={handleToggleCinemaMode}
+          lowPower={lowPower}
+          onToggleLowPower={() => setLowPowerOverride(!lowPower)}
+          drawerBadgeText={result.warnings.length > 0 ? String(result.warnings.length) : null}
+          drawerBadgeTone={result.warnings.length > 0 ? 'warning' : 'chip'}
+          onOpenFeedback={() => setFeedbackOpen(true)}
+        />
+
+        <PlantPfdBar
+          result={result}
+          focusedUnit={focusedUnit}
+          drawerOpen={drawerOpen}
+          onFocusUnit={handleFocusUnit}
+          onFocusRack={() => handleSelectPreset('rack')}
+          belowPfdSlot={
+            <div className="pointer-events-none hidden flex-wrap items-center gap-1.5 md:flex">
+              <div
+                className="glass pointer-events-auto inline-flex overflow-hidden rounded-full font-mono text-[9.5px] font-extrabold tracking-[0.07em]"
+                role="group"
+                aria-label="Focused unit shell view"
+              >
+                {(
+                  [
+                    ['assembled', 'ASSEMBLED'],
+                    ['cutaway', 'CUTAWAY'],
+                    ['glass', 'GLASS'],
+                  ] as const
+                ).map(([val, label], idx) => (
+                  <button
+                    key={val}
+                    type="button"
+                    onClick={() => setShellMode(val)}
+                    aria-pressed={shellMode === val}
+                    className={`focus-ring px-2.5 py-1 transition-colors ${idx > 0 ? 'border-l' : ''}`}
+                    style={{
+                      borderColor: C.glassBorder,
+                      backgroundColor: shellMode === val ? C.bgElevated : 'transparent',
+                      color: shellMode === val ? C.textPrimary : C.textSecondary,
+                    }}
+                  >
+                    {label}
+                  </button>
+                ))}
+              </div>
+
+              <div
+                className="glass pointer-events-auto inline-flex overflow-hidden rounded-full font-mono text-[9.5px] font-extrabold tracking-[0.07em]"
+                role="group"
+                aria-label="Focused unit color overlay"
+              >
+                {(
+                  [
+                    ['realistic', 'REAL'],
+                    ['temperature', 'TEMP °C'],
+                    ['fouling', 'FOULING'],
+                  ] as const
+                ).map(([val, label], idx) => (
+                  <button
+                    key={val}
+                    type="button"
+                    onClick={() => setColorMode(val)}
+                    aria-pressed={colorMode === val}
+                    className={`focus-ring px-2.5 py-1 transition-colors ${idx > 0 ? 'border-l' : ''}`}
+                    style={{
+                      borderColor: C.glassBorder,
+                      backgroundColor: colorMode === val ? C.bgElevated : 'transparent',
+                      color: colorMode === val ? C.textPrimary : C.textSecondary,
+                    }}
+                  >
+                    {label}
+                  </button>
+                ))}
+              </div>
+
+              <button
+                type="button"
+                onClick={() => setOverlays((p) => ({ ...p, flowPath: !p.flowPath }))}
+                aria-pressed={overlays.flowPath}
+                className="glass focus-ring hover-band pointer-events-auto inline-flex items-center gap-1 rounded-full px-2.5 py-1 font-mono text-[9.5px] font-extrabold"
+                style={{
+                  color: overlays.flowPath ? C.accentPrimary : C.textSecondary,
+                  borderColor: overlays.flowPath ? C.accentPrimary : undefined,
+                }}
+              >
+                <Wind className="h-3 w-3" aria-hidden="true" />
+                FLOW
+              </button>
+
+              <button
+                type="button"
+                onClick={() => setOverlays((p) => ({ ...p, heatPath: !p.heatPath }))}
+                aria-pressed={overlays.heatPath}
+                className="glass focus-ring hover-band pointer-events-auto inline-flex items-center gap-1 rounded-full px-2.5 py-1 font-mono text-[9.5px] font-extrabold"
+                style={{
+                  color: overlays.heatPath ? C.accentPrimary : C.textSecondary,
+                  borderColor: overlays.heatPath ? C.accentPrimary : undefined,
+                }}
+              >
+                <Flame className="h-3 w-3" aria-hidden="true" />
+                HEAT
+              </button>
+
+              {focusedUnit !== 'overview' && (
+                <button
+                  type="button"
+                  onClick={() => handleFocusUnit('overview')}
+                  className="glass focus-ring hover-band pointer-events-auto inline-flex items-center gap-1 rounded-full px-2.5 py-1 font-mono text-[9.5px] font-extrabold"
+                  style={{ color: C.accentPrimary, borderColor: C.chipBorder }}
+                >
+                  <Layers className="h-3 w-3" aria-hidden="true" />
+                  FULL PLANT
+                </button>
+              )}
+            </div>
+          }
+        />
+
+        <PlantWorkbench
+          open={drawerOpen}
+          onClose={() => setDrawerOpen(false)}
+          mode={mode}
+          tab={workbenchTab}
+          onTabChange={setWorkbenchTab}
+          focusedUnit={focusedUnit}
+          onFocusUnit={handleFocusUnit}
+          input={input}
+          onInputChange={setInput}
+          result={result}
+          baselineInput={baselineInput}
+          onPinBaseline={() => setBaselineInput(structuredClone(input))}
+          onClearBaseline={() => setBaselineInput(null)}
+          onTriggerScenario={handleTriggerScenario}
+          onResetToBaseline={() => setInput(structuredClone(BASELINE_PLANT_INPUT))}
+          activeAutopsyId={activeAutopsyId}
+          onLoadAutopsyCase={handleLoadAutopsyCase}
+          onClearAutopsyCase={() => setActiveAutopsyId(null)}
+          revealedClueCount={activeAutopsyId ? revealedCluesByCase[activeAutopsyId] ?? 0 : 0}
+          onRevealAutopsyClue={(cid, n) =>
+            setRevealedCluesByCase((prev) => ({ ...prev, [cid]: n }))
+          }
+          autopsySolvedIds={autopsySolvedIds}
+          onMarkAutopsySolved={(cid) =>
+            setAutopsySolvedIds((prev) => (prev.includes(cid) ? prev : [...prev, cid]))
+          }
+          onAskGibbs={handleAskGibbs}
+        />
+
+        <ArenaBottomDock
+          drawerOpen={drawerOpen}
+          cameraPresets={plantPresets}
+          activePresetId={activePresetId}
+          onSelectPreset={handleSelectPreset}
+          copilotSlot={
+            <GibbsVoiceBar<PlantGibbsUiContext, PlantGibbsClientAction>
+              equipment="plant"
+              context={gibbsContext}
+              pendingPrompt={pendingGibbsPrompt}
+              onExecuteAction={handleExecuteGibbsAction}
+              onFocusPart={(partId) => {
+                if (partId === 'r100' || partId === 'e100' || partId === 't101' || partId === 'overview') {
+                  handleFocusUnit(partId);
+                }
+              }}
+              onOpenProvenance={() => {
+                setWorkbenchTab('sources');
+                setDrawerOpen(true);
+              }}
+              quickChipsByMode={PLANT_QUICK_CHIPS}
+              muted={voiceMuted}
+              onMutedChange={setVoiceMuted}
+            />
+          }
+        />
+      </main>
+
+      <FeedbackModal
+        isOpen={feedbackOpen}
+        onClose={() => setFeedbackOpen(false)}
+        equipmentTag="PLANT PG TRAIN"
+      />
+    </div>
+  );
+}

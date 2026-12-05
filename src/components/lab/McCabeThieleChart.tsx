@@ -2,7 +2,11 @@
 
 import { useState } from 'react';
 import { C } from '@/lib/design/tokens';
-import type { DistillationResult, McCabeThieleData } from '@/lib/distillation/schema';
+import type {
+  DistillationResult,
+  McCabeThieleData,
+  StaircaseStep,
+} from '@/lib/distillation/schema';
 import { colorComposition } from '@/lib/flowsheet/colormaps';
 
 const PAD = 34;
@@ -12,13 +16,13 @@ const PLOT = SIZE - PAD * 2;
 const sx = (x: number) => PAD + Math.max(0, Math.min(1, x)) * PLOT;
 const sy = (y: number) => SIZE - PAD - Math.max(0, Math.min(1, y)) * PLOT;
 
-function buildStaircasePath(mt: McCabeThieleData): string {
-  if (mt.staircase.length === 0) return '';
-  const cmds: string[] = [`M ${sx(mt.staircase[0].y).toFixed(1)} ${sy(mt.staircase[0].y).toFixed(1)}`];
-  for (let i = 0; i < mt.staircase.length; i++) {
-    const st = mt.staircase[i];
+function buildStaircaseFromSteps(steps: StaircaseStep[]): string {
+  if (steps.length === 0) return '';
+  const cmds: string[] = [`M ${sx(steps[0].y).toFixed(1)} ${sy(steps[0].y).toFixed(1)}`];
+  for (let i = 0; i < steps.length; i++) {
+    const st = steps[i];
     cmds.push(`L ${sx(st.x).toFixed(1)} ${sy(st.y).toFixed(1)}`);
-    if (i < mt.staircase.length - 1) {
+    if (i < steps.length - 1) {
       cmds.push(`L ${sx(st.x).toFixed(1)} ${sy(st.toNextY).toFixed(1)}`);
     } else {
       // Final vertical drop to bottoms xB on diagonal
@@ -26,6 +30,10 @@ function buildStaircasePath(mt: McCabeThieleData): string {
     }
   }
   return cmds.join(' ');
+}
+
+function buildStaircasePath(mt: McCabeThieleData): string {
+  return buildStaircaseFromSteps(mt.staircase);
 }
 
 export interface McCabeThieleChartProps {
@@ -50,6 +58,9 @@ export function McCabeThieleChart({
     .join(' ');
   const stairPath = buildStaircasePath(mt);
   const baseStairPath = baseMt ? buildStaircasePath(baseMt) : '';
+  const idealDegraded = Boolean(mt.idealStaircase && result.hydraulics.efficiencyDegraded);
+  const idealStairPath =
+    idealDegraded && mt.idealStaircase ? buildStaircaseFromSteps(mt.idealStaircase) : '';
 
   const selectedStageMatch = /^tray_(\d{2})$/.exec(selectedPartId ?? '');
   const activeStageNum =
@@ -76,11 +87,17 @@ export function McCabeThieleChart({
             Click any stage step to extract &amp; inspect that tray in 3D.
           </p>
         </div>
-        <div className="flex items-center gap-2 font-mono text-[10px]">
+        <div className="flex flex-wrap items-center gap-2 font-mono text-[10px]">
           <span className="inline-flex items-center gap-1" style={{ color: C.accentPrimary }}>
             <span className="h-2 w-2 rounded-full" style={{ backgroundColor: C.accentPrimary }} />
-            Active
+            Actual E={(result.hydraulics.effectiveEfficiency * 100).toFixed(0)}%
           </span>
+          {idealDegraded && (
+            <span className="inline-flex items-center gap-1" style={{ color: C.statusWarning }}>
+              <span className="h-0.5 w-3 border-b border-dashed" style={{ borderColor: C.statusWarning }} />
+              Ideal E=100%
+            </span>
+          )}
           {baseMt && (
             <span className="inline-flex items-center gap-1" style={{ color: C.textMuted }}>
               <span className="h-0.5 w-3 border-b border-dashed" style={{ borderColor: C.textMuted }} />
@@ -225,6 +242,18 @@ export function McCabeThieleChart({
             strokeWidth="1.8"
           />
 
+          {/* Ideal 100% Reference Staircase when hydraulic efficiency Ea < 1 */}
+          {idealStairPath && (
+            <path
+              d={idealStairPath}
+              fill="none"
+              stroke="var(--status-warning)"
+              strokeOpacity="0.65"
+              strokeWidth="1.15"
+              strokeDasharray="3 2.5"
+            />
+          )}
+
           {/* Active Stage Staircase */}
           <path d={stairPath} fill="none" stroke="var(--fs-ink)" strokeWidth="1.25" />
 
@@ -314,6 +343,21 @@ export function McCabeThieleChart({
               x={(activeStep.x * 100).toFixed(1)}% · y={(activeStep.y * 100).toFixed(1)}% ·{' '}
               {activeStep.tempC.toFixed(1)} °C
             </span>
+          </div>
+        )}
+
+        {/* Hydraulic Efficiency Penalty Summary */}
+        {idealDegraded && mt.idealXD !== undefined && (
+          <div
+            className="mt-1 rounded-lg border px-2.5 py-1 font-mono text-[10px]"
+            style={{
+              borderColor: 'rgba(180, 83, 9, 0.32)',
+              backgroundColor: 'rgba(180, 83, 9, 0.10)',
+              color: C.statusWarning,
+            }}
+          >
+            Hydraulic efficiency penalty (Ea = {(result.hydraulics.effectiveEfficiency * 100).toFixed(0)}%): ideal xD{' '}
+            {(mt.idealXD * 100).toFixed(1)}% → actual {(result.xD * 100).toFixed(1)}%
           </div>
         )}
       </div>

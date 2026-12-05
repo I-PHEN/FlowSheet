@@ -1,22 +1,27 @@
 'use client';
 
-import { useState } from 'react';
+import { useState, type ReactNode } from 'react';
 import {
   ChevronDown,
   Cpu,
+  Crosshair,
   Eye,
   Flame,
   GitCompareArrows,
   Layers,
+  Layers2,
   MessageSquare,
   RotateCcw,
   SlidersHorizontal,
+  Tag,
   Wind,
   X,
 } from 'lucide-react';
 import type { ArenaColorOption, ArenaTeardownConfig } from '@/lib/arena/types';
 import { C } from '@/lib/design/tokens';
+import type { SpatialTarget } from '@/lib/three/spatialRegistry';
 import type { ColorMode3D, ShellMode, StageOverlays3D } from '@/lib/three/types';
+import { PartsQuickJump } from './PartsQuickJump';
 
 const DEFAULT_COLOR_OPTIONS: ArenaColorOption[] = [
   { id: 'realistic', label: 'REAL' },
@@ -56,6 +61,10 @@ export interface ArenaPrincipleAidsBarProps {
   lowPower?: boolean;
   onToggleLowPower?: () => void;
   onOpenFeedback?: () => void;
+  spatialTargets?: SpatialTarget[];
+  selectedPartId?: string | null;
+  onSelectPart?: (partId: string) => void;
+  belowBarSlot?: ReactNode;
 }
 
 export function ArenaPrincipleAidsBar({
@@ -75,12 +84,57 @@ export function ArenaPrincipleAidsBar({
   lowPower = false,
   onToggleLowPower,
   onOpenFeedback,
+  spatialTargets,
+  selectedPartId = null,
+  onSelectPart,
+  belowBarSlot,
 }: ArenaPrincipleAidsBarProps) {
   const [teardownOpen, setTeardownOpen] = useState(false);
+  const [partsOpen, setPartsOpen] = useState(false);
+  const [partsHint, setPartsHint] = useState<string | null>(null);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const [mobilePartsOpen, setMobilePartsOpen] = useState(false);
 
-  const toggleOverlay = (key: 'flowPath' | 'heatPath' | 'isolate') => {
+  const toggleOverlay = (key: 'flowPath' | 'heatPath' | 'pidTags') => {
     onOverlaysChange({ ...overlays, [key]: !overlays[key] });
+  };
+
+  const handleToggleIsolate = (mobile = false) => {
+    if (!hasSelectedPart && !overlays.isolate) {
+      setPartsHint('Select any 3D part below to isolate it');
+      if (mobile) {
+        setMobilePartsOpen(true);
+      } else {
+        setTeardownOpen(false);
+        setPartsOpen(true);
+      }
+      return;
+    }
+    const nextIsolate = !overlays.isolate;
+    onOverlaysChange({
+      ...overlays,
+      isolate: nextIsolate,
+      ghost: nextIsolate ? false : overlays.ghost,
+    });
+  };
+
+  const handleToggleGhost = (mobile = false) => {
+    if (!hasSelectedPart && !overlays.ghost) {
+      setPartsHint('Select any 3D part below to ghost surrounding steel');
+      if (mobile) {
+        setMobilePartsOpen(true);
+      } else {
+        setTeardownOpen(false);
+        setPartsOpen(true);
+      }
+      return;
+    }
+    const nextGhost = !overlays.ghost;
+    onOverlaysChange({
+      ...overlays,
+      ghost: nextGhost,
+      isolate: nextGhost ? false : overlays.isolate,
+    });
   };
 
   const activeTeardownLabel =
@@ -90,7 +144,9 @@ export function ArenaPrincipleAidsBar({
 
   return (
     <div
-      className={`pointer-events-none absolute left-3 top-[56px] z-20 flex max-w-[calc(100vw-24px)] flex-col items-start gap-2 md:top-[58px] ${
+      className={`pointer-events-none absolute left-3 top-[56px] flex max-w-[calc(100vw-24px)] flex-col items-start gap-2 md:top-[58px] ${
+        partsOpen || teardownOpen || mobileMenuOpen ? 'z-[25]' : 'z-20'
+      } ${
         drawerOpen ? 'md:max-w-[calc(100vw-384px)] xl:max-w-[calc(100vw-404px)]' : ''
       }`}
     >
@@ -239,23 +295,102 @@ export function ArenaPrincipleAidsBar({
               <Flame className="h-3 w-3" aria-hidden="true" />
               HEAT
             </button>
-            {(hasSelectedPart || overlays.isolate) && (
+            <button
+              type="button"
+              onClick={() => handleToggleIsolate(true)}
+              aria-pressed={overlays.isolate}
+              title={
+                hasSelectedPart
+                  ? 'Isolate selected assembly'
+                  : 'Select any part first (or pick from PARTS) to isolate'
+              }
+              className={`focus-ring inline-flex items-center gap-1 rounded-full border px-2.5 py-1 font-mono text-[9.5px] font-extrabold ${
+                !hasSelectedPart && !overlays.isolate ? 'opacity-60' : ''
+              }`}
+              style={{
+                borderColor: overlays.isolate ? C.accentPrimary : C.glassBorder,
+                color: overlays.isolate ? C.accentPrimary : C.textSecondary,
+                backgroundColor: C.bgBase,
+              }}
+            >
+              <Eye className="h-3 w-3" aria-hidden="true" />
+              ISOLATE
+            </button>
+            <button
+              type="button"
+              onClick={() => handleToggleGhost(true)}
+              aria-pressed={Boolean(overlays.ghost)}
+              title={
+                hasSelectedPart
+                  ? 'Ghost non-focused steel around selected part'
+                  : 'Select any part first to ghost surrounding steel'
+              }
+              className={`focus-ring inline-flex items-center gap-1 rounded-full border px-2.5 py-1 font-mono text-[9.5px] font-extrabold ${
+                !hasSelectedPart && !overlays.ghost ? 'opacity-60' : ''
+              }`}
+              style={{
+                borderColor: overlays.ghost ? C.accentPrimary : C.glassBorder,
+                color: overlays.ghost ? C.accentPrimary : C.textSecondary,
+                backgroundColor: C.bgBase,
+              }}
+            >
+              <Layers2 className="h-3 w-3" aria-hidden="true" />
+              GHOST
+            </button>
+            <button
+              type="button"
+              onClick={() => toggleOverlay('pidTags')}
+              aria-pressed={Boolean(overlays.pidTags)}
+              title="Toggle top-level P&ID unit badges"
+              className="focus-ring inline-flex items-center gap-1 rounded-full border px-2.5 py-1 font-mono text-[9.5px] font-extrabold"
+              style={{
+                borderColor: overlays.pidTags ? C.accentPrimary : C.glassBorder,
+                color: overlays.pidTags ? C.accentPrimary : C.textSecondary,
+                backgroundColor: C.bgBase,
+              }}
+            >
+              <Tag className="h-3 w-3" aria-hidden="true" />
+              TAGS
+            </button>
+            {spatialTargets && spatialTargets.length > 0 && onSelectPart && (
               <button
                 type="button"
-                onClick={() => toggleOverlay('isolate')}
-                aria-pressed={overlays.isolate}
+                onClick={() => {
+                  setPartsHint(null);
+                  setMobilePartsOpen((v) => !v);
+                }}
+                aria-expanded={mobilePartsOpen}
                 className="focus-ring inline-flex items-center gap-1 rounded-full border px-2.5 py-1 font-mono text-[9.5px] font-extrabold"
                 style={{
-                  borderColor: overlays.isolate ? C.accentPrimary : C.glassBorder,
-                  color: overlays.isolate ? C.accentPrimary : C.textSecondary,
+                  borderColor: mobilePartsOpen ? C.accentPrimary : C.glassBorder,
+                  color: mobilePartsOpen ? C.accentPrimary : C.textSecondary,
                   backgroundColor: C.bgBase,
                 }}
               >
-                <Eye className="h-3 w-3" aria-hidden="true" />
-                ISOLATE
+                <Crosshair className="h-3 w-3" aria-hidden="true" />
+                PARTS
               </button>
             )}
           </div>
+
+          {mobilePartsOpen && spatialTargets && spatialTargets.length > 0 && onSelectPart && (
+            <PartsQuickJump
+              compact
+              targets={spatialTargets}
+              selectedPartId={selectedPartId}
+              hintMessage={partsHint}
+              onSelectPart={(pid) => {
+                setPartsHint(null);
+                onSelectPart(pid);
+                setMobilePartsOpen(false);
+                setMobileMenuOpen(false);
+              }}
+              onClose={() => {
+                setPartsHint(null);
+                setMobilePartsOpen(false);
+              }}
+            />
+          )}
 
           <div>
             <div className="flex items-baseline justify-between text-[10.5px]">
@@ -408,27 +543,91 @@ export function ArenaPrincipleAidsBar({
           HEAT
         </button>
 
-        {(hasSelectedPart || overlays.isolate) && (
+        <button
+          type="button"
+          onClick={() => handleToggleIsolate(false)}
+          aria-pressed={overlays.isolate}
+          title={
+            hasSelectedPart
+              ? 'Isolate selected assembly'
+              : 'Select any 3D part first (or pick from PARTS) to isolate'
+          }
+          className={`glass focus-ring hover-band pointer-events-auto inline-flex items-center gap-1 rounded-full px-2.5 py-1 font-mono text-[9.5px] font-extrabold tracking-[0.08em] ${
+            !hasSelectedPart && !overlays.isolate ? 'opacity-60' : ''
+          }`}
+          style={{
+            color: overlays.isolate ? C.accentPrimary : C.textSecondary,
+            borderColor: overlays.isolate ? C.accentPrimary : undefined,
+          }}
+        >
+          <Eye className="h-3 w-3" aria-hidden="true" />
+          ISOLATE
+        </button>
+
+        <button
+          type="button"
+          onClick={() => handleToggleGhost(false)}
+          aria-pressed={Boolean(overlays.ghost)}
+          title={
+            hasSelectedPart
+              ? 'Ghost surrounding steel around selected part'
+              : 'Select any 3D part first to ghost surrounding steel'
+          }
+          className={`glass focus-ring hover-band pointer-events-auto inline-flex items-center gap-1 rounded-full px-2.5 py-1 font-mono text-[9.5px] font-extrabold tracking-[0.08em] ${
+            !hasSelectedPart && !overlays.ghost ? 'opacity-60' : ''
+          }`}
+          style={{
+            color: overlays.ghost ? C.accentPrimary : C.textSecondary,
+            borderColor: overlays.ghost ? C.accentPrimary : undefined,
+          }}
+        >
+          <Layers2 className="h-3 w-3" aria-hidden="true" />
+          GHOST
+        </button>
+
+        <button
+          type="button"
+          onClick={() => toggleOverlay('pidTags')}
+          aria-pressed={Boolean(overlays.pidTags)}
+          title="Toggle top-level P&ID unit pills"
+          className="glass focus-ring hover-band pointer-events-auto inline-flex items-center gap-1 rounded-full px-2.5 py-1 font-mono text-[9.5px] font-extrabold tracking-[0.08em]"
+          style={{
+            color: overlays.pidTags ? C.accentPrimary : C.textSecondary,
+            borderColor: overlays.pidTags ? C.accentPrimary : undefined,
+          }}
+        >
+          <Tag className="h-3 w-3" aria-hidden="true" />
+          TAGS
+        </button>
+
+        {spatialTargets && spatialTargets.length > 0 && onSelectPart && (
           <button
             type="button"
-            onClick={() => toggleOverlay('isolate')}
-            aria-pressed={overlays.isolate}
-            title="Isolate selected assembly"
+            onClick={() => {
+              setTeardownOpen(false);
+              setPartsHint(null);
+              setPartsOpen((v) => !v);
+            }}
+            aria-expanded={partsOpen}
+            title="Jump to any vessel, valve, pump, gauge, or tray"
             className="glass focus-ring hover-band pointer-events-auto inline-flex items-center gap-1 rounded-full px-2.5 py-1 font-mono text-[9.5px] font-extrabold tracking-[0.08em]"
             style={{
-              color: overlays.isolate ? C.accentPrimary : C.textSecondary,
-              borderColor: overlays.isolate ? C.accentPrimary : undefined,
+              color: partsOpen ? C.accentPrimary : C.textSecondary,
+              borderColor: partsOpen ? C.accentPrimary : undefined,
             }}
           >
-            <Eye className="h-3 w-3" aria-hidden="true" />
-            ISOLATE
+            <Crosshair className="h-3 w-3" aria-hidden="true" />
+            PARTS
           </button>
         )}
 
         {/* CAD Teardown Popover Trigger */}
         <button
           type="button"
-          onClick={() => setTeardownOpen((v) => !v)}
+          onClick={() => {
+            setPartsOpen(false);
+            setTeardownOpen((v) => !v);
+          }}
           aria-pressed={teardownOpen || overlays.explode > 0.01}
           className="glass focus-ring hover-band pointer-events-auto inline-flex items-center gap-1 rounded-full px-2.5 py-1 font-mono text-[9.5px] font-extrabold tracking-[0.08em]"
           style={{
@@ -457,6 +656,25 @@ export function ArenaPrincipleAidsBar({
           </button>
         )}
       </div>
+
+      {/* Expandable P&ID Parts Quick-Jump Drawer (Desktop) */}
+      {partsOpen && spatialTargets && spatialTargets.length > 0 && onSelectPart && (
+        <div className="hidden md:block">
+          <PartsQuickJump
+            targets={spatialTargets}
+            selectedPartId={selectedPartId}
+            hintMessage={partsHint}
+            onSelectPart={(pid) => {
+              setPartsHint(null);
+              onSelectPart(pid);
+            }}
+            onClose={() => {
+              setPartsHint(null);
+              setPartsOpen(false);
+            }}
+          />
+        </div>
+      )}
 
       {/* Expandable Zero-Lag CAD Teardown Drawer (Desktop) */}
       {teardownOpen && (
@@ -523,6 +741,8 @@ export function ArenaPrincipleAidsBar({
           </div>
         </div>
       )}
+
+      {belowBarSlot}
     </div>
   );
 }

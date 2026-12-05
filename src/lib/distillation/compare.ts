@@ -1,8 +1,9 @@
-import type {
-  CompareResult,
-  DistillationInput,
-  InputDelta,
-  StageDelta,
+import {
+  DEFAULT_TRAY_DESIGN,
+  type CompareResult,
+  type DistillationInput,
+  type InputDelta,
+  type StageDelta,
 } from './schema';
 import { solveDistillation } from './solver';
 
@@ -15,6 +16,10 @@ const INPUT_META: Array<{ field: keyof DistillationInput; label: string; unit: s
   { field: 'refluxRatio', label: 'Reflux ratio R', unit: 'L/D' },
   { field: 'stages', label: 'Equilibrium stages N', unit: 'stages' },
   { field: 'feedStage', label: 'Feed tray', unit: 'from top' },
+  { field: 'columnDiameterM', label: 'Column diameter Dc', unit: 'm' },
+  { field: 'traySpacingM', label: 'Tray spacing Ts', unit: 'm' },
+  { field: 'weirHeightM', label: 'Weir height hw', unit: 'm' },
+  { field: 'holeAreaFrac', label: 'Hole area Ah/Aa', unit: 'frac' },
 ];
 
 export const SPEC_MIN_XD = 0.95;
@@ -29,8 +34,12 @@ export function compareDistillationRuns(
 
   const changedInputs: InputDelta[] = [];
   for (const meta of INPUT_META) {
-    const bVal = baseline.inputs[meta.field];
-    const cVal = current.inputs[meta.field];
+    const defaultVal =
+      meta.field in DEFAULT_TRAY_DESIGN
+        ? DEFAULT_TRAY_DESIGN[meta.field as keyof typeof DEFAULT_TRAY_DESIGN]
+        : 0;
+    const bVal = baseline.inputs[meta.field] ?? defaultVal;
+    const cVal = current.inputs[meta.field] ?? defaultVal;
     if (Math.abs(cVal - bVal) > 1e-9) {
       changedInputs.push({
         field: meta.field,
@@ -72,6 +81,11 @@ export function compareDistillationRuns(
     deltaQ: current.q - baseline.q,
     deltaRmin: current.Rmin - baseline.Rmin,
     deltaAnnualUtilityK: current.utilities.annualUtilityK - baseline.utilities.annualUtilityK,
+    deltaFloodFrac:
+      Math.max(current.hydraulics.maxJetFloodFrac, current.hydraulics.maxDowncomerBackupFrac) -
+      Math.max(baseline.hydraulics.maxJetFloodFrac, baseline.hydraulics.maxDowncomerBackupFrac),
+    deltaColumnDeltaPBar: current.hydraulics.columnDeltaPBar - baseline.hydraulics.columnDeltaPBar,
+    deltaEfficiency: current.hydraulics.effectiveEfficiency - baseline.hydraulics.effectiveEfficiency,
     stageDeltas,
     specStatus: {
       xDTarget: SPEC_MIN_XD,

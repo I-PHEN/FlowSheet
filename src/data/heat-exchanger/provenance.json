@@ -1,0 +1,66 @@
+{
+  "entries": [
+    {
+      "id": "eps_ntu_lmtd",
+      "label": "ε–NTU & Bowman LMTD Ft Correction",
+      "category": "Thermodynamics",
+      "citation": "Kays, W. M., & London, A. L. (1984). Compact Heat Exchangers (3rd ed.), McGraw-Hill; Bowman, R. A., Mueller, A. C., & Nagle, W. M. (1940), Trans. ASME 62.",
+      "equation": "Q = U·A·Ft·ΔTlm ; ε₁₋₂ = 2 / [1 + Cr + √(1+Cr²)·coth(NTU·√(1+Cr²)/2)]",
+      "scope": "Exact steady-state energy transfer for 1-pass counter/co-current and 1-shell-pass / 2-tube-pass TEMA-E geometries."
+    },
+    {
+      "id": "bell_delaware",
+      "label": "Bell–Delaware Shell-Side Method",
+      "category": "Correlation",
+      "citation": "Bell, K. J. (1963), Univ. of Delaware Eng. Exp. Station Bull. 5; Taborek, J. (1998), Heat Exchanger Design Handbook / Wolverine Data Book.",
+      "equation": "ho = hi_ideal · Jc · Jl · Jb · Jr · Js ; ΔPs = (Nb-1)·ΔPc·Rb·Rl + Nb·ΔPw·Rl + 2·ΔPend + ΔPnozzles",
+      "scope": "Single-phase shell-side cross-flow and ΔP across 30° triangular bundles with segmental baffles, baffle-cut configuration (Jc), leakage (Jl), and bundle bypass (Jb)."
+    },
+    {
+      "id": "gnielinski_tube",
+      "label": "Gnielinski & Petukhov Tube-Side Convection",
+      "category": "Correlation",
+      "citation": "Gnielinski, V. (1976), Int. Chem. Eng. 16(2), 359–368; Hausen laminar entrance blend.",
+      "equation": "Nu = [(f/8)(Re - 1000)Pr / (1 + 12.7√(f/8)(Pr^(2/3) - 1))]·[1 + (di/L)^(2/3)]",
+      "scope": "Smooth copper tubes (C12200) across laminar-transition blend and turbulent Re ∈ [2300, 5×10⁶]."
+    },
+    {
+      "id": "darcy_weisbach",
+      "label": "Darcy–Weisbach & Header Loss Model",
+      "category": "Correlation",
+      "citation": "Idelchik, I. E., Handbook of Hydraulic Resistance; TEMA Standards Section RGP-RCB-7.",
+      "equation": "ΔPt = [np·f·(L/di) + 4·np] · (ρ·v_t² / 2)",
+      "scope": "Multi-pass tube-side friction loss plus pass-partition U-turn losses; velocity v_t scales inversely with un-plugged tube count."
+    },
+    {
+      "id": "tema_fouling",
+      "label": "TEMA Resistance Network & Fouling Factors",
+      "category": "Standard",
+      "citation": "Standards of the Tubular Exchanger Manufacturers Association (TEMA, 10th ed.), Section RGP-T2.4 & Class R Design.",
+      "equation": "1/Uo = 1/ho + (do·ln(do/di))/(2·kw) + Rf + do/(di·hi)",
+      "scope": "Overall outside-area heat transfer coefficient incorporating mineral/biofouling thermal resistance Rf."
+    },
+    {
+      "id": "tema_aes",
+      "label": "TEMA-AES Mechanical & Pull-Through Standard",
+      "category": "Maintenance",
+      "citation": "TEMA Standards (10th ed.), Nomenclature A (Channel Bonnet), E (One-Pass Shell), S (Pull-Through Floating Head).",
+      "equation": "L_bc = L / (N_b + 1),  d_o = 19.05 mm on 25.4 mm 30° triangular pitch",
+      "scope": "1:1 mechanical bundle anatomy enabling full tube-bundle extraction, bolted front pass partition, and mechanical hydro-blasting."
+    },
+    {
+      "id": "perry_properties",
+      "label": "Perry's / NIST Liquid Fluid Properties",
+      "category": "Properties",
+      "citation": "Green, D. W., & Southard, M. Z., Perry's Chemical Engineers' Handbook (9th ed.); NIST Chemistry WebBook.",
+      "equation": "μ(T) = A·exp(B/T),  ρ(T), Cp(T), k(T) evaluated at stream bulk mean temperatures",
+      "scope": "Single-phase pressurized liquid toluene (4.0 bar, 20–165 °C) and cooling water (3.5 bar, 5–95 °C)."
+    }
+  ],
+  "modelBoundaries": [
+    "Single-phase pressurized liquids only (no shell-side boiling, condensation, or nucleate vapor generation).",
+    "Steady-state 1D axial temperature integration along shell length z ∈ [0, L] (no 3D local CFD vortex resolving).",
+    "Uniform fouling resistance Rf applied evenly across active tube heat-transfer area (localized hot-spot maldistribution neglected).",
+    "Fixed TEMA-AES C12200 copper bundle geometry (Ds = 368 mm, 128 tubes, 19.05 mm OD × 4.0 m) matching the 1:1 3D CAD rig."
+  ]
+}

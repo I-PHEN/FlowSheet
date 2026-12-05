@@ -1,6 +1,7 @@
 'use client';
 
 import { ArrowUpRight, Box, EyeOff, Maximize2, Sparkles, X } from 'lucide-react';
+import { EquationBlock, MathText } from '@/components/ui/MathText';
 import { C } from '@/lib/design/tokens';
 import type { ComponentRecord } from '@/lib/distillation/schema';
 import { TIER_STYLE } from './LabTypes';
@@ -18,6 +19,16 @@ const TELEMETRY_LABELS: Record<string, string> = {
   Nmin: 'Fenske Nmin',
   topPressureBar: 'Top P (bar)',
   bottomPressureBar: 'Bot P (bar)',
+  feedPressureBar: 'Column Top P (bar)',
+  dischargePressureBar: 'Discharge P (bar)',
+  columnDeltaPBar: 'Column ΔP (bar)',
+  maxFloodPct: 'Max Flood (%)',
+  effectiveEfficiencyPct: 'Eff. Ea (%)',
+  hydraulicRegime: 'Regime',
+  trayDeltaPMbar: 'Tray ΔP (mbar)',
+  sectionFloodPct: 'Sec Flood (%)',
+  sectionWeepRatio: 'Weep Ratio',
+  stageEfficiencyPct: 'Stage Ea (%)',
   feedFlowKmolH: 'Feed (kmol/h)',
   zFeedPct: 'Feed C6H6 (%)',
   feedTempC: 'Feed T (°C)',
@@ -31,12 +42,16 @@ const TELEMETRY_LABELS: Record<string, string> = {
   refluxRatio: 'Reflux R',
   Rmin: 'Rmin',
   distillateKmolH: 'Distillate D',
+  distillateSplitDF: 'Split D/F',
+  distillateTpd: 'Distillate (t/d)',
   refluxKmolH: 'Reflux L',
   distillateBenzenePct: 'Distillate xD (%)',
   reboilerDutyMW: 'Qr (MW)',
   boilupVaporKmolH: 'Boilup V̄',
+  boilupRatio: 'Boilup V̄/B',
   strippingLiquidKmolH: 'Liquid L̄',
   bottomsKmolH: 'Bottoms B',
+  bottomsTpd: 'Bottoms (t/d)',
   bottomsBenzenePct: 'Bottoms xB (%)',
   reboilerTempC: 'Reboiler T (°C)',
   steamCostPerHrUsd: 'Steam ($/h)',
@@ -91,9 +106,10 @@ export function ComponentInspector({
           </button>
         </div>
         <p className="mt-2 text-[12px] leading-relaxed" style={{ color: C.textSecondary }}>
-          Click any individual sieve tray (<code className="font-mono">tray_01..tray_N</code>) to
-          slide it out of the shell, or click the feed nozzle, overhead condenser, reflux drum, or
-          kettle reboiler to view live Peng–Robinson telemetry and equations.
+          Click any sieve tray (<code className="font-mono">tray_01..tray_N</code>), valve, pump,
+          pressure gauge, sight glass, or vessel on stage — or use the{' '}
+          <strong style={{ color: C.textPrimary }}>PARTS</strong> quick-jump menu — to frame it
+          up close with live Peng–Robinson telemetry and equations.
         </p>
       </aside>
     );
@@ -128,10 +144,10 @@ export function ComponentInspector({
       </div>
 
       <p className="mt-2 text-[12.5px] font-medium leading-snug" style={{ color: C.textPrimary }}>
-        {record.summary}
+        <MathText text={record.summary} />
       </p>
       <p className="mt-1.5 text-[11.5px] leading-relaxed" style={{ color: C.textSecondary }}>
-        {record.detail}
+        <MathText text={record.detail} />
       </p>
 
       {/* Live Telemetry */}
@@ -144,7 +160,7 @@ export function ComponentInspector({
               style={{ borderColor: C.glassBorder, backgroundColor: C.bgBase }}
             >
               <div className="text-[10px]" style={{ color: C.textMuted }}>
-                {TELEMETRY_LABELS[k] ?? k}
+                <MathText text={TELEMETRY_LABELS[k] ?? k} />
               </div>
               <div className="font-mono text-[11.5px] font-bold" style={{ color: C.textPrimary }}>
                 {String(v)}
@@ -156,12 +172,7 @@ export function ComponentInspector({
 
       {/* Governing Equation */}
       {record.equation && (
-        <div
-          className="mt-2.5 rounded-xl border px-2.5 py-1.5 font-mono text-[10.5px] font-bold"
-          style={{ backgroundColor: C.bgBase, borderColor: C.glassBorder, color: C.textPrimary }}
-        >
-          {record.equation}
-        </div>
+        <EquationBlock equation={record.equation} label="Governing Equation" compact className="mt-2.5" />
       )}
 
       {/* 3-Tier Provenance Badges */}

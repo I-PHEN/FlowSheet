@@ -15,6 +15,7 @@ import {
 import { createPortal } from 'react-dom';
 import dynamic from 'next/dynamic';
 import type { ModelStageProps } from '@/components/three/ModelStage';
+import type { SpatialTarget } from '@/lib/three/spatialRegistry';
 import { DISTILLATION_MODEL_ENTRY } from '@/lib/three/types';
 
 const ModelStage = dynamic(() => import('@/components/three/ModelStage'), {
@@ -38,6 +39,25 @@ const INITIAL_STAGE_PROPS: ModelStageProps = {
   paused: true,
 };
 
+function areSpatialTargetsEqual(
+  a?: SpatialTarget | null,
+  b?: SpatialTarget | null,
+): boolean {
+  if (a === b) return true;
+  if (!a || !b) return false;
+  return (
+    a.id === b.id &&
+    a.tag === b.tag &&
+    a.title === b.title &&
+    a.anchor[0] === b.anchor[0] &&
+    a.anchor[1] === b.anchor[1] &&
+    a.anchor[2] === b.anchor[2] &&
+    a.calloutOffset[0] === b.calloutOffset[0] &&
+    a.calloutOffset[1] === b.calloutOffset[1] &&
+    a.calloutOffset[2] === b.calloutOffset[2]
+  );
+}
+
 function areStagePropsEqual(a: ModelStageProps, b: ModelStageProps): boolean {
   if (
     a.model !== b.model ||
@@ -45,6 +65,9 @@ function areStagePropsEqual(a: ModelStageProps, b: ModelStageProps): boolean {
     a.shellMode !== b.shellMode ||
     a.colorMode !== b.colorMode ||
     a.distillState !== b.distillState ||
+    a.hxState !== b.hxState ||
+    a.cstrState !== b.cstrState ||
+    a.plantState !== b.plantState ||
     a.trayExtractEnabled !== b.trayExtractEnabled ||
     a.lowPower !== b.lowPower ||
     a.preview !== b.preview ||
@@ -55,8 +78,13 @@ function areStagePropsEqual(a: ModelStageProps, b: ModelStageProps): boolean {
     a.focusNonce !== b.focusNonce ||
     a.selectedPartId !== b.selectedPartId ||
     a.highlightedPartId !== b.highlightedPartId ||
+    a.useTargetCamera !== b.useTargetCamera ||
+    a.spatialTargets !== b.spatialTargets ||
+    a.calloutTelemetry !== b.calloutTelemetry ||
+    !areSpatialTargetsEqual(a.focusTarget, b.focusTarget) ||
     a.spin !== b.spin ||
-    a.drawerOffsetPx !== b.drawerOffsetPx
+    a.drawerOffsetPx !== b.drawerOffsetPx ||
+    Boolean(a.cinemaMode) !== Boolean(b.cinemaMode)
   ) {
     return false;
   }
@@ -67,6 +95,8 @@ function areStagePropsEqual(a: ModelStageProps, b: ModelStageProps): boolean {
     a.overlays.flowPath === b.overlays.flowPath &&
     a.overlays.heatPath === b.overlays.heatPath &&
     a.overlays.isolate === b.overlays.isolate &&
+    Boolean(a.overlays.ghost) === Boolean(b.overlays.ghost) &&
+    Boolean(a.overlays.pidTags) === Boolean(b.overlays.pidTags) &&
     a.overlays.explode === b.overlays.explode
   );
 }
@@ -81,6 +111,12 @@ export function PersistentStageProvider({ children }: { children: ReactNode }) {
   const activeSlotIdRef = useRef<string | null>(null);
   const onReadyCallbackRef = useRef<(() => void) | undefined>(undefined);
   const onPartSelectCallbackRef = useRef<((partId: string | null) => void) | undefined>(undefined);
+  const onToggleGhostCallbackRef = useRef<(() => void) | undefined>(undefined);
+  const onToggleIsolateCallbackRef = useRef<(() => void) | undefined>(undefined);
+  const onAskGibbsCallbackRef = useRef<((prompt: string) => void) | undefined>(undefined);
+  const onPlantFocusUnitCallbackRef = useRef<
+    ((unit: 'overview' | 'r100' | 'e100' | 't101') => void) | undefined
+  >(undefined);
 
   const [portalTarget, setPortalTarget] = useState<HTMLDivElement | null>(null);
   const [isParked, setIsParked] = useState(true);
@@ -100,14 +136,22 @@ export function PersistentStageProvider({ children }: { children: ReactNode }) {
     return hostElRef.current;
   }, []);
 
+  const syncCallbacks = (props: ModelStageProps) => {
+    onReadyCallbackRef.current = props.onReady;
+    onPartSelectCallbackRef.current = props.onPartSelect;
+    onToggleGhostCallbackRef.current = props.onToggleGhost;
+    onToggleIsolateCallbackRef.current = props.onToggleIsolate;
+    onAskGibbsCallbackRef.current = props.onAskGibbs;
+    onPlantFocusUnitCallbackRef.current = props.onPlantFocusUnit;
+  };
+
   const mountSlot = useCallback(
     (slotId: string, container: HTMLDivElement, props: ModelStageProps) => {
       const el = ensureHost();
       if (!el) return;
 
       activeSlotIdRef.current = slotId;
-      onReadyCallbackRef.current = props.onReady;
-      onPartSelectCallbackRef.current = props.onPartSelect;
+      syncCallbacks(props);
 
       if (el.parentElement !== container) {
         container.appendChild(el);
@@ -132,8 +176,7 @@ export function PersistentStageProvider({ children }: { children: ReactNode }) {
 
   const updateSlotProps = useCallback((slotId: string, props: ModelStageProps) => {
     if (activeSlotIdRef.current !== slotId) return;
-    onReadyCallbackRef.current = props.onReady;
-    onPartSelectCallbackRef.current = props.onPartSelect;
+    syncCallbacks(props);
     queueMicrotask(() => {
       if (activeSlotIdRef.current !== slotId) return;
       setActiveProps(props);
@@ -166,6 +209,25 @@ export function PersistentStageProvider({ children }: { children: ReactNode }) {
     onPartSelectCallbackRef.current?.(partId);
   }, []);
 
+  const handleToggleGhost = useCallback(() => {
+    onToggleGhostCallbackRef.current?.();
+  }, []);
+
+  const handleToggleIsolate = useCallback(() => {
+    onToggleIsolateCallbackRef.current?.();
+  }, []);
+
+  const handleAskGibbs = useCallback((prompt: string) => {
+    onAskGibbsCallbackRef.current?.(prompt);
+  }, []);
+
+  const handlePlantFocusUnit = useCallback(
+    (unit: 'overview' | 'r100' | 'e100' | 't101') => {
+      onPlantFocusUnitCallbackRef.current?.(unit);
+    },
+    [],
+  );
+
   const actionsValue = useMemo<PersistentStageActionsValue>(
     () => ({
       mountSlot,
@@ -196,6 +258,10 @@ export function PersistentStageProvider({ children }: { children: ReactNode }) {
             paused={isParked || Boolean(activeProps.paused)}
             onReady={handleStageReady}
             onPartSelect={handlePartSelect}
+            onToggleGhost={handleToggleGhost}
+            onToggleIsolate={handleToggleIsolate}
+            onAskGibbs={handleAskGibbs}
+            onPlantFocusUnit={handlePlantFocusUnit}
           />,
           portalTarget,
         )}
@@ -215,11 +281,26 @@ export function PersistentStageViewport(props: ModelStageProps) {
   const lastSentPropsRef = useRef<ModelStageProps | null>(null);
   const onReadyRef = useRef(props.onReady);
   const onPartSelectRef = useRef(props.onPartSelect);
+  const onToggleGhostRef = useRef(props.onToggleGhost);
+  const onToggleIsolateRef = useRef(props.onToggleIsolate);
+  const onAskGibbsRef = useRef(props.onAskGibbs);
+  const onPlantFocusUnitRef = useRef(props.onPlantFocusUnit);
 
   useEffect(() => {
     onReadyRef.current = props.onReady;
     onPartSelectRef.current = props.onPartSelect;
-  }, [props.onReady, props.onPartSelect]);
+    onToggleGhostRef.current = props.onToggleGhost;
+    onToggleIsolateRef.current = props.onToggleIsolate;
+    onAskGibbsRef.current = props.onAskGibbs;
+    onPlantFocusUnitRef.current = props.onPlantFocusUnit;
+  }, [
+    props.onReady,
+    props.onPartSelect,
+    props.onToggleGhost,
+    props.onToggleIsolate,
+    props.onAskGibbs,
+    props.onPlantFocusUnit,
+  ]);
 
   const stableOnReady = useCallback(() => {
     onReadyRef.current?.();
@@ -229,6 +310,25 @@ export function PersistentStageViewport(props: ModelStageProps) {
     onPartSelectRef.current?.(partId);
   }, []);
 
+  const stableOnToggleGhost = useCallback(() => {
+    onToggleGhostRef.current?.();
+  }, []);
+
+  const stableOnToggleIsolate = useCallback(() => {
+    onToggleIsolateRef.current?.();
+  }, []);
+
+  const stableOnAskGibbs = useCallback((prompt: string) => {
+    onAskGibbsRef.current?.(prompt);
+  }, []);
+
+  const stableOnPlantFocusUnit = useCallback(
+    (unit: 'overview' | 'r100' | 'e100' | 't101') => {
+      onPlantFocusUnitRef.current?.(unit);
+    },
+    [],
+  );
+
   useLayoutEffect(() => {
     const el = containerRef.current;
     if (!actions || !el) return;
@@ -236,6 +336,10 @@ export function PersistentStageViewport(props: ModelStageProps) {
       ...propsRef.current,
       onReady: stableOnReady,
       onPartSelect: stableOnPartSelect,
+      onToggleGhost: stableOnToggleGhost,
+      onToggleIsolate: stableOnToggleIsolate,
+      onAskGibbs: stableOnAskGibbs,
+      onPlantFocusUnit: stableOnPlantFocusUnit,
     };
     lastSentPropsRef.current = initialWrapped;
     actions.mountSlot(slotId, el, initialWrapped);
@@ -243,7 +347,16 @@ export function PersistentStageViewport(props: ModelStageProps) {
       lastSentPropsRef.current = null;
       actions.unmountSlot(slotId);
     };
-  }, [actions, slotId, stableOnReady, stableOnPartSelect]);
+  }, [
+    actions,
+    slotId,
+    stableOnReady,
+    stableOnPartSelect,
+    stableOnToggleGhost,
+    stableOnToggleIsolate,
+    stableOnAskGibbs,
+    stableOnPlantFocusUnit,
+  ]);
 
   useEffect(() => {
     propsRef.current = props;
@@ -252,6 +365,10 @@ export function PersistentStageViewport(props: ModelStageProps) {
       ...props,
       onReady: stableOnReady,
       onPartSelect: stableOnPartSelect,
+      onToggleGhost: stableOnToggleGhost,
+      onToggleIsolate: stableOnToggleIsolate,
+      onAskGibbs: stableOnAskGibbs,
+      onPlantFocusUnit: stableOnPlantFocusUnit,
     };
     const prev = lastSentPropsRef.current;
     if (prev && areStagePropsEqual(prev, wrapped)) {

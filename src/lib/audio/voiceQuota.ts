@@ -1,6 +1,6 @@
-export const MAX_VOICE_TURNS_PER_DAY = 8;
+export const MAX_VOICE_TURNS_PER_DAY = 12;
 export const MAX_TUTOR_TURNS_PER_DAY = 15;
-export const MAX_HD_TTS_PER_DAY = 5;
+export const MAX_HD_TTS_PER_DAY = 24;
 export const MAX_LIVE_CONSECUTIVE_TURNS = 3;
 export const MAX_LIVE_DURATION_MS = 90_000;
 
@@ -34,11 +34,21 @@ const SSR_SNAPSHOT: GibbsQuotaSnapshot = {
   resetAt: 0,
 };
 
+const EMPTY_STATE: StoredQuotaState = {
+  voiceUsed: 0,
+  tutorUsed: 0,
+  hdUsed: 0,
+  resetAt: 0,
+};
+
 let memoryState: StoredQuotaState | null = null;
 let cachedSnapshot: GibbsQuotaSnapshot = SSR_SNAPSHOT;
 const listeners = new Set<() => void>();
 
-function freshState(now = Date.now()): StoredQuotaState {
+function ensureActiveWindow(state: StoredQuotaState, now = Date.now()): StoredQuotaState {
+  if (state.resetAt > now) {
+    return state;
+  }
   return {
     voiceUsed: 0,
     tutorUsed: 0,
@@ -61,7 +71,7 @@ function toSnapshot(state: StoredQuotaState): GibbsQuotaSnapshot {
 
 function readRawState(now = Date.now()): StoredQuotaState {
   if (typeof window === 'undefined') {
-    return freshState(now);
+    return EMPTY_STATE;
   }
   try {
     const raw = window.localStorage.getItem(STORAGE_KEY);
@@ -69,10 +79,14 @@ function readRawState(now = Date.now()): StoredQuotaState {
       const parsed = JSON.parse(raw) as Partial<StoredQuotaState>;
       if (
         typeof parsed.resetAt === 'number' &&
+        Number.isFinite(parsed.resetAt) &&
         parsed.resetAt > now &&
         typeof parsed.voiceUsed === 'number' &&
+        Number.isFinite(parsed.voiceUsed) &&
         typeof parsed.tutorUsed === 'number' &&
-        typeof parsed.hdUsed === 'number'
+        Number.isFinite(parsed.tutorUsed) &&
+        typeof parsed.hdUsed === 'number' &&
+        Number.isFinite(parsed.hdUsed)
       ) {
         return {
           voiceUsed: Math.max(0, Math.floor(parsed.voiceUsed)),
@@ -83,11 +97,9 @@ function readRawState(now = Date.now()): StoredQuotaState {
       }
     }
   } catch {
-    if (memoryState && memoryState.resetAt > now) {
-      return memoryState;
-    }
+    // Fall back to in-memory state or idle snapshot when storage is unavailable
   }
-  return memoryState && memoryState.resetAt > now ? memoryState : freshState(now);
+  return memoryState && memoryState.resetAt > now ? memoryState : EMPTY_STATE;
 }
 
 function writeRawState(state: StoredQuotaState): GibbsQuotaSnapshot {
@@ -107,6 +119,15 @@ function writeRawState(state: StoredQuotaState): GibbsQuotaSnapshot {
 export function getQuotaSnapshot(): GibbsQuotaSnapshot {
   if (typeof window === 'undefined') return SSR_SNAPSHOT;
   const state = readRawState();
+  if (
+    state.voiceUsed === 0 &&
+    state.tutorUsed === 0 &&
+    state.hdUsed === 0 &&
+    state.resetAt === 0
+  ) {
+    cachedSnapshot = SSR_SNAPSHOT;
+    return SSR_SNAPSHOT;
+  }
   if (
     cachedSnapshot === SSR_SNAPSHOT ||
     cachedSnapshot.voiceUsed !== state.voiceUsed ||
@@ -144,7 +165,7 @@ export function subscribeQuota(cb: () => void): () => void {
 }
 
 export function recordTutorTurn(isVoice: boolean): GibbsQuotaSnapshot {
-  const cur = readRawState();
+  const cur = ensureActiveWindow(readRawState());
   return writeRawState({
     ...cur,
     tutorUsed: cur.tutorUsed + 1,
@@ -153,7 +174,7 @@ export function recordTutorTurn(isVoice: boolean): GibbsQuotaSnapshot {
 }
 
 export function recordHdTtsClip(): GibbsQuotaSnapshot {
-  const cur = readRawState();
+  const cur = ensureActiveWindow(readRawState());
   return writeRawState({
     ...cur,
     hdUsed: cur.hdUsed + 1,
@@ -161,7 +182,7 @@ export function recordHdTtsClip(): GibbsQuotaSnapshot {
 }
 
 export function exhaustHdTtsQuota(): GibbsQuotaSnapshot {
-  const cur = readRawState();
+  const cur = ensureActiveWindow(readRawState());
   return writeRawState({
     ...cur,
     hdUsed: Math.max(cur.hdUsed, MAX_HD_TTS_PER_DAY),
@@ -169,7 +190,7 @@ export function exhaustHdTtsQuota(): GibbsQuotaSnapshot {
 }
 
 export function exhaustTutorQuota(): GibbsQuotaSnapshot {
-  const cur = readRawState();
+  const cur = ensureActiveWindow(readRawState());
   return writeRawState({
     ...cur,
     tutorUsed: Math.max(cur.tutorUsed, MAX_TUTOR_TURNS_PER_DAY),

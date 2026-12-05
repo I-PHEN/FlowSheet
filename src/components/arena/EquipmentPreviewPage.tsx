@@ -78,7 +78,7 @@ export function EquipmentPreviewPage({ equipment }: { equipment: EquipmentCatalo
           <p className="mt-3 max-w-[700px] text-[15px] leading-relaxed" style={{ color: C.textSecondary }}>
             {isVr
               ? 'ProcessX builds every 3D unit on React Three Fiber at true 1:1 metric scale with decoupled simulation state—enabling direct WebXR headset walk-ups and voice-first Gibbs diagnostics in VR without rewriting the physics.'
-              : 'This unit module plugs directly into the shared 5-zone ProcessX Equipment Arena Shell, reusing the exact viewport aids, inspector, workbench drawer, and Gibbs voice dock established in v1.'}
+              : 'This unit module plugs directly into the shared 5-zone ProcessX Equipment Arena Shell, reusing the exact viewport aids, inspector, workbench drawer, and Gibbs voice dock shared across every live ProcessX lab.'}
           </p>
 
           <div className="mt-7 grid grid-cols-1 gap-4 md:grid-cols-3">
@@ -110,7 +110,7 @@ export function EquipmentPreviewPage({ equipment }: { equipment: EquipmentCatalo
               <p className="mt-2 text-[13.5px] leading-relaxed" style={{ color: C.textSecondary }}>
                 {isVr
                   ? 'WebXR spatial session over HTTPS with diegetic 3D controls and Eco 72–90 Hz stereo profile.'
-                  : 'Procedural PBR TEMA-AES assembly already staged in v2 assets with cutaway, glass, and baffle presets.'}
+                  : 'Procedural PBR TEMA-AES assembly already staged as 1:1 metric CAD assets with cutaway, glass, and baffle presets.'}
               </p>
             </div>
           </div>

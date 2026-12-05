@@ -43,17 +43,26 @@ export function getDeviceGraphicsProfile(): DeviceGraphicsProfile {
   return computeProfile();
 }
 
+function subscribeMediaQuery(mq: MediaQueryList, onChange: () => void): () => void {
+  if (typeof mq.addEventListener === 'function') {
+    mq.addEventListener('change', onChange);
+    return () => mq.removeEventListener('change', onChange);
+  }
+  mq.addListener(onChange);
+  return () => mq.removeListener(onChange);
+}
+
 function subscribeProfile(onStoreChange: () => void): () => void {
   if (typeof window === 'undefined' || !window.matchMedia) return () => {};
   const mqWidth = window.matchMedia('(max-width: 767px)');
   const mqPointer = window.matchMedia('(pointer: coarse)');
   const handleChange = () => onStoreChange();
 
-  mqWidth.addEventListener('change', handleChange);
-  mqPointer.addEventListener('change', handleChange);
+  const unsubWidth = subscribeMediaQuery(mqWidth, handleChange);
+  const unsubPointer = subscribeMediaQuery(mqPointer, handleChange);
   return () => {
-    mqWidth.removeEventListener('change', handleChange);
-    mqPointer.removeEventListener('change', handleChange);
+    unsubWidth();
+    unsubPointer();
   };
 }
 

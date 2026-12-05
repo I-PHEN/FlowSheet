@@ -61,6 +61,50 @@ export function assertDistillationResultInvariants(res: DistillationResult, labe
     fail(`[${label}] Expected ${inputs.stages} stages, got ${res.stages.length}`);
   }
 
+  // Hydraulic invariants
+  const { hydraulics } = res;
+  if (!hydraulics) {
+    fail(`[${label}] Missing hydraulics summary`);
+  }
+  for (const sec of [hydraulics.rectifying, hydraulics.stripping]) {
+    if (
+      !Number.isFinite(sec.rhoV) ||
+      !Number.isFinite(sec.rhoL) ||
+      !Number.isFinite(sec.sigmaNm) ||
+      !(sec.rhoV > 0) ||
+      !(sec.rhoL > sec.rhoV) ||
+      !(sec.sigmaNm > 0)
+    ) {
+      fail(`[${label}] Invalid hydraulic fluid properties in ${sec.section}: rhoV=${sec.rhoV}, rhoL=${sec.rhoL}, sigma=${sec.sigmaNm}`);
+    }
+    if (
+      !Number.isFinite(sec.jetFloodFrac) ||
+      !Number.isFinite(sec.downcomerBackupFrac) ||
+      !Number.isFinite(sec.weepRatio) ||
+      sec.jetFloodFrac < 0 ||
+      sec.downcomerBackupFrac < 0 ||
+      sec.weepRatio < 0
+    ) {
+      fail(`[${label}] Negative or non-finite hydraulic ratios in ${sec.section}`);
+    }
+    if (
+      !Number.isFinite(sec.stageEfficiency) ||
+      sec.stageEfficiency < 0.1499 ||
+      sec.stageEfficiency > 1.0 + 1e-9
+    ) {
+      fail(`[${label}] Out-of-range stageEfficiency ${sec.stageEfficiency} in ${sec.section}`);
+    }
+  }
+  if (!Number.isFinite(hydraulics.columnDeltaPBar) || !(hydraulics.columnDeltaPBar > 0)) {
+    fail(`[${label}] Invalid hydraulic columnDeltaPBar=${hydraulics.columnDeltaPBar}`);
+  }
+  const lastStageP = res.stages[res.stages.length - 1]?.pressureBar;
+  if (Math.abs(lastStageP - (inputs.feedPressureBar + hydraulics.columnDeltaPBar)) >= 1e-5) {
+    fail(
+      `[${label}] Bottom stage pressure (${lastStageP}) mismatches feedPressureBar + columnDeltaPBar (${inputs.feedPressureBar + hydraulics.columnDeltaPBar})`,
+    );
+  }
+
   for (let i = 0; i < res.stages.length; i++) {
     const st = res.stages[i];
     if (st.x < 0 || st.x > 1 || st.y < 0 || st.y > 1 || !Number.isFinite(st.tempC)) {
@@ -68,11 +112,20 @@ export function assertDistillationResultInvariants(res: DistillationResult, labe
     }
     if (i > 0) {
       const prev = res.stages[i - 1];
-      if (st.x > prev.x + 1e-10) {
-        fail(`[${label}] Stage liquid composition inverted at stage ${st.stageIndex}: ${st.x} > ${prev.x}`);
+      if (st.pressureBar < prev.pressureBar - 1e-9) {
+        fail(`[${label}] Stage pressure inverted at stage ${st.stageIndex}: ${st.pressureBar} < ${prev.pressureBar}`);
       }
-      if (st.tempC < prev.tempC - 1e-5) {
-        fail(`[${label}] Stage temperature inverted at stage ${st.stageIndex}: ${st.tempC} < ${prev.tempC}`);
+      if (st.y > prev.y + 1e-10) {
+        fail(`[${label}] Stage vapor composition inverted at stage ${st.stageIndex}: ${st.y} > ${prev.y}`);
+      }
+      const sameSectionOrIdeal = !hydraulics.efficiencyDegraded || st.stageIndex !== inputs.feedStage;
+      if (sameSectionOrIdeal) {
+        if (st.x > prev.x + 1e-10) {
+          fail(`[${label}] Stage liquid composition inverted at stage ${st.stageIndex}: ${st.x} > ${prev.x}`);
+        }
+        if (st.tempC < prev.tempC - 1e-5) {
+          fail(`[${label}] Stage temperature inverted at stage ${st.stageIndex}: ${st.tempC} < ${prev.tempC}`);
+        }
       }
     }
   }

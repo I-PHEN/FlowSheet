@@ -1,10 +1,11 @@
 'use client';
 
-import type { ReactNode } from 'react';
+import { useState, type ReactNode } from 'react';
 import Link from 'next/link';
-import { ArrowLeft, Cpu, MessageSquare, PanelRight, PanelRightClose } from 'lucide-react';
+import { ArrowLeft, ChevronDown, Cpu, Layers, Maximize2, MessageSquare, Minimize2, PanelRight, PanelRightClose } from 'lucide-react';
 import { ProcessXMark } from '@/components/brand/ProcessXMark';
 import { ThemeToggle } from '@/components/ThemeToggle';
+import { EQUIPMENT_REGISTRY } from '@/lib/arena/equipmentRegistry';
 import type { ArenaMode } from '@/lib/arena/types';
 import { C } from '@/lib/design/tokens';
 
@@ -18,10 +19,13 @@ const MODES: Array<{ id: ArenaMode; label: string }> = [
 export interface ArenaHeaderProps {
   mode: ArenaMode;
   onModeChange: (mode: ArenaMode) => void;
+  modes?: Array<{ id: ArenaMode; label: string }>;
   equipmentTag: string;
   telemetrySlot?: ReactNode;
   drawerOpen: boolean;
   onToggleDrawer: () => void;
+  cinemaMode?: boolean;
+  onToggleCinemaMode?: () => void;
   lowPower: boolean;
   onToggleLowPower: () => void;
   drawerBadgeText?: string | null;
@@ -32,21 +36,28 @@ export interface ArenaHeaderProps {
 export function ArenaHeader({
   mode,
   onModeChange,
+  modes = MODES,
   equipmentTag,
   telemetrySlot,
   drawerOpen,
   onToggleDrawer,
+  cinemaMode = false,
+  onToggleCinemaMode,
   lowPower,
   onToggleLowPower,
   drawerBadgeText = null,
   drawerBadgeTone = 'chip',
   onOpenFeedback,
 }: ArenaHeaderProps) {
+  const [switcherOpen, setSwitcherOpen] = useState(false);
+  const liveUnits = EQUIPMENT_REGISTRY.filter((u) => u.availableInLab);
+  const isPlantPage = equipmentTag.startsWith('PLANT');
+
   return (
     <header className="pointer-events-none absolute inset-x-2.5 top-2.5 z-30 flex flex-nowrap items-center justify-between gap-1.5 sm:inset-x-3 sm:top-3 sm:gap-2">
-      {/* Left: Brand Pill + Live Equipment Telemetry Slot */}
-      <div className="flex min-w-0 items-center gap-1.5 sm:gap-2">
-        <div className="glass pointer-events-auto inline-flex h-[38px] shrink-0 items-center gap-1.5 rounded-full pl-1 pr-2 sm:h-[40px] sm:gap-2 sm:pl-1.5 sm:pr-3.5">
+      {/* Left: Brand Pill + Clickable Equipment Switcher + Live Telemetry Slot */}
+      <div className="relative flex min-w-0 items-center gap-1.5 lg:shrink-0 sm:gap-2">
+        <div className="glass pointer-events-auto inline-flex h-[38px] shrink-0 items-center gap-1.5 rounded-full pl-1 pr-2 sm:h-[40px] sm:gap-2 sm:pl-1.5 sm:pr-3">
           <Link
             href="/"
             aria-label="Back to ProcessX cover"
@@ -59,34 +70,127 @@ export function ArenaHeader({
           >
             <ArrowLeft className="h-3.5 w-3.5" aria-hidden="true" />
           </Link>
-          <ProcessXMark size={20} className="shrink-0" />
-          <span
-            className="font-display hidden text-[17px] font-medium tracking-tight min-[420px]:inline"
-            style={{ color: C.textPrimary }}
-          >
-            ProcessX
-          </span>
-          <span
-            className="hidden rounded-full border px-2 py-0.5 font-mono text-[9.5px] font-bold tracking-[0.12em] sm:inline-flex"
+          <button
+            type="button"
+            onClick={() => setSwitcherOpen((v) => !v)}
+            aria-expanded={switcherOpen}
+            aria-label="Switch live lab equipment unit"
+            className="focus-ring hover-band inline-flex items-center gap-1 rounded-full px-1 py-0.5 font-mono text-[9.5px] font-bold tracking-[0.08em] sm:border sm:px-2"
             style={{
-              borderColor: C.glassBorder,
-              color: C.textMuted,
+              borderColor: switcherOpen ? C.accentPrimary : C.glassBorder,
               backgroundColor: C.bgBase,
+              color: switcherOpen ? C.accentPrimary : C.textPrimary,
             }}
           >
-            {equipmentTag}
-          </span>
+            <ProcessXMark size={20} className="shrink-0" />
+            <span
+              className="font-display hidden text-[17px] font-medium tracking-tight min-[480px]:inline"
+              style={{ color: C.textPrimary }}
+            >
+              ProcessX
+            </span>
+            <span className="hidden sm:inline">{equipmentTag.split('·')[0]?.trim() || equipmentTag}</span>
+            <ChevronDown className="h-2.5 w-2.5 shrink-0" aria-hidden="true" />
+          </button>
         </div>
+
+        {switcherOpen && (
+          <div
+            className="glass-strong pointer-events-auto absolute left-0 top-[44px] z-50 w-[252px] rounded-[16px] p-1.5 shadow-lg"
+            role="menu"
+            aria-label="Available 3D equipment labs"
+          >
+            <div className="px-2 py-1 font-mono text-[9px] font-bold tracking-[0.12em]" style={{ color: C.textMuted }}>
+              CONNECTED TRAIN
+            </div>
+            <Link
+              href="/plant"
+              onClick={() => setSwitcherOpen(false)}
+              role="menuitem"
+              className="focus-ring hover-band mt-0.5 flex items-center justify-between rounded-xl border px-2.5 py-1.5 text-left"
+              style={{
+                borderColor: isPlantPage ? C.accentPrimary : C.chipBorder,
+                backgroundColor: isPlantPage ? C.bgElevated : 'transparent',
+                color: C.accentPrimary,
+              }}
+            >
+              <div>
+                <div className="font-mono text-[10px] font-extrabold">PLANT · PG TRAIN</div>
+                <div className="text-[11px]" style={{ color: C.textSecondary }}>
+                  Connected R-100 → E-100 → T-101
+                </div>
+              </div>
+              <span
+                className="rounded-full border px-1.5 py-0.5 font-mono text-[8.5px] font-bold"
+                style={{
+                  borderColor: C.accentPrimary,
+                  color: C.accentPrimary,
+                }}
+              >
+                {isPlantPage ? 'ACTIVE' : 'OPEN'}
+              </span>
+            </Link>
+
+            <div className="mt-1.5 px-2 py-1 font-mono text-[9px] font-bold tracking-[0.12em]" style={{ color: C.textMuted }}>
+              UNIT OPERATIONS LABS
+            </div>
+            {liveUnits.map((u) => {
+              const current = !isPlantPage && equipmentTag.startsWith(u.tag);
+              return (
+                <Link
+                  key={u.id}
+                  href={u.href}
+                  onClick={() => setSwitcherOpen(false)}
+                  role="menuitem"
+                  className="focus-ring hover-band mt-0.5 flex items-center justify-between rounded-xl px-2.5 py-1.5 text-left"
+                  style={{
+                    backgroundColor: current ? C.bgElevated : 'transparent',
+                    color: current ? C.accentPrimary : C.textPrimary,
+                  }}
+                >
+                  <div>
+                    <div className="font-mono text-[10px] font-extrabold">{u.tag}</div>
+                    <div className="text-[11px]" style={{ color: C.textSecondary }}>
+                      {u.shortTitle}
+                    </div>
+                  </div>
+                  <span
+                    className="rounded-full border px-1.5 py-0.5 font-mono text-[8.5px] font-bold"
+                    style={{
+                      borderColor: current ? C.accentPrimary : C.glassBorder,
+                      color: current ? C.accentPrimary : C.textMuted,
+                    }}
+                  >
+                    {current ? 'ACTIVE' : 'OPEN'}
+                  </span>
+                </Link>
+              );
+            })}
+          </div>
+        )}
+
+        {!isPlantPage && (
+          <Link
+            href="/plant"
+            title="Open Connected 3-Unit Plant Train (R-100 → E-100 → T-101)"
+            className="glass focus-ring hover-band pointer-events-auto hidden h-[38px] shrink-0 items-center gap-1 rounded-full border px-2 font-mono text-[10px] font-bold tracking-[0.06em] sm:h-[40px] md:inline-flex"
+            style={{ borderColor: C.chipBorder, color: C.accentPrimary }}
+          >
+            <Layers className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+            <span>PLANT</span>
+            <span className="hidden 2xl:inline">TRAIN</span>
+          </Link>
+        )}
 
         {telemetrySlot}
       </div>
 
-      {/* Center: 4 Intent-Driven Mode Switcher */}
+      {/* Center: Intent-Driven Mode Switcher */}
       <nav
         className="glass pointer-events-auto flex h-[38px] shrink-0 items-center overflow-hidden rounded-full p-0.5 font-mono text-[10px] font-bold tracking-[0.07em] sm:h-[40px] sm:p-1 sm:text-[11px] sm:tracking-[0.08em]"
         aria-label="ProcessX lab modes"
       >
-        {MODES.map((m) => {
+        {modes.map((m) => {
           const active = mode === m.id;
           return (
             <button
@@ -106,8 +210,30 @@ export function ArenaHeader({
         })}
       </nav>
 
-      {/* Right: Workbench Drawer, Feedback, Eco 60 FPS, Theme */}
+      {/* Right: Full Stage, Workbench Drawer, Feedback, Eco 60 FPS, Theme */}
       <div className="pointer-events-auto flex shrink-0 items-center gap-1.5 sm:gap-2">
+        {onToggleCinemaMode && (
+          <button
+            type="button"
+            onClick={onToggleCinemaMode}
+            aria-pressed={cinemaMode}
+            aria-label={cinemaMode ? 'Exit Full Stage view' : 'Enter Full Stage view'}
+            title="Full Stage view (hides side drawer & zooms cleanly)"
+            className="glass focus-ring hover-band inline-flex h-[38px] items-center gap-1.5 rounded-full px-2.5 font-mono text-[10.5px] font-bold tracking-[0.08em] sm:h-[40px] sm:px-3"
+            style={{
+              color: cinemaMode ? C.accentPrimary : C.textSecondary,
+              borderColor: cinemaMode ? C.accentPrimary : undefined,
+            }}
+          >
+            {cinemaMode ? (
+              <Minimize2 className="h-3.5 w-3.5" aria-hidden="true" />
+            ) : (
+              <Maximize2 className="h-3.5 w-3.5" aria-hidden="true" />
+            )}
+            <span className="hidden 2xl:inline">{cinemaMode ? 'EXIT FULL' : 'FULL STAGE'}</span>
+          </button>
+        )}
+
         <button
           type="button"
           onClick={onToggleDrawer}
@@ -150,7 +276,7 @@ export function ArenaHeader({
             }}
           >
             <MessageSquare className="h-3.5 w-3.5" aria-hidden="true" />
-            <span className="hidden lg:inline">FEEDBACK</span>
+            <span className="hidden 2xl:inline">FEEDBACK</span>
           </button>
         )}
 

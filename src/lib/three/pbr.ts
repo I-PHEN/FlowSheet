@@ -317,8 +317,9 @@ export function createGaugeDialTexture(
   valueText: string,
   unit: string,
   fraction = 0.52,
+  drawNeedle = true,
 ): THREE.CanvasTexture {
-  const key = `${label}|${valueText}|${unit}|${fraction.toFixed(2)}`;
+  const key = `${label}|${valueText}|${unit}|${fraction.toFixed(2)}|${drawNeedle ? 1 : 0}`;
   const cached = _gaugeDialCache.get(key);
   if (cached) return cached;
 
@@ -385,15 +386,17 @@ export function createGaugeDialTexture(
   ctx.fillText(unit, cx, cy + 78);
 
   // Needle
-  const clamped = Math.max(0.03, Math.min(0.97, fraction));
-  const needleA = startA + clamped * spanA;
-  ctx.strokeStyle = '#dc2626';
-  ctx.lineWidth = 5;
-  ctx.lineCap = 'round';
-  ctx.beginPath();
-  ctx.moveTo(cx - Math.cos(needleA) * 18, cy - Math.sin(needleA) * 18);
-  ctx.lineTo(cx + Math.cos(needleA) * (r * 0.72), cy + Math.sin(needleA) * (r * 0.72));
-  ctx.stroke();
+  if (drawNeedle) {
+    const clamped = Math.max(0.03, Math.min(0.97, fraction));
+    const needleA = startA + clamped * spanA;
+    ctx.strokeStyle = '#dc2626';
+    ctx.lineWidth = 5;
+    ctx.lineCap = 'round';
+    ctx.beginPath();
+    ctx.moveTo(cx - Math.cos(needleA) * 18, cy - Math.sin(needleA) * 18);
+    ctx.lineTo(cx + Math.cos(needleA) * (r * 0.72), cy + Math.sin(needleA) * (r * 0.72));
+    ctx.stroke();
+  }
 
   // Brass pivot cap
   ctx.fillStyle = '#ca8a04';
@@ -653,6 +656,9 @@ export interface IndustrialMaterialSet {
   castIron: THREE.MeshStandardMaterial;
   chromeBezel: THREE.MeshStandardMaterial;
   xrayPipeGlass: THREE.MeshStandardMaterial;
+  ghostCladding: THREE.MeshStandardMaterial;
+  ghostSteel: THREE.MeshStandardMaterial;
+  ghostAccent: THREE.MeshStandardMaterial;
   flowStreakTex: THREE.Texture;
   dispose: () => void;
 }
@@ -860,6 +866,35 @@ export function createIndustrialMaterialSet(dark: boolean): IndustrialMaterialSe
     depthWrite: false,
   });
 
+  // Pre-allocated map-free transparent ghost materials (zero runtime shader recompiles)
+  const ghostCladding = new THREE.MeshStandardMaterial({
+    color: dark ? '#475569' : '#64748b',
+    transparent: true,
+    opacity: dark ? 0.14 : 0.16,
+    roughness: 0.35,
+    metalness: 0.25,
+    depthWrite: false,
+    side: THREE.DoubleSide,
+  });
+
+  const ghostSteel = new THREE.MeshStandardMaterial({
+    color: dark ? '#64748b' : '#94a3b8',
+    transparent: true,
+    opacity: dark ? 0.11 : 0.13,
+    roughness: 0.4,
+    metalness: 0.35,
+    depthWrite: false,
+  });
+
+  const ghostAccent = new THREE.MeshStandardMaterial({
+    color: dark ? '#94a3b8' : '#64748b',
+    transparent: true,
+    opacity: dark ? 0.16 : 0.18,
+    roughness: 0.35,
+    metalness: 0.2,
+    depthWrite: false,
+  });
+
   const mats: THREE.Material[] = [
     vesselCladding,
     stainlessShell,
@@ -885,6 +920,9 @@ export function createIndustrialMaterialSet(dark: boolean): IndustrialMaterialSe
     castIron,
     chromeBezel,
     xrayPipeGlass,
+    ghostCladding,
+    ghostSteel,
+    ghostAccent,
   ];
 
   return {
@@ -912,9 +950,46 @@ export function createIndustrialMaterialSet(dark: boolean): IndustrialMaterialSe
     castIron,
     chromeBezel,
     xrayPipeGlass,
+    ghostCladding,
+    ghostSteel,
+    ghostAccent,
     flowStreakTex,
     dispose: () => {
       mats.forEach((m) => m.dispose());
     },
+  };
+}
+
+export function createGhostMaterialSet(mats: IndustrialMaterialSet): IndustrialMaterialSet {
+  return {
+    vesselCladding: mats.ghostCladding,
+    stainlessShell: mats.ghostSteel,
+    stainlessCutInner: mats.ghostCladding,
+    stainlessMachinedRim: mats.ghostSteel,
+    carbonSteelDark: mats.ghostSteel,
+    flangeSteel: mats.ghostSteel,
+    gasketDark: mats.ghostSteel,
+    boltSteel: mats.ghostSteel,
+    copperTube: mats.ghostSteel,
+    brass: mats.ghostSteel,
+    glassShell: mats.ghostAccent,
+    sightGlass: mats.ghostAccent,
+    insulatedJacket: mats.ghostCladding,
+    valveRed: mats.ghostAccent,
+    cwBlue: mats.ghostAccent,
+    steamAmber: mats.ghostAccent,
+    feedGreen: mats.ghostAccent,
+    productEmerald: mats.ghostAccent,
+    safetyYellow: mats.ghostAccent,
+    gratingMat: mats.ghostSteel,
+    sieveMat: mats.ghostSteel,
+    castIron: mats.ghostSteel,
+    chromeBezel: mats.ghostSteel,
+    xrayPipeGlass: mats.ghostAccent,
+    ghostCladding: mats.ghostCladding,
+    ghostSteel: mats.ghostSteel,
+    ghostAccent: mats.ghostAccent,
+    flowStreakTex: mats.flowStreakTex,
+    dispose: () => {},
   };
 }

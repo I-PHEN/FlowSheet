@@ -27,6 +27,7 @@ import {
   usePersistentStageReady,
 } from '@/components/three/PersistentStageProvider';
 import { AmbientBackground } from '@/components/ui/ambient-background';
+import { MathText } from '@/components/ui/MathText';
 import { SpotlightCard } from '@/components/ui/spotlight-card';
 import { EQUIPMENT_REGISTRY } from '@/lib/arena/equipmentRegistry';
 import { C } from '@/lib/design/tokens';
@@ -165,7 +166,7 @@ export function ProcessXCover() {
             className="glass-pill hidden rounded-full px-2.5 py-0.5 font-mono text-[10.5px] font-bold tracking-[0.14em] sm:inline-flex"
             style={{ color: C.textMuted }}
           >
-            3D PROCESS LAB · V1
+            3D PROCESS LAB
           </span>
         </div>
 
@@ -180,6 +181,13 @@ export function ProcessXCover() {
             <MessageSquare className="h-3.5 w-3.5" aria-hidden="true" />
             <span className="hidden xs:inline">FEEDBACK</span>
           </button>
+          <Link
+            href="/plant"
+            className="glass-pill focus-ring hover-band hidden rounded-full px-3.5 py-1.5 font-mono text-[11px] font-bold tracking-wider sm:inline-flex"
+            style={{ color: C.accentPrimary }}
+          >
+            CONNECTED PLANT
+          </Link>
           <Link
             href="/lab"
             className="glass-pill focus-ring hover-band hidden rounded-full px-3.5 py-1.5 font-mono text-[11px] font-bold tracking-wider sm:inline-flex"
@@ -319,6 +327,15 @@ export function ProcessXCover() {
               </Link>
 
               <Link
+                href="/plant"
+                className="glass focus-ring hover-band inline-flex items-center gap-2 rounded-full border px-5 py-3 text-[14px] font-bold"
+                style={{ color: C.accentPrimary, borderColor: C.chipBorder }}
+              >
+                <Layers className="h-4 w-4" aria-hidden="true" />
+                Connected Plant
+              </Link>
+
+              <Link
                 href="/lab?mode=autopsy"
                 className="glass focus-ring hover-band inline-flex items-center gap-2 rounded-full px-5 py-3 text-[14px] font-bold"
                 style={{ color: C.textPrimary }}
@@ -344,7 +361,8 @@ export function ProcessXCover() {
               <span aria-hidden="true">·</span>
               <span className="inline-flex items-center gap-1 font-mono text-[11px]">
                 <FlaskConical className="h-3 w-3" aria-hidden="true" />
-                xD {(baseline.xD * 100).toFixed(1)}% · {baseline.inputs.stages} stages
+                <i className="italic">x</i>
+                <sub className="text-[0.74em]">D</sub> {(baseline.xD * 100).toFixed(1)}% · {baseline.inputs.stages} stages
               </span>
             </motion.div>
 
@@ -436,7 +454,10 @@ export function ProcessXCover() {
                       className="glass rounded-full px-3 py-1 font-mono text-[10.5px] font-bold"
                       style={{ color: C.textPrimary }}
                     >
-                      xD {(baseline.xD * 100).toFixed(1)}% · xB {(baseline.xB * 100).toFixed(2)}%
+                      <i className="italic">x</i>
+                      <sub className="text-[0.74em]">D</sub> {(baseline.xD * 100).toFixed(1)}% ·{' '}
+                      <i className="italic">x</i>
+                      <sub className="text-[0.74em]">B</sub> {(baseline.xB * 100).toFixed(2)}%
                     </div>
                   </div>
                 </>
@@ -449,14 +470,117 @@ export function ProcessXCover() {
         <section aria-label="ProcessX Equipment Bay">
           <div className="mb-2.5 flex items-center justify-between px-1">
             <span className="font-mono text-[10.5px] font-bold tracking-[0.16em]" style={{ color: C.textMuted }}>
-              EQUIPMENT BAY · MODULAR 5-ZONE LAB ARCHITECTURE
+              EQUIPMENT BAY · CONNECTED PLANT &amp; STANDALONE LABS
             </span>
             <span className="hidden font-mono text-[10.5px] sm:inline" style={{ color: C.textMuted }}>
               1:1 METRIC RIGS · WEBXR READY
             </span>
           </div>
 
-          <div className="grid grid-cols-1 gap-3.5 md:grid-cols-3">
+          {/* Featured Connected Plant Showcase Card */}
+          <SpotlightCard
+            beam
+            accentRgb="16, 185, 129"
+            className="mb-4"
+            style={{ borderRadius: '20px' }}
+          >
+            <Link
+              href="/plant"
+              data-testid="cover-connected-plant-card"
+              className="focus-ring flex flex-col justify-between gap-4 p-5 lg:flex-row lg:items-center lg:gap-6"
+            >
+              <div className="min-w-0 flex-1">
+                <div className="flex flex-wrap items-center gap-2">
+                  <span
+                    className="inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 font-mono text-[9.5px] font-bold tracking-[0.12em]"
+                    style={{
+                      borderColor: C.chipBorder,
+                      backgroundColor: C.chipBg,
+                      color: C.statusSuccess,
+                    }}
+                  >
+                    <span
+                      className="h-1.5 w-1.5 rounded-full"
+                      style={{ backgroundColor: C.statusSuccess }}
+                      aria-hidden="true"
+                    />
+                    LIVE · CONNECTED PLANT
+                  </span>
+                  <span
+                    className="rounded-full border px-2.5 py-0.5 font-mono text-[9.5px] font-bold tracking-[0.1em]"
+                    style={{
+                      borderColor: C.glassBorder,
+                      backgroundColor: C.bgElevated,
+                      color: C.accentPrimary,
+                    }}
+                  >
+                    COUPLED 3-UNIT TRAIN
+                  </span>
+                </div>
+
+                <h2
+                  className="font-display mt-2 text-[1.4rem] font-medium leading-tight sm:text-[1.6rem]"
+                  style={{ color: C.textPrimary }}
+                >
+                  Propylene Glycol Process Train
+                </h2>
+
+                <p className="mt-1 max-w-[680px] text-[13px] leading-relaxed" style={{ color: C.textSecondary }}>
+                  Real-time coupled mass &amp; energy simulation across all three rigs — inject upstream
+                  fouling or reactor upsets and watch cascades propagate live down the train.
+                </p>
+
+                <div className="mt-3 flex flex-wrap items-center gap-1.5 font-mono text-[10px] font-bold">
+                  {[
+                    ['S-1', 'Feed'],
+                    ['R-100', 'CSTR'],
+                    ['E-100', 'Cooler'],
+                    ['T-101', 'Column'],
+                    ['PG', 'Product'],
+                  ].map(([tag, name], idx) => (
+                    <div key={tag} className="flex items-center gap-1.5">
+                      {idx > 0 && (
+                        <ArrowRight className="h-3 w-3 shrink-0" style={{ color: C.textMuted }} aria-hidden="true" />
+                      )}
+                      <span
+                        className="inline-flex items-center gap-1 rounded-full border px-2.5 py-0.5"
+                        style={{
+                          borderColor: tag.startsWith('R-') || tag.startsWith('E-') || tag.startsWith('T-') ? C.chipBorder : C.glassBorder,
+                          backgroundColor: C.bgElevated,
+                          color: tag === 'PG' ? C.statusSuccess : C.textPrimary,
+                        }}
+                      >
+                        <span style={{ color: tag.startsWith('R-') || tag.startsWith('E-') || tag.startsWith('T-') ? C.accentPrimary : C.textMuted }}>
+                          {tag}
+                        </span>
+                        <span className="font-sans text-[10.5px] font-medium" style={{ color: C.textSecondary }}>
+                          {name}
+                        </span>
+                      </span>
+                    </div>
+                  ))}
+                </div>
+              </div>
+
+              <div className="flex shrink-0 items-center lg:pl-2">
+                <span
+                  className="inline-flex items-center gap-2 rounded-full border px-5 py-2.5 font-mono text-[11px] font-extrabold tracking-[0.08em] transition-transform group-hover:translate-x-0.5"
+                  style={{
+                    borderColor: C.ctaBorder,
+                    backgroundColor: C.ctaBg,
+                    color: C.ctaText,
+                    boxShadow: C.ctaShadow,
+                  }}
+                >
+                  <Layers className="h-3.5 w-3.5" aria-hidden="true" />
+                  LAUNCH CONNECTED PLANT
+                  <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
+                </span>
+              </div>
+            </Link>
+          </SpotlightCard>
+
+          <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-2 lg:grid-cols-4">
             {EQUIPMENT_REGISTRY.map((item) => {
               const isLive = item.status === 'live';
               const isNext = item.status === 'next';
@@ -522,7 +646,7 @@ export function ProcessXCover() {
                       </h2>
 
                       <p className="mt-1 text-[12.5px] leading-relaxed" style={{ color: C.textSecondary }}>
-                        {item.systemSummary} · {item.physicsSummary}
+                        <MathText text={`${item.systemSummary} · ${item.physicsSummary}`} />
                       </p>
                     </div>
 

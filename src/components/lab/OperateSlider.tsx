@@ -1,12 +1,13 @@
 'use client';
 
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { C } from '@/lib/design/tokens';
 
 export interface OperateSliderProps {
-  label: string;
+  label: ReactNode;
+  ariaLabel?: string;
   value: number;
-  unit: string;
+  unit: ReactNode;
   min: number;
   max: number;
   step: number;
@@ -19,6 +20,7 @@ export interface OperateSliderProps {
 
 export function OperateSlider({
   label,
+  ariaLabel,
   value,
   unit,
   min,
@@ -113,7 +115,7 @@ export function OperateSlider({
         step={step}
         value={displayVal}
         disabled={disabled}
-        aria-label={label}
+        aria-label={ariaLabel ?? (typeof label === 'string' ? label : undefined)}
         onPointerDown={() => {
           draggingRef.current = true;
           pendingRef.current = displayVal;

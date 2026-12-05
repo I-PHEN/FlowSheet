@@ -2,6 +2,7 @@
 
 import { ArenaPrincipleAidsBar } from '@/components/arena/ArenaPrincipleAidsBar';
 import type { ArenaColorOption, ArenaTeardownConfig } from '@/lib/arena/types';
+import type { SpatialTarget } from '@/lib/three/spatialRegistry';
 import type { ColorMode3D, ShellMode, StageOverlays3D } from '@/lib/three/types';
 
 export const DISTILLATION_COLOR_OPTIONS: ArenaColorOption[] = [
@@ -37,6 +38,9 @@ export interface PrincipleAidsBarProps {
   viewingBaseline: boolean;
   onToggleViewingBaseline: () => void;
   drawerOpen?: boolean;
+  spatialTargets?: SpatialTarget[];
+  selectedPartId?: string | null;
+  onSelectPart?: (partId: string) => void;
 }
 
 export function PrincipleAidsBar(props: PrincipleAidsBarProps) {

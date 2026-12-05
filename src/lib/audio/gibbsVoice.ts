@@ -1,35 +1,68 @@
 'use client';
 
 /**
- * Dual-tier client voice controller for Gibbs:
- * - 'fast' (default): <40 ms Web Speech Synthesis for instant action confirmations
- * - 'hd': neural Gemini Kore WAV synthesis via /api/tts with automatic Web Speech fallback
- * Supports single-turn queueing (action ack -> full explanation), instant barge-in cancellation,
- * and continuous 60 FPS speech amplitude telemetry for the Voice Orb waveform.
+ * Studio neural voice controller for Gibbs (zero browser Web Speech APIs).
+ *
+ * - Prerecorded Guided Labs play static studio WAV URLs via `playStaticUrl()` with zero API calls.
+ * - Live Gibbs Q&A and dynamic choreographed demos prefetch Gemini Kore WAVs from `/api/tts`
+ *   with sequential gapless playback, an LRU blob cache, instant pause/resume, barge-in stop(),
+ *   and clean degradation to silent synced Netflix captions when muted, capped, or unavailable.
  */
 
 import { toSpoken } from './spoken';
 import { exhaustHdTtsQuota, getQuotaSnapshot, recordHdTtsClip } from './voiceQuota';
 
-export type GibbsVoiceMode = 'fast' | 'hd';
-
 export interface SpeakCallbacks {
-  onStart?: () => void;
+  segmentId?: string;
+  onStart?: (durationSec: number) => void;
+  onDurationKnown?: (durationSec: number) => void;
   onEnd?: () => void;
+  onAudioUnavailable?: (reason: string) => void;
 }
+
+export interface PlaybackClockSnapshot {
+  playing: boolean;
+  paused: boolean;
+  currentTime: number;
+  duration: number;
+  segmentId: string | null;
+}
+
+interface CachedBlobEntry {
+  url: string;
+  durationSec: number;
+}
+
+type QueueItem =
+  | {
+      kind: 'static';
+      url: string;
+      segmentId: string;
+      cb?: SpeakCallbacks;
+    }
+  | {
+      kind: 'tts';
+      spoken: string;
+      segmentId: string;
+      prefetch: Promise<CachedBlobEntry | null>;
+      cb?: SpeakCallbacks;
+    };
+
+const MAX_BLOB_CACHE = 32;
 
 class GibbsVoiceController {
   private speaking = false;
+  private paused = false;
   private muted = false;
-  private mode: GibbsVoiceMode = 'fast';
   private token = 0;
   private startedAt = 0;
-  private lastBoundaryAt = 0;
-  private watchdogId: number | null = null;
+  private activeSegmentId: string | null = null;
+  private activeDurationHint = 0;
   private activeAudio: HTMLAudioElement | null = null;
-  private activeObjectUrl: string | null = null;
-  private activeAbort: AbortController | null = null;
-  private queue: Array<{ text: string; preferFast: boolean; cb?: SpeakCallbacks }> = [];
+  private activeEphemeralUrl: string | null = null;
+  private pendingAborts = new Set<AbortController>();
+  private queue: QueueItem[] = [];
+  private blobCache = new Map<string, CachedBlobEntry>();
   private hdCapListeners = new Set<() => void>();
 
   subscribeHdCapReached(cb: () => void): () => void {
@@ -43,63 +76,86 @@ class GibbsVoiceController {
     this.hdCapListeners.forEach((cb) => cb());
   }
 
-  speechSynthesisSupported(): boolean {
-    return (
-      typeof window !== 'undefined' &&
-      'speechSynthesis' in window &&
-      typeof SpeechSynthesisUtterance !== 'undefined'
-    );
-  }
-
   isSpeaking(): boolean {
     return this.speaking;
   }
 
+  isPaused(): boolean {
+    return this.paused;
+  }
+
+  isMuted(): boolean {
+    return this.muted;
+  }
+
   setMuted(muted: boolean): void {
     this.muted = muted;
-    if (muted) this.stop();
-  }
-
-  setMode(mode: GibbsVoiceMode): void {
-    this.mode = mode;
-  }
-
-  getMode(): GibbsVoiceMode {
-    return this.mode;
-  }
-
-  private pickVoice(): SpeechSynthesisVoice | null {
-    if (!this.speechSynthesisSupported()) return null;
-    const voices = window.speechSynthesis.getVoices();
-    if (!voices || voices.length === 0) return null;
-
-    const preferred = [
-      /Microsoft Ryan Online/i,
-      /Microsoft Aria Online/i,
-      /Google US English/i,
-      /Google UK English Male/i,
-      /Microsoft Guy/i,
-      /Microsoft Mark/i,
-      /\bDaniel\b/i,
-      /\bSamantha\b/i,
-    ];
-    for (const pat of preferred) {
-      const match = voices.find((v) => pat.test(v.name));
-      if (match) return match;
+    if (muted) {
+      this.stop();
     }
-    return voices.find((v) => /^en/i.test(v.lang)) ?? voices[0] ?? null;
   }
 
-  private clearWatchdog(): void {
-    if (this.watchdogId !== null && typeof window !== 'undefined') {
-      window.clearInterval(this.watchdogId);
-      this.watchdogId = null;
+  /** Direct DOM audio clock read for rAF subtitle sync (zero React re-renders). */
+  getPlaybackClock(): PlaybackClockSnapshot {
+    const audio = this.activeAudio;
+    const duration =
+      audio && Number.isFinite(audio.duration) && audio.duration > 0
+        ? audio.duration
+        : this.activeDurationHint;
+    const currentTime = audio && Number.isFinite(audio.currentTime) ? audio.currentTime : 0;
+    return {
+      playing: this.speaking && !this.paused && Boolean(audio),
+      paused: this.paused,
+      currentTime,
+      duration,
+      segmentId: this.activeSegmentId,
+    };
+  }
+
+  /** Smooth 60 FPS voice cadence amplitude [0..1] for waveform bars. */
+  amplitude(): number {
+    if (!this.speaking || this.paused || this.muted || !this.activeAudio) return 0;
+    const now = typeof performance !== 'undefined' ? performance.now() : Date.now();
+    const t = (now - this.startedAt) * 0.001;
+    const cadence =
+      0.48 +
+      0.24 * Math.sin(t * 14.0) * Math.cos(t * 5.1) +
+      0.16 * Math.sin(t * 22.5 + 0.7);
+    return Math.max(0.2, Math.min(1, cadence));
+  }
+
+  private cacheGet(key: string): CachedBlobEntry | null {
+    const hit = this.blobCache.get(key);
+    if (!hit) return null;
+    this.blobCache.delete(key);
+    this.blobCache.set(key, hit);
+    return hit;
+  }
+
+  private cacheSet(key: string, entry: CachedBlobEntry): void {
+    if (this.blobCache.has(key)) this.blobCache.delete(key);
+    this.blobCache.set(key, entry);
+    while (this.blobCache.size > MAX_BLOB_CACHE) {
+      const oldestKey = this.blobCache.keys().next().value;
+      if (!oldestKey) break;
+      const oldEntry = this.blobCache.get(oldestKey);
+      this.blobCache.delete(oldestKey);
+      if (oldEntry && oldEntry.url !== this.activeEphemeralUrl) {
+        try {
+          URL.revokeObjectURL(oldEntry.url);
+        } catch {
+          // ignore
+        }
+      }
     }
   }
 
   private cleanupAudio(): void {
     if (this.activeAudio) {
       try {
+        this.activeAudio.onloadedmetadata = null;
+        this.activeAudio.onended = null;
+        this.activeAudio.onerror = null;
         this.activeAudio.pause();
         this.activeAudio.src = '';
       } catch {
@@ -107,113 +163,122 @@ class GibbsVoiceController {
       }
       this.activeAudio = null;
     }
-    if (this.activeObjectUrl) {
-      URL.revokeObjectURL(this.activeObjectUrl);
-      this.activeObjectUrl = null;
+    this.activeEphemeralUrl = null;
+    this.activeDurationHint = 0;
+  }
+
+  /** Pause current audio element in place without discarding queue or position. */
+  pause(): void {
+    if (!this.speaking || this.paused) return;
+    this.paused = true;
+    try {
+      this.activeAudio?.pause();
+    } catch {
+      // ignore pause quirks
     }
   }
 
-  /** Instant barge-in stop: cancels queued + active speech immediately. */
+  /** Resume previously paused audio element cleanly from currentTime. */
+  async resume(): Promise<void> {
+    if (!this.paused || !this.activeAudio || this.muted) return;
+    this.paused = false;
+    try {
+      await this.activeAudio.play();
+    } catch {
+      // silent clock handles fallback smoothly
+    }
+  }
+
+  /** Instant barge-in stop: cancels in-flight fetch, queued clips, and active playback. */
   stop(): void {
     this.token++;
     this.speaking = false;
+    this.paused = false;
+    this.activeSegmentId = null;
     this.queue = [];
-    this.clearWatchdog();
-    this.activeAbort?.abort();
-    this.activeAbort = null;
-    this.cleanupAudio();
-    if (this.speechSynthesisSupported()) {
-      try {
-        window.speechSynthesis.cancel();
-      } catch {
-        // ignore browser cancel quirks
-      }
+    for (const ctrl of this.pendingAborts) {
+      ctrl.abort();
     }
+    this.pendingAborts.clear();
+    this.cleanupAudio();
   }
 
-  /** Smooth 60 FPS voice cadence amplitude [0..1] for animated waveform bars. */
-  amplitude(): number {
-    if (!this.speaking || this.muted) return 0;
-    const now = typeof performance !== 'undefined' ? performance.now() : Date.now();
-    const dtBeat = (now - this.lastBoundaryAt) * 0.001;
-    const pulse = Math.exp(-dtBeat * 6.5) * 0.34;
-    const t = (now - this.startedAt) * 0.001;
-    const cadence =
-      0.46 +
-      0.24 * Math.sin(t * 14.0) * Math.cos(t * 5.1) +
-      0.16 * Math.sin(t * 22.5 + 0.7);
-    return Math.max(0.18, Math.min(1, cadence + pulse));
-  }
-
-  /** Speak immediate short action acknowledgement (cancels prior speech cleanly). */
-  speakAck(narration: string, cb?: SpeakCallbacks): void {
-    if (this.muted || !narration.trim()) return;
+  /** Play a prerecorded static WAV URL directly (0 API calls, 0 quota). */
+  playStaticUrl(url: string, cb?: SpeakCallbacks): void {
+    if (this.muted || !url.trim()) {
+      cb?.onAudioUnavailable?.(this.muted ? 'muted' : 'empty_url');
+      return;
+    }
     this.stop();
-    this.enqueue(narration, true, cb);
+    this.queue.push({
+      kind: 'static',
+      url,
+      segmentId: cb?.segmentId ?? url,
+      cb,
+    });
+    void this.pumpQueue();
   }
 
-  /** Speak Gibbs' final concise reply (queues behind active ack if one is playing). */
-  speakReply(text: string, cb?: SpeakCallbacks): void {
-    if (!text.trim()) {
+  /** Enqueue live spoken text via `/api/tts` (prefetched immediately while prior clip plays). */
+  enqueueLiveText(text: string, segmentId = 'live', cb?: SpeakCallbacks): void {
+    const spoken = toSpoken(text);
+    if (!spoken || this.muted) {
+      cb?.onAudioUnavailable?.(this.muted ? 'muted' : 'empty_text');
       cb?.onEnd?.();
       return;
     }
-    if (this.muted) {
+    if (getQuotaSnapshot().hdRemaining <= 0 && !this.cacheGet(spoken)) {
+      this.notifyHdCap();
+      cb?.onAudioUnavailable?.('quota_capped');
+      cb?.onEnd?.();
+      return;
+    }
+
+    const prefetch = this.fetchTtsBlob(spoken);
+    this.queue.push({
+      kind: 'tts',
+      spoken,
+      segmentId,
+      prefetch,
+      cb,
+    });
+    if (!this.speaking) {
+      void this.pumpQueue();
+    }
+  }
+
+  /** Speak immediate short action acknowledgement (cancels prior speech). */
+  speakAck(narration: string, cb?: SpeakCallbacks): void {
+    if (this.muted || !narration.trim()) return;
+    this.stop();
+    this.enqueueLiveText(narration, cb?.segmentId ?? 'ack', cb);
+  }
+
+  /** Speak final reply (queues behind active speech if already speaking). */
+  speakReply(text: string, cb?: SpeakCallbacks): void {
+    if (!text.trim() || this.muted) {
+      if (this.muted && text.trim()) cb?.onAudioUnavailable?.('muted');
       cb?.onEnd?.();
       return;
     }
     if (!this.speaking) {
       this.stop();
     }
-    this.enqueue(text, false, cb);
+    this.enqueueLiveText(text, cb?.segmentId ?? 'reply', cb);
   }
 
-  private enqueue(text: string, preferFast: boolean, cb?: SpeakCallbacks): void {
-    this.queue.push({ text, preferFast, cb });
-    if (!this.speaking) {
-      this.pumpQueue();
-    }
-  }
+  private async fetchTtsBlob(spoken: string): Promise<CachedBlobEntry | null> {
+    const cached = this.cacheGet(spoken);
+    if (cached) return cached;
 
-  private pumpQueue(): void {
-    const next = this.queue.shift();
-    if (!next) {
-      this.speaking = false;
-      return;
-    }
-    const myToken = ++this.token;
-    const spoken = toSpoken(next.text);
-    if (!spoken) {
-      next.cb?.onEnd?.();
-      this.pumpQueue();
-      return;
-    }
-
-    const useHd = this.mode === 'hd' && !next.preferFast;
-    if (useHd) {
-      void this.playHd(spoken, myToken, next.cb);
-    } else {
-      this.playFast(spoken, myToken, next.cb);
-    }
-  }
-
-  private async playHd(spoken: string, myToken: number, cb?: SpeakCallbacks): Promise<void> {
     if (getQuotaSnapshot().hdRemaining <= 0) {
-      this.mode = 'fast';
       this.notifyHdCap();
-      this.playFast(spoken, myToken, cb);
-      return;
+      return null;
     }
 
-    this.speaking = true;
-    const now = performance.now();
-    this.startedAt = now;
-    this.lastBoundaryAt = now;
-    cb?.onStart?.();
-
-    recordHdTtsClip();
     const ctrl = new AbortController();
-    this.activeAbort = ctrl;
+    this.pendingAborts.add(ctrl);
+    recordHdTtsClip();
 
     try {
       const res = await fetch('/api/tts', {
@@ -222,118 +287,123 @@ class GibbsVoiceController {
         body: JSON.stringify({ text: spoken }),
         signal: ctrl.signal,
       });
-      if (myToken !== this.token) return;
+
       if (res.status === 429) {
         exhaustHdTtsQuota();
-        this.mode = 'fast';
         this.notifyHdCap();
-        throw new Error('HD voice demo cap reached');
+        return null;
       }
-      if (!res.ok) throw new Error(`TTS HTTP ${res.status}`);
+      if (!res.ok) return null;
+
+      const durHeader = Number.parseFloat(res.headers.get('X-Audio-Duration') ?? '');
+      const durationSec = Number.isFinite(durHeader) && durHeader > 0 ? durHeader : Math.max(1.2, spoken.length / 15.5);
 
       const blob = await res.blob();
-      if (myToken !== this.token) return;
-
       const url = URL.createObjectURL(blob);
-      this.activeObjectUrl = url;
-      const audio = new Audio(url);
-      this.activeAudio = audio;
+      const entry = { url, durationSec };
+      this.cacheSet(spoken, entry);
+      return entry;
+    } catch {
+      return null;
+    } finally {
+      this.pendingAborts.delete(ctrl);
+    }
+  }
 
+  private async pumpQueue(): Promise<void> {
+    if (this.muted) {
+      this.stop();
+      return;
+    }
+    const next = this.queue.shift();
+    if (!next) {
+      this.speaking = false;
+      this.paused = false;
+      this.activeSegmentId = null;
+      return;
+    }
+
+    const myToken = ++this.token;
+    this.speaking = true;
+    this.paused = false;
+    this.activeSegmentId = next.segmentId;
+
+    let audioUrl: string | null = null;
+    let initialDuration = 0;
+
+    if (next.kind === 'static') {
+      audioUrl = next.url;
+    } else {
+      const entry = await next.prefetch;
+      if (myToken !== this.token) return;
+      if (!entry) {
+        next.cb?.onAudioUnavailable?.('tts_unavailable');
+        next.cb?.onEnd?.();
+        void this.pumpQueue();
+        return;
+      }
+      audioUrl = entry.url;
+      initialDuration = entry.durationSec;
+    }
+
+    if (myToken !== this.token || !audioUrl) return;
+
+    this.cleanupAudio();
+    this.activeEphemeralUrl = audioUrl;
+    this.activeDurationHint = initialDuration;
+    this.startedAt = typeof performance !== 'undefined' ? performance.now() : Date.now();
+
+    const audio = new Audio(audioUrl);
+    audio.preload = 'auto';
+    this.activeAudio = audio;
+
+    audio.onloadedmetadata = () => {
+      if (myToken !== this.token) return;
+      if (Number.isFinite(audio.duration) && audio.duration > 0) {
+        this.activeDurationHint = audio.duration;
+        next.cb?.onDurationKnown?.(audio.duration);
+      }
+    };
+
+    try {
       await new Promise<void>((resolve, reject) => {
         audio.onended = () => resolve();
-        audio.onerror = () => reject(new Error('Audio element playback failed'));
-        audio.play().catch(reject);
+        audio.onerror = () => reject(new Error('Audio element playback error'));
+        audio
+          .play()
+          .then(() => {
+            if (myToken === this.token) {
+              const dur =
+                Number.isFinite(audio.duration) && audio.duration > 0
+                  ? audio.duration
+                  : initialDuration;
+              next.cb?.onStart?.(dur);
+            }
+          })
+          .catch(reject);
       });
 
       if (myToken !== this.token) return;
       this.cleanupAudio();
-      cb?.onEnd?.();
+      next.cb?.onEnd?.();
       if (this.queue.length > 0) {
-        this.pumpQueue();
+        void this.pumpQueue();
       } else {
         this.speaking = false;
+        this.paused = false;
+        this.activeSegmentId = null;
       }
-    } catch (err) {
+    } catch {
       this.cleanupAudio();
-      if (myToken !== this.token || (err as { name?: string })?.name === 'AbortError') return;
-      // Seamless fallback to <40ms browser Web Speech
-      this.playFast(spoken, myToken, cb);
-    }
-  }
-
-  private playFast(spoken: string, myToken: number, cb?: SpeakCallbacks): void {
-    if (!this.speechSynthesisSupported()) {
-      this.speaking = false;
-      cb?.onEnd?.();
-      return;
-    }
-
-    this.clearWatchdog();
-    try {
-      window.speechSynthesis.cancel();
-    } catch {
-      this.speaking = false;
-      cb?.onEnd?.();
-      return;
-    }
-
-    const utter = new SpeechSynthesisUtterance(spoken);
-    const voice = this.pickVoice();
-    if (voice) utter.voice = voice;
-    utter.lang = voice?.lang || 'en-US';
-    utter.rate = 1.07;
-    utter.pitch = 1.0;
-    utter.volume = 0.98;
-
-    let done = false;
-    const finish = () => {
-      if (done || myToken !== this.token) return;
-      done = true;
-      this.clearWatchdog();
-      cb?.onEnd?.();
+      if (myToken !== this.token) return;
+      next.cb?.onAudioUnavailable?.('playback_blocked');
       if (this.queue.length > 0) {
-        this.pumpQueue();
+        void this.pumpQueue();
       } else {
         this.speaking = false;
+        this.paused = false;
+        this.activeSegmentId = null;
       }
-    };
-
-    utter.onstart = () => {
-      if (myToken !== this.token) return;
-      const now = performance.now();
-      this.speaking = true;
-      this.startedAt = now;
-      this.lastBoundaryAt = now;
-      cb?.onStart?.();
-    };
-    utter.onboundary = () => {
-      if (myToken !== this.token) return;
-      this.lastBoundaryAt = performance.now();
-    };
-    utter.onend = finish;
-    utter.onerror = finish;
-
-    try {
-      const now = performance.now();
-      this.speaking = true;
-      this.startedAt = now;
-      this.lastBoundaryAt = now;
-      window.speechSynthesis.speak(utter);
-
-      this.watchdogId = window.setInterval(() => {
-        if (myToken !== this.token) {
-          this.clearWatchdog();
-          return;
-        }
-        const elapsed = performance.now() - this.startedAt;
-        if (elapsed > 1500 && !window.speechSynthesis.speaking && !window.speechSynthesis.pending) {
-          finish();
-        } else if (elapsed > 26_000) {
-          finish();
-        }
-      }, 300);
-    } catch {
-      finish();
     }
   }
 }

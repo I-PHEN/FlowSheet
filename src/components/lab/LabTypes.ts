@@ -1,6 +1,6 @@
 export type LabMode = 'guide' | 'lab' | 'autopsy' | 'quiz';
 
-export type WorkbenchTab = 'operate' | 'mccabe' | 'provenance';
+export type WorkbenchTab = 'operate' | 'mccabe' | 'hydraulics' | 'provenance';
 
 export const TIER_STYLE = {
   literature: {

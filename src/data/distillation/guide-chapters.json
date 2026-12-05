@@ -84,7 +84,7 @@
       "index": 5,
       "title": "Mass-Balance Ceilings & Model Boundaries",
       "subtitle": "Before trusting any simulation, check conservation limits and stated physics boundaries.",
-      "body": "Even infinite reflux cannot raise xD above z_F / (D/F) because component mass conservation is inviolable. Equally important: this steady-state CMO/PR-EOS model intentionally omits tray flooding hydraulics, transient dynamics, and polar azeotropes—and Gibbs will explicitly flag those boundaries.",
+      "body": "Even infinite reflux cannot raise xD above z_F / (D/F) because component mass conservation is inviolable. While ProcessX solves Peng–Robinson VLE, energy balances, and Fair/Eduljee sieve-tray hydraulics, steady-state CMO intentionally omits dynamic PID holdup transients, 3D CFD froth turbulence, polar azeotropes, and multicomponent MESH—and Gibbs flags those boundaries explicitly.",
       "equation": "x_D,max = min(1,  z_F / (D/F))",
       "cameraPreset": "reboiler",
       "shellMode": "cutaway",
@@ -96,6 +96,24 @@
       },
       "highlightPart": "reboiler",
       "provenanceIds": ["prop_c6h6_critical", "prop_c7h8_critical", "ideal_stages", "steady_state_adiabatic"]
+    },
+    {
+      "id": "ch_06_hydraulics",
+      "index": 6,
+      "title": "Tray Hydraulics: Flooding & Weeping Live",
+      "subtitle": "See Fair jet flood, downcomer backup, and Eduljee weeping bend tray efficiency inside the column.",
+      "body": "Sieve trays must walk an operating window between two walls. Too much boilup or throughput exceeds Fair jet flooding and backs froth up the downcomer (degrading Colburn efficiency E_a down to 15%), while extreme turndown falls below Eduljee's minimum hole velocity so liquid rains through tray perforations instead of flowing over outlet weirs.",
+      "equation": "u_f = C_sb·√[(ρ_L − ρ_V)/ρ_V],   E_a = E_MV / [1 + E_MV·ψ/(1 − ψ)]",
+      "cameraPreset": "trays",
+      "shellMode": "cutaway",
+      "colorMode": "composition",
+      "overlays": {
+        "flowPath": false,
+        "heatPath": false,
+        "explode": 0
+      },
+      "highlightPart": "tray_07",
+      "provenanceIds": ["hydraulics_fair_flood", "hydraulics_francis_dp", "hydraulics_eduljee_weep", "hydraulics_colburn_eff"]
     }
   ]
 }

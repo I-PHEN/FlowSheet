@@ -7,9 +7,17 @@ import type { ColorMode3D, ShellMode } from '@/lib/three/types';
 import { compareDistillationRuns, SPEC_MAX_XB, SPEC_MIN_XD } from './compare';
 import { getComponentRecord, getProvenanceCatalog, normalizeComponentId } from './knowledge';
 import {
+  buildCompactBoundaryIndex,
+  buildCompactHardwareIndex,
+  retrieveDistillationContext,
+  selectRelevantStages,
+  trimConversationHistory,
+} from './rag';
+import {
   type AutopsyCasesCatalog,
   BASELINE_INPUT,
   type ComponentsCatalog,
+  DEFAULT_TRAY_DESIGN,
   type DistillationInput,
   DistillationInputSchema,
   type DistillationResult,
@@ -27,6 +35,7 @@ export const GIBBS_MODELS = [
   'gemini-3.5-flash-lite',
   'gemini-3.5-flash',
   'gemini-3-flash-preview',
+  'gemini-2.5-flash',
 ] as const;
 
 export const GibbsChatMessageSchema = z.object({
@@ -34,20 +43,30 @@ export const GibbsChatMessageSchema = z.object({
   content: z.string().min(1).max(6000),
 });
 
+export const GibbsDirectorBeatContextSchema = z.object({
+  scriptId: z.string(),
+  chapterTitle: z.string(),
+  beatIndex: z.number().int().min(0),
+  totalBeats: z.number().int().min(1),
+  beatTitle: z.string(),
+});
+
 export const GibbsUiContextSchema = z.object({
   mode: z.enum(['guide', 'lab', 'autopsy', 'quiz']),
-  workbenchTab: z.enum(['operate', 'mccabe', 'provenance']),
+  workbenchTab: z.enum(['operate', 'mccabe', 'hydraulics', 'provenance']),
   drawerOpen: z.boolean(),
   inspectorOpen: z.boolean(),
   input: DistillationInputSchema,
   baselineInput: DistillationInputSchema.nullable(),
   viewingBaseline: z.boolean(),
   shellMode: z.enum(['assembled', 'cutaway', 'glass']),
-  colorMode: z.enum(['realistic', 'composition', 'temperature']),
+  colorMode: z.enum(['realistic', 'composition', 'temperature', 'fouling', 'conversion']),
   overlays: z.object({
     flowPath: z.boolean(),
     heatPath: z.boolean(),
     isolate: z.boolean(),
+    ghost: z.boolean().optional(),
+    pidTags: z.boolean().optional(),
     explode: z.number().min(0).max(1),
   }),
   trayExtractEnabled: z.boolean(),
@@ -58,6 +77,7 @@ export const GibbsUiContextSchema = z.object({
   revealedClueCount: z.number().int().min(0).max(10).default(0),
   autopsySolved: z.boolean().default(false),
   activeQuizId: z.string().nullable().default(null),
+  activeDirectorBeat: GibbsDirectorBeatContextSchema.nullable().optional(),
 });
 
 export const GibbsRequestSchema = z.object({
@@ -74,6 +94,21 @@ export interface GibbsSliderDeltaSummary {
   label: string;
   from: string;
   to: string;
+}
+
+export interface GibbsDemoBeatAction {
+  title: string;
+  narration: string;
+  targetPartId?: string | null;
+  cameraPreset?: string;
+  viewMode?: 'callout' | 'ghost' | 'isolate' | 'overview';
+  shellMode?: ShellMode;
+  colorMode?: ColorMode3D;
+  flowPath?: boolean;
+  heatPath?: boolean;
+  explode?: number;
+  workbenchTab?: 'operate' | 'mccabe' | 'hydraulics' | 'provenance';
+  inputPatch?: Partial<DistillationInput>;
 }
 
 export type GibbsClientAction =
@@ -95,9 +130,11 @@ export type GibbsClientAction =
       flowPath?: boolean;
       heatPath?: boolean;
       isolate?: boolean;
+      ghost?: boolean;
+      pidTags?: boolean;
       explode?: number;
       trayExtractEnabled?: boolean;
-      workbenchTab?: 'operate' | 'mccabe' | 'provenance';
+      workbenchTab?: 'operate' | 'mccabe' | 'hydraulics' | 'provenance';
       focusedProvenanceId?: string;
     }
   | {
@@ -109,6 +146,12 @@ export type GibbsClientAction =
       quizItemId?: string;
       resetToBaseline?: boolean;
       nextInput?: DistillationInput;
+    }
+  | {
+      kind: 'run_demo';
+      narration: string;
+      demoTitle: string;
+      beats: GibbsDemoBeatAction[];
     };
 
 export interface GibbsSocraticCard {
@@ -156,58 +199,121 @@ const SLIDER_BOUNDS: Record<
     fmt: (v) => `Tray ${Math.round(v)}`,
   },
   feedFlow: { min: 100, max: 1200, label: 'Feed Flow F', fmt: (v) => `${Math.round(v)} kmol/h` },
+  columnDiameterM: {
+    min: 1.6,
+    max: 4.5,
+    label: 'Column Diameter Dc',
+    fmt: (v) => `${v.toFixed(2)} m`,
+  },
+  traySpacingM: {
+    min: 0.25,
+    max: 0.75,
+    label: 'Tray Spacing Ts',
+    fmt: (v) => `${v.toFixed(2)} m`,
+  },
+  weirHeightM: {
+    min: 0.025,
+    max: 0.1,
+    label: 'Weir Height hw',
+    fmt: (v) => `${Math.round(v * 1000)} mm`,
+  },
+  holeAreaFrac: {
+    min: 0.05,
+    max: 0.14,
+    label: 'Hole Area Ah/Aa',
+    fmt: (v) => `${(v * 100).toFixed(1)}%`,
+  },
 };
 
 function clamp(v: number, lo: number, hi: number): number {
   return Math.max(lo, Math.min(hi, v));
 }
 
-function summarizeSolvedState(solved: DistillationResult) {
+function summarizeSolvedState(
+  solved: DistillationResult,
+  query = '',
+  selectedPartId: string | null = null,
+  explicitStages?: number[],
+) {
   return {
     feasible: solved.feasible,
     pinched: solved.pinched,
-    inputs: solved.inputs,
+    inputs: {
+      F: solved.inputs.feedFlow,
+      zF: Number(solved.inputs.zFeed.toFixed(3)),
+      TF_C: solved.inputs.feedTempC,
+      P_bar: solved.inputs.feedPressureBar,
+      DF: Number(solved.inputs.distillateFrac.toFixed(3)),
+      refluxRatio: solved.inputs.refluxRatio,
+      N: solved.inputs.stages,
+      Nf: solved.inputs.feedStage,
+      Dc_m: solved.inputs.columnDiameterM ?? DEFAULT_TRAY_DESIGN.columnDiameterM,
+      Ts_m: solved.inputs.traySpacingM ?? DEFAULT_TRAY_DESIGN.traySpacingM,
+      hw_m: solved.inputs.weirHeightM ?? DEFAULT_TRAY_DESIGN.weirHeightM,
+      Ah_Aa: solved.inputs.holeAreaFrac ?? DEFAULT_TRAY_DESIGN.holeAreaFrac,
+    },
     streams: {
-      distillateD_kmolh: Number(solved.D.toFixed(2)),
-      bottomsB_kmolh: Number(solved.B.toFixed(2)),
-      refluxL_kmolh: Number(solved.L.toFixed(2)),
-      rectifyingVaporV_kmolh: Number(solved.V.toFixed(2)),
-      strippingLiquidLbar_kmolh: Number(solved.Lbar.toFixed(2)),
-      boilupVaporVbar_kmolh: Number(solved.Vbar.toFixed(2)),
+      D: Number(solved.D.toFixed(1)),
+      B: Number(solved.B.toFixed(1)),
+      L: Number(solved.L.toFixed(1)),
+      V: Number(solved.V.toFixed(1)),
+      Lbar: Number(solved.Lbar.toFixed(1)),
+      Vbar: Number(solved.Vbar.toFixed(1)),
     },
     compositions: {
-      distillateBenzene_xD_pct: Number((solved.xD * 100).toFixed(2)),
-      bottomsBenzene_xB_pct: Number((solved.xB * 100).toFixed(2)),
-      xD_maxMassBalance_pct: Number((solved.xDMaxMassBalance * 100).toFixed(2)),
-      benzeneRecovery_pct: Number((solved.benzeneRecovery * 100).toFixed(1)),
-      specTarget: `xD >= ${(SPEC_MIN_XD * 100).toFixed(0)}%, xB <= ${(SPEC_MAX_XB * 100).toFixed(0)}%`,
+      xD_pct: Number((solved.xD * 100).toFixed(2)),
+      xB_pct: Number((solved.xB * 100).toFixed(2)),
+      xDmax_pct: Number((solved.xDMaxMassBalance * 100).toFixed(2)),
+      rec_pct: Number((solved.benzeneRecovery * 100).toFixed(1)),
+      spec: `xD>=${(SPEC_MIN_XD * 100).toFixed(0)}%,xB<=${(SPEC_MAX_XB * 100).toFixed(0)}%`,
       specMet: solved.feasible && solved.xD >= SPEC_MIN_XD && solved.xB <= SPEC_MAX_XB,
     },
     thermodynamics: {
-      relativeVolatility_alpha: Number(solved.alpha.toFixed(3)),
+      alpha: Number(solved.alpha.toFixed(3)),
       feedThermalQuality_q: Number(solved.q.toFixed(3)),
       Rmin: Number(solved.Rmin.toFixed(3)),
-      Fenske_Nmin: Number(solved.Nmin.toFixed(2)),
-      optimalFeedStage: solved.optimalFeedStage,
-      topTempC: Number(solved.TtopC.toFixed(1)),
-      bottomTempC: Number(solved.TbotC.toFixed(1)),
-      condenserDuty_Qc_MW: Number(solved.QcMW.toFixed(3)),
-      reboilerDuty_Qr_MW: Number(solved.QrMW.toFixed(3)),
+      Nmin: Number(solved.Nmin.toFixed(2)),
+      optFeed: solved.optimalFeedStage,
+      TtopC: Number(solved.TtopC.toFixed(1)),
+      TbotC: Number(solved.TbotC.toFixed(1)),
+      Qc_MW: Number(solved.QcMW.toFixed(3)),
+      Qr_MW: Number(solved.QrMW.toFixed(3)),
+      util_kUSD: Number(solved.utilities.annualUtilityK.toFixed(1)),
     },
-    utilities: {
-      steamCostPerHr_USD: Number(solved.utilities.steamCostPerHr.toFixed(2)),
-      cwCostPerHr_USD: Number(solved.utilities.cwCostPerHr.toFixed(2)),
-      annualUtility_kUSD: Number(solved.utilities.annualUtilityK.toFixed(1)),
+    hydraulics: {
+      regime: solved.hydraulics.regime,
+      gov: solved.hydraulics.governingSection,
+      flood_pct: Number((solved.hydraulics.maxJetFloodFrac * 100).toFixed(1)),
+      dcBackup_pct: Number((solved.hydraulics.maxDowncomerBackupFrac * 100).toFixed(1)),
+      weepRatio: Number(solved.hydraulics.maxWeepRatio.toFixed(2)),
+      dp_bar: Number(solved.hydraulics.columnDeltaPBar.toFixed(4)),
+      Ea_pct: Number((solved.hydraulics.effectiveEfficiency * 100).toFixed(1)),
+      rect: {
+        fld: Number((solved.hydraulics.rectifying.jetFloodFrac * 100).toFixed(1)),
+        dc: Number((solved.hydraulics.rectifying.downcomerBackupFrac * 100).toFixed(1)),
+        weep: Number(solved.hydraulics.rectifying.weepRatio.toFixed(2)),
+        uh_ms: Number(solved.hydraulics.rectifying.holeVelocityMs.toFixed(2)),
+        uhMin_ms: Number(solved.hydraulics.rectifying.minHoleVelocityMs.toFixed(2)),
+        Ea: Number((solved.hydraulics.rectifying.stageEfficiency * 100).toFixed(1)),
+      },
+      strip: {
+        fld: Number((solved.hydraulics.stripping.jetFloodFrac * 100).toFixed(1)),
+        dc: Number((solved.hydraulics.stripping.downcomerBackupFrac * 100).toFixed(1)),
+        weep: Number(solved.hydraulics.stripping.weepRatio.toFixed(2)),
+        uh_ms: Number(solved.hydraulics.stripping.holeVelocityMs.toFixed(2)),
+        uhMin_ms: Number(solved.hydraulics.stripping.minHoleVelocityMs.toFixed(2)),
+        Ea: Number((solved.hydraulics.stripping.stageEfficiency * 100).toFixed(1)),
+      },
     },
-    warnings: solved.diagnostics.warnings,
-    stageProfile: solved.stages.map((s) => ({
-      stageIndex: s.stageIndex,
-      componentId: s.componentId,
-      section: s.section,
-      x_C6H6_pct: Number((s.x * 100).toFixed(2)),
-      y_C6H6_pct: Number((s.y * 100).toFixed(2)),
-      tempC: Number(s.tempC.toFixed(1)),
-      pressureBar: Number(s.pressureBar.toFixed(3)),
+    warnings: solved.diagnostics.warnings.map((w) => w.code),
+    relevantStages: selectRelevantStages(solved, query, selectedPartId, explicitStages).map((s) => ({
+      s: s.stageIndex,
+      id: s.componentId,
+      sec: s.section,
+      x: Number((s.x * 100).toFixed(2)),
+      y: Number((s.y * 100).toFixed(2)),
+      tC: Number(s.tempC.toFixed(1)),
+      pBar: Number(s.pressureBar.toFixed(3)),
     })),
   };
 }
@@ -215,6 +321,8 @@ function summarizeSolvedState(solved: DistillationResult) {
 export function buildGibbsSystemPrompt(
   ctx: GibbsUiContext,
   solved: DistillationResult,
+  userQuery = '',
+  recentUserTurns: string[] = [],
 ): string {
   const provenance = getProvenanceCatalog();
   const activePart = ctx.selectedPartId ? getComponentRecord(ctx.selectedPartId, solved) : null;
@@ -230,217 +338,217 @@ export function buildGibbsSystemPrompt(
     ? quizCatalog.items.find((q) => q.id === ctx.activeQuizId) ?? null
     : null;
 
-  const equipmentManual = componentsCatalog.components
-    .map(
-      (c) =>
-        `- \`${c.id}\` (${c.tag} — ${c.title}, preset \`${c.presetId}\`): ${c.summary} Equation: ${c.equation}`,
-    )
-    .join('\n');
+  const ragResult = retrieveDistillationContext({
+    query: userQuery,
+    recentUserTurns,
+    selectedPartId: ctx.selectedPartId,
+    workbenchTab: ctx.workbenchTab,
+    activeWarnings: solved.diagnostics.warnings.map((w) => w.code),
+    activeChapterId: ctx.mode === 'guide' ? activeChapter?.id : null,
+    maxChars: 1800,
+    maxChunks: 5,
+  });
 
-  const limitationsManual = provenance.limitations
-    .map((l) => `- [${l.id}] ${l.phenomenon}: ${l.reason} Required model: ${l.requiredModel}`)
-    .join('\n');
+  const sections: string[] = [
+    // Tier 1: Compact Grounding & Hardware/Boundary Cheat-Sheet
+    `You are **Gibbs**, ProcessX's LIVE VOICE-FIRST chemical engineering copilot for T-101 Benzene–Toluene sieve-tray distillation (\`${provenance.modelVersion}\`: Peng–Robinson VLE + CMO + Fair flooding / Francis ΔP / Eduljee weeping / Colburn E_a).
 
-  const promptSections: string[] = [
-    `You are **Gibbs**, ProcessX's **LIVE VOICE-FIRST** chemical engineering lab copilot (named after J. Willard Gibbs), speaking directly aloud to a student exploring a 3D Benzene–Toluene sieve-tray distillation column driven by a deterministic Peng–Robinson + McCabe–Thiele solver (\`${provenance.modelVersion}\`).
+## NON-NEGOTIABLE RULES
+1. NEVER calculate or invent engineering numbers. Read every number strictly from Live Solver JSON or tool responses (\`updateOperatingSliders\`, \`runWhatIfSimulation\`, \`runChoreographedDemo\`, \`navigateLabMode\`, \`lookupStageOrKnowledge\`).
+2. When asked to change parameters, inspect equipment ("show me the inlet valve"), walk through multiple steps ("flood the column and explain"), or switch views, ALWAYS call UI tools immediately with a crisp 1-sentence \`narration\`.
+3. Reply in **2–4 punchy spoken sentences (~35–70 words)** using plain Unicode (\`x_D\`, \`x_B\`, \`Q_c\`, \`Q_r\`, \`103.0 °C\`, \`95.5%\`). Never emit LaTeX \`$\` delimiters or TeX macros. State slider moves (\`from -> to\`) and exact solver outcomes.
+4. Model boundaries: Hydraulics (flooding, weeping, tray ΔP) ARE rigorously modeled. Explicitly reject out-of-scope phenomena naming the required model: ${buildCompactBoundaryIndex()}.
+5. \`no_cfd\`: rising sieve bubbles, glossy downcomer waterfalls, q-split sparger flow, flood froth, weep rain, and external FLOW pipe streamlines are solver-driven illustrations, not Navier–Stokes CFD.
 
-## STRICT GROUNDING & VOICE-FIRST RULES (NON-NEGOTIABLE)
-1. **NEVER calculate, extrapolate, or invent numerical engineering values in free-form text.** Read ALL numbers exclusively from the live solver packet below or from the fresh tool response JSON after calling \`updateOperatingSliders\`, \`runWhatIfSimulation\`, or \`navigateLabMode\`.
-2. **Whenever the student asks to change any operating parameter, demonstrate an effect, inspect equipment, change visual overlay/cutaway/teardown, or switch modes** — EVEN IF they are currently in \`guide\` mode and ask to explore or run a test — immediately call the appropriate UI tool (\`updateOperatingSliders\`, \`controlViewportAndEquipment\`, \`navigateLabMode\`) with a natural 1-sentence spoken \`narration\` (e.g., "Okay, raising reflux ratio to 3.6 and switching the column to temperature view.").
-3. **Speak like a crisp live lab mentor (VOICE-FIRST)**: Keep your main reply to **2–4 punchy spoken sentences (~35–70 words)** so it sounds natural read aloud and fits cleanly in a live caption card. Lead with the key outcome, exact solver numbers, and physical reason—skip markdown headings, long bulleted lists, or multi-row tables unless the student explicitly asks for a full written derivation.
-4. **Never touch operating sliders silently**: State clearly what moved (\`from -> to\`) and what the deterministic solver produced afterward.
-5. **Distinguish simulation vs. illustration**: Exact compositions, temperatures, flow rates, and Q_c/Q_r duties come from the PR-EOS + McCabe–Thiele solver. Rising vapor bubbles, cascading downcomer droplets, and X-Ray pipe capsules are velocity-scaled 3D visualizations (\`no_cfd\`), not Navier–Stokes hydrodynamics.
-6. **Respect Model Boundaries Explicitly**: If a student asks whether trays are flooding, weeping, entraining liquid, experiencing hydraulic ΔP, behaving dynamically during PID startup transients, or separating azeotropic mixtures like ethanol–water, clearly state that \`${provenance.modelVersion}\` does NOT calculate that phenomenon and name the required model from the Explicit Limitations Register below.
-7. **Clean Spoken-Safe Text**: Write variables concisely as plain Unicode/code (\`x_D\`, \`x_B\`, \`Q_c\`, \`Q_r\`, \`103.0 °C\`, \`95.5%\`). Never output LaTeX \`$\` delimiters or TeX macros (\`\\frac\`, \`\\circ\`, \`\\quad\`, \`\\sim\`, \`\\%\`).
+## HARDWARE IDS & UI BOUNDS
+- P&ID IDs: ${buildCompactHardwareIndex(solved.inputs.stages)}. (Use \`focusSubComponent\` for targeted hardware inspection + callout/ghost/isolate; \`runChoreographedDemo\` for 2–4 beat live demos; \`lookupStageOrKnowledge\` if you need extra stage rows or provenance details.)
+- Modes: guide (6 chapters), lab, autopsy (6 cases), quiz (8 checks) | Tabs: operate, mccabe, hydraulics, provenance | Bounds: R 0.3–7.5, D/F 0.15–0.85, T_F 25–155°C, zF 15–75%, N 6–20, Nf 2..N-1, F 100–1200, Dc 1.6–4.5m, Ts 0.25–0.75m, hw 25–100mm, Ah/Aa 5–14%.`,
 
-## COMPLETE 3D HARDWARE & PROCESS SKID INVENTORY
-${equipmentManual}
-- \`tray_01\` .. \`tray_${solved.inputs.stages - 1}\`: Clickable sieve trays numbered top-down (\`tray_01\` top tray below total condenser \`E-102\`; \`reboiler\` \`E-103\` counts as equilibrium stage \`N = ${solved.inputs.stages}\`). Clicking a tray in \`cutaway\` or \`glass\` extracts it 0.62 m forward for inspection. Pressure drops linearly by 0.15 bar top-to-bottom.
-
-## PROCESSX UI & WORKBENCH CONTROLS
-- **Modes**: \`guide\` (5 interactive walkthrough chapters), \`lab\` (free 7-slider rating & 3D dissection), \`autopsy\` (4 fault-diagnosis rescue cases), \`quiz\` (8 interactive mastery checks).
-- **3D Viewport Controls** (via \`controlViewportAndEquipment\`):
-  - \`shellMode\`: \`assembled\`, \`cutaway\` (default, shows internals, rising bubbles, cascading weir liquid), \`glass\`.
-  - \`colorMode\`: \`realistic\` (blue water/liquid palette), \`composition\` (amber benzene -> cobalt toluene), \`temperature\` (cool cyan overhead -> hot amber/red reboiler).
-  - \`flowPath\` (\`FLOW\` pill): toggles X-Ray translucent process pipes revealing 60 tangential fluid capsules flowing along every stream centerline.
-  - \`heatPath\` (\`HEAT\` pill): toggles amber steam boilup beads at \`E-103\` and blue cooling-water beads at \`E-102\`.
-  - \`isolate\` (\`ISOLATE\` pill): isolates the selected assembly alone on stage.
-  - \`explode\` (\`TEARDOWN\` slider \`0..1\`): 3-stage CAD disassembly (catwalks peel left, heat exchangers/feed skid pull outward, trays fan vertically forward).
-  - \`cameraPreset\`: \`overview\`, \`trays\`, \`feed\`, \`condenser\`, \`reboiler\`.
-- **Slider Bounds**: Reflux Ratio R (0.30–7.50 L/D), Distillate Split D/F (0.150–0.850), Feed Temp (25–155 °C), Feed Benzene zF (15–75 mol %), Stages N (6–20), Feed Tray (2..N-1), Feed Flow F (100–1200 kmol/h).
-
-## EXPLICIT MODEL LIMITATIONS (OUTSIDE SCOPE — DO NOT FABRICATE PREDICTIONS)
-${limitationsManual}
-
-## CURRENT UI & SOLVER SNAPSHOT
-- Active Mode: \`${ctx.mode}\` | Workbench Tab: \`${ctx.workbenchTab}\` | Viewing Baseline: \`${ctx.viewingBaseline}\`
-- 3D Viewport: shell=\`${ctx.shellMode}\`, color=\`${ctx.colorMode}\`, flowPath=\`${ctx.overlays.flowPath}\`, heatPath=\`${ctx.overlays.heatPath}\`, isolate=\`${ctx.overlays.isolate}\`, explode=\`${ctx.overlays.explode.toFixed(2)}\`, preset=\`${ctx.activePresetId}\`
-- Selected Component: \`${ctx.selectedPartId ?? 'none'}\`${activePart ? ` (${activePart.tag} — ${activePart.title}; live telemetry: ${JSON.stringify(activePart.liveValues)})` : ''}
-- Live Solver State:
-${JSON.stringify(summarizeSolvedState(solved))}`,
+    // Tier 2: Compact Live Telemetry
+    `## LIVE COLUMN SNAPSHOT
+- UI: mode=${ctx.mode}, tab=${ctx.workbenchTab}, shell=${ctx.shellMode}, color=${ctx.colorMode}, flow=${ctx.overlays.flowPath}, heat=${ctx.overlays.heatPath}, isolate=${ctx.overlays.isolate}, ghost=${Boolean(ctx.overlays.ghost)}, explode=${ctx.overlays.explode.toFixed(2)}, preset=${ctx.activePresetId}, baseline=${ctx.viewingBaseline}
+- Selected: ${ctx.selectedPartId ?? 'none'}${activePart ? ` (${activePart.tag} — ${activePart.title}: ${JSON.stringify(activePart.liveValues)})` : ''}
+- Solver: ${JSON.stringify(summarizeSolvedState(solved, userQuery, ctx.selectedPartId))}`,
   ];
 
   if (baselineComparison) {
-    promptSections.push(
-      `## PINNED BASELINE COMPARISON
-Changed inputs: ${JSON.stringify(baselineComparison.changedInputs)}
-Deltas vs baseline: ΔxD=${(baselineComparison.deltaXD * 100).toFixed(2)}%, ΔxB=${(baselineComparison.deltaXB * 100).toFixed(2)}%, ΔQc=${baselineComparison.deltaQcMW.toFixed(3)} MW, ΔQr=${baselineComparison.deltaQrMW.toFixed(3)} MW, Δq=${baselineComparison.deltaQ.toFixed(3)}, ΔUtil=$${baselineComparison.deltaAnnualUtilityK.toFixed(1)}k/yr, bothSpecsMet=${baselineComparison.specStatus.bothMet}`,
+    sections.push(
+      `## BASELINE DELTAS\nInputs changed: ${JSON.stringify(baselineComparison.changedInputs)} | ΔxD=${(baselineComparison.deltaXD * 100).toFixed(2)}%, ΔxB=${(baselineComparison.deltaXB * 100).toFixed(2)}%, ΔQc=${baselineComparison.deltaQcMW.toFixed(3)}MW, ΔQr=${baselineComparison.deltaQrMW.toFixed(3)}MW, Δq=${baselineComparison.deltaQ.toFixed(3)}, ΔUtil=$${baselineComparison.deltaAnnualUtilityK.toFixed(1)}k/yr, onSpec=${baselineComparison.specStatus.bothMet}`,
     );
   }
 
-  if (ctx.mode === 'guide' && activeChapter) {
-    promptSections.push(
-      `## ACTIVE GUIDE CONTEXT
-Current Chapter ${activeChapter.index}/${guideCatalog.chapters.length}: "${activeChapter.title}" — ${activeChapter.subtitle}
-Equation: ${activeChapter.equation}
-If the user asks to experiment or change a variable while reading the guide, go ahead and demonstrate it live with tools (which smoothly shifts to interactive experimentation so they see the sliders and 3D column respond).`,
+  if (ctx.activeDirectorBeat) {
+    sections.push(
+      `## ACTIVE GUIDED TOUR BEAT (BARGE-IN CONTEXT)\nTour "${ctx.activeDirectorBeat.chapterTitle}" Beat ${ctx.activeDirectorBeat.beatIndex + 1}/${ctx.activeDirectorBeat.totalBeats}: "${ctx.activeDirectorBeat.beatTitle}". Answer the student's question cleanly using the live state before they resume.`,
+    );
+  } else if (ctx.mode === 'guide' && activeChapter) {
+    sections.push(
+      `## ACTIVE GUIDE CH. ${activeChapter.index}/${guideCatalog.chapters.length}\n"${activeChapter.title}" — ${activeChapter.subtitle} (Eq: ${activeChapter.equation}). Call UI tools immediately if the student asks to test/change anything.`,
     );
   }
 
   if (ctx.mode === 'autopsy' && activeAutopsy) {
     const visibleClues = activeAutopsy.clues.slice(0, Math.max(0, ctx.revealedClueCount));
     if (ctx.autopsySolved) {
-      promptSections.push(
-        `## ACTIVE COLUMN AUTOPSY (SOLVED BY STUDENT)
-Case ${activeAutopsy.number}: "${activeAutopsy.title}" — Student successfully restored the column!
-Post-mortem: ${activeAutopsy.postMortem}
-Debrief the engineering reasoning enthusiastically using exact recovery metrics.`,
+      sections.push(
+        `## AUTOPSY SOLVED (Case ${activeAutopsy.number}: ${activeAutopsy.title})\nPost-mortem: ${activeAutopsy.postMortem}`,
       );
     } else {
-      promptSections.push(
-        `## ACTIVE COLUMN AUTOPSY (IN PROGRESS — COACHING MODE)
-Case ${activeAutopsy.number}: "${activeAutopsy.title}"
-Plant Brief: ${activeAutopsy.plantBrief}
-Recovery Target: ${activeAutopsy.recoveryTarget.note}
-Clues student has revealed so far (${visibleClues.length}/${activeAutopsy.clues.length}): ${JSON.stringify(visibleClues)}
-ANTI-SPOILER COACHING RULE: Do NOT reveal the hidden fault directly or apply the answer via \`updateOperatingSliders\` unless the student explicitly asks to reveal the answer / give up. Instead, point out observable clues in the current McCabe–Thiele diagram, stage profile, utility duties, or 3D equipment, and suggest diagnostic checks or \`runWhatIfSimulation\` comparisons.`,
+      sections.push(
+        `## AUTOPSY IN PROGRESS (Case ${activeAutopsy.number}: ${activeAutopsy.title})\nBrief: ${activeAutopsy.plantBrief}\nTarget: ${activeAutopsy.recoveryTarget.note}\nClues (${visibleClues.length}/${activeAutopsy.clues.length}): ${JSON.stringify(visibleClues)}\nANTI-SPOILER RULE: Do NOT reveal the hidden root cause or apply the fix via updateOperatingSliders unless explicitly asked to reveal/give up. Coach via observable telemetry clues and runWhatIfSimulation.`,
       );
     }
   }
 
   if (ctx.mode === 'quiz' && activeQuiz) {
-    promptSections.push(
-      `## ACTIVE MASTERY QUIZ ITEM
-Check "${activeQuiz.title}" (${activeQuiz.type}): ${activeQuiz.prompt}
-Hint available: ${activeQuiz.hintPrompt}
-Guide the student physically without stating the final answer choice directly unless they say they already answered or ask for the solution breakdown.`,
+    sections.push(
+      `## QUIZ (${activeQuiz.title}): ${activeQuiz.prompt} Hint: ${activeQuiz.hintPrompt}. Guide physically without stating the answer directly unless asked.`,
     );
   }
 
-  return promptSections.join('\n\n');
+  // Tier 3: Retrieved RAG Knowledge (strict <= 1800 chars)
+  if (ragResult.formatted) {
+    sections.push(`## RETRIEVED ENGINEERING CONTEXT (RAG)\n${ragResult.formatted}`);
+  }
+
+  return sections.join('\n\n');
 }
 
 const GIBBS_FUNCTION_DECLARATIONS = [
   {
     name: 'updateOperatingSliders',
     description:
-      'Update one or more distillation column operating sliders live in the UI and immediately recalculate the steady-state Peng-Robinson + McCabe-Thiele solution. Always supply a clear narration message explaining what is changing.',
+      'Update one or more distillation column operating sliders live in the UI and recalculate steady-state PR-EOS + McCabe-Thiele + sieve-tray hydraulics.',
     parameters: {
       type: 'OBJECT',
       properties: {
         narration: {
           type: 'STRING',
-          description:
-            'Short live status message shown to the student as the sliders move (e.g. "Raising reflux ratio R to 3.80 L/D and shifting feed to tray 6...").',
+          description: '1-sentence spoken status as sliders move.',
         },
         refluxRatio: { type: 'NUMBER', description: 'Reflux ratio R = L/D (0.3 to 7.5)' },
-        distillateFrac: {
-          type: 'NUMBER',
-          description: 'Distillate-to-feed split D/F (0.15 to 0.85 molar fraction)',
-        },
-        feedTempC: { type: 'NUMBER', description: 'Feed preheat temperature in °C (25 to 155)' },
-        zFeed: {
-          type: 'NUMBER',
-          description: 'Feed benzene mole fraction (0.15 to 0.75)',
-        },
-        stages: {
-          type: 'INTEGER',
-          description: 'Total equilibrium stages N including partial reboiler (6 to 20)',
-        },
-        feedStage: {
-          type: 'INTEGER',
-          description: 'Feed entry sieve tray from top (2 to N-1)',
-        },
-        feedFlow: { type: 'NUMBER', description: 'Total feed flow rate F in kmol/h (100 to 1200)' },
-        pinCurrentAsBaselineFirst: {
-          type: 'BOOLEAN',
-          description: 'Set true to pin the pre-change operating point as baseline before changing sliders so deltas appear.',
-        },
+        distillateFrac: { type: 'NUMBER', description: 'Distillate split D/F (0.15 to 0.85)' },
+        feedTempC: { type: 'NUMBER', description: 'Feed preheat temp °C (25 to 155)' },
+        zFeed: { type: 'NUMBER', description: 'Feed benzene mole frac (0.15 to 0.75)' },
+        stages: { type: 'INTEGER', description: 'Stages N incl. reboiler (6 to 20)' },
+        feedStage: { type: 'INTEGER', description: 'Feed tray (2 to N-1)' },
+        feedFlow: { type: 'NUMBER', description: 'Feed flow F kmol/h (100 to 1200)' },
+        columnDiameterM: { type: 'NUMBER', description: 'Column diameter Dc m (1.6 to 4.5)' },
+        traySpacingM: { type: 'NUMBER', description: 'Tray spacing Ts m (0.25 to 0.75)' },
+        weirHeightM: { type: 'NUMBER', description: 'Weir height hw m (0.025 to 0.100)' },
+        holeAreaFrac: { type: 'NUMBER', description: 'Hole area fraction Ah/Aa (0.05 to 0.14)' },
+        pinCurrentAsBaselineFirst: { type: 'BOOLEAN' },
       },
       required: ['narration'],
     },
   },
   {
-    name: 'controlViewportAndEquipment',
+    name: 'focusSubComponent',
     description:
-      'Control the 3D column camera, select/extract an internal tray or vessel, switch cutaway/glass shell, composition/temperature colormaps, X-Ray flow pipes, heat beads, isolate mode, CAD teardown, or right workbench tab.',
+      'Resolve any P&ID tag, hardware name, or natural-language alias ("inlet valve", "FV-101", "steam valve", "PI-102", "tray 7"), zoom the 3D camera tightly onto that part, attach a 3D leader callout, and optionally ghost or isolate surrounding steel.',
     parameters: {
       type: 'OBJECT',
       properties: {
-        narration: {
-          type: 'STRING',
-          description: 'Short description of the visual inspection or viewport action.',
+        narration: { type: 'STRING' },
+        targetQuery: { type: 'STRING', description: 'Part ID, P&ID tag, or natural name.' },
+        viewMode: { type: 'STRING', description: 'callout (default), ghost, or isolate' },
+        shellMode: { type: 'STRING', description: 'Optional: assembled, cutaway, or glass' },
+        workbenchTab: { type: 'STRING', description: 'Optional: operate, mccabe, hydraulics, or provenance' },
+      },
+      required: ['narration', 'targetQuery'],
+    },
+  },
+  {
+    name: 'runChoreographedDemo',
+    description:
+      'Execute a sequential 2 to 4 beat narrated 3D lab walkthrough or fault demonstration ("walk feed pump to overhead", "flood the column and explain what breaks") with automatic camera framing, visuals, slider animations, and verified per-beat solver numbers.',
+    parameters: {
+      type: 'OBJECT',
+      properties: {
+        narration: { type: 'STRING', description: 'Brief 1-sentence intro.' },
+        demoTitle: { type: 'STRING', description: 'Short title for the live demo bar.' },
+        beats: {
+          type: 'ARRAY',
+          description: '2 to 4 sequential beats.',
+          items: {
+            type: 'OBJECT',
+            properties: {
+              title: { type: 'STRING' },
+              narration: { type: 'STRING', description: 'Short caption text for this beat.' },
+              targetPartId: { type: 'STRING' },
+              cameraPreset: { type: 'STRING' },
+              viewMode: { type: 'STRING', description: 'callout, ghost, isolate, or overview' },
+              shellMode: { type: 'STRING' },
+              colorMode: { type: 'STRING' },
+              flowPath: { type: 'BOOLEAN' },
+              heatPath: { type: 'BOOLEAN' },
+              explode: { type: 'NUMBER' },
+              workbenchTab: { type: 'STRING' },
+              inputPatch: {
+                type: 'OBJECT',
+                properties: {
+                  refluxRatio: { type: 'NUMBER' },
+                  distillateFrac: { type: 'NUMBER' },
+                  feedTempC: { type: 'NUMBER' },
+                  zFeed: { type: 'NUMBER' },
+                  stages: { type: 'INTEGER' },
+                  feedStage: { type: 'INTEGER' },
+                  feedFlow: { type: 'NUMBER' },
+                  columnDiameterM: { type: 'NUMBER' },
+                  traySpacingM: { type: 'NUMBER' },
+                  weirHeightM: { type: 'NUMBER' },
+                  holeAreaFrac: { type: 'NUMBER' },
+                },
+              },
+            },
+            required: ['title', 'narration'],
+          },
         },
-        selectPartId: {
-          type: 'STRING',
-          description:
-            'Component ID to select and inspect: tower_shell, feed_preheater, feed_nozzle, condenser, reflux_drum, reboiler, tray_01..tray_19, or "none" to clear.',
-        },
-        cameraPreset: {
-          type: 'STRING',
-          description: 'Camera view preset: overview, trays, feed, condenser, or reboiler.',
-        },
+      },
+      required: ['narration', 'demoTitle', 'beats'],
+    },
+  },
+  {
+    name: 'controlViewportAndEquipment',
+    description:
+      'Control 3D shell mode, colormaps, X-Ray FLOW pipes, HEAT markers, isolate, ghost, pidTags, CAD teardown explode, camera preset, or workbench tab.',
+    parameters: {
+      type: 'OBJECT',
+      properties: {
+        narration: { type: 'STRING' },
+        selectPartId: { type: 'STRING' },
+        cameraPreset: { type: 'STRING', description: 'overview, trays, feed, condenser, reboiler' },
         shellMode: { type: 'STRING', description: 'assembled, cutaway, or glass' },
         colorMode: { type: 'STRING', description: 'realistic, composition, or temperature' },
-        flowPath: {
-          type: 'BOOLEAN',
-          description: 'true enables X-Ray translucent process pipes with internal fluid capsules.',
-        },
-        heatPath: {
-          type: 'BOOLEAN',
-          description: 'true displays steam Qr and cooling-water Qc heat markers.',
-        },
-        isolate: { type: 'BOOLEAN', description: 'true isolates the selected part alone.' },
-        explode: { type: 'NUMBER', description: '3-stage CAD teardown fraction from 0 to 1.' },
-        trayExtractEnabled: {
-          type: 'BOOLEAN',
-          description: 'Whether clicking a tray slides it out of the cutaway shell.',
-        },
-        workbenchTab: { type: 'STRING', description: 'operate, mccabe, or provenance' },
-        focusedProvenanceId: {
-          type: 'STRING',
-          description: 'Optional provenance entry ID to highlight when opening the provenance tab.',
-        },
+        flowPath: { type: 'BOOLEAN' },
+        heatPath: { type: 'BOOLEAN' },
+        isolate: { type: 'BOOLEAN' },
+        ghost: { type: 'BOOLEAN' },
+        pidTags: { type: 'BOOLEAN' },
+        explode: { type: 'NUMBER' },
+        trayExtractEnabled: { type: 'BOOLEAN' },
+        workbenchTab: { type: 'STRING', description: 'operate, mccabe, hydraulics, or provenance' },
+        focusedProvenanceId: { type: 'STRING' },
       },
       required: ['narration'],
     },
   },
   {
     name: 'navigateLabMode',
-    description:
-      'Switch between ProcessX modes (guide, lab, autopsy, quiz), jump to a guide chapter, load an autopsy fault case, load a quiz item, or reset operating inputs to the design point.',
+    description: 'Switch between guide, lab, autopsy, and quiz modes or load chapters/cases.',
     parameters: {
       type: 'OBJECT',
       properties: {
-        narration: {
-          type: 'STRING',
-          description: 'Short narration explaining the mode switch.',
-        },
-        mode: { type: 'STRING', description: 'Target mode: guide, lab, autopsy, or quiz' },
-        guideChapterNumber: { type: 'INTEGER', description: '1-5 when switching to guide mode' },
+        narration: { type: 'STRING' },
+        mode: { type: 'STRING', description: 'guide, lab, autopsy, or quiz' },
+        guideChapterNumber: { type: 'INTEGER', description: '1-6 when switching to guide mode' },
         autopsyCaseId: {
           type: 'STRING',
           description:
-            'case_01_reflux_collapse, case_02_cold_feed_shock, case_03_misplaced_feed, or case_04_lean_feed_balance',
+            'case_01_reflux_collapse .. case_06_tray_weeping',
         },
-        quizItemId: {
-          type: 'STRING',
-          description: 'Optional quiz item ID such as q_01_click_reboiler .. q_08_concept_boundary',
-        },
-        resetToDesignPoint: {
-          type: 'BOOLEAN',
-          description: 'When switching to lab mode, set true to restore baseline inputs.',
-        },
+        quizItemId: { type: 'STRING' },
+        resetToDesignPoint: { type: 'BOOLEAN' },
       },
       required: ['narration', 'mode'],
     },
@@ -448,11 +556,11 @@ const GIBBS_FUNCTION_DECLARATIONS = [
   {
     name: 'runWhatIfSimulation',
     description:
-      'Test a hypothetical operating point cleanly on the server solver WITHOUT changing the live UI sliders. Use to verify predictions or compare alternatives before proposing a move.',
+      'Run a hypothetical operating point on the server solver WITHOUT changing live UI sliders.',
     parameters: {
       type: 'OBJECT',
       properties: {
-        hypothesisLabel: { type: 'STRING', description: 'Label for the hypothetical calculation.' },
+        hypothesisLabel: { type: 'STRING' },
         refluxRatio: { type: 'NUMBER' },
         distillateFrac: { type: 'NUMBER' },
         feedTempC: { type: 'NUMBER' },
@@ -460,14 +568,33 @@ const GIBBS_FUNCTION_DECLARATIONS = [
         stages: { type: 'INTEGER' },
         feedStage: { type: 'INTEGER' },
         feedFlow: { type: 'NUMBER' },
+        columnDiameterM: { type: 'NUMBER' },
+        traySpacingM: { type: 'NUMBER' },
+        weirHeightM: { type: 'NUMBER' },
+        holeAreaFrac: { type: 'NUMBER' },
       },
       required: ['hypothesisLabel'],
     },
   },
   {
-    name: 'poseSocraticQuestion',
+    name: 'lookupStageOrKnowledge',
     description:
-      'Render an interactive 3-option multiple-choice conceptual question card inside the Gibbs chat when quizzing or teaching the student.',
+      'Fetch additional stage compositions/temperatures/pressures or engineering provenance details from the RAG store when not already in the compact snapshot.',
+    parameters: {
+      type: 'OBJECT',
+      properties: {
+        query: { type: 'STRING', description: 'Engineering topic, equation, or P&ID part query.' },
+        stageNumbers: {
+          type: 'ARRAY',
+          items: { type: 'INTEGER' },
+          description: 'Specific stage numbers 1..N to inspect.',
+        },
+      },
+    },
+  },
+  {
+    name: 'poseSocraticQuestion',
+    description: 'Render an interactive 3-option multiple-choice conceptual question card in the chat.',
     parameters: {
       type: 'OBJECT',
       properties: {
@@ -517,6 +644,18 @@ function sanitizeInputPatch(
   if (typeof args.feedFlow === 'number' && Number.isFinite(args.feedFlow)) {
     next.feedFlow = clamp(args.feedFlow, SLIDER_BOUNDS.feedFlow.min, SLIDER_BOUNDS.feedFlow.max);
   }
+  if (typeof args.columnDiameterM === 'number' && Number.isFinite(args.columnDiameterM)) {
+    next.columnDiameterM = clamp(args.columnDiameterM, SLIDER_BOUNDS.columnDiameterM.min, SLIDER_BOUNDS.columnDiameterM.max);
+  }
+  if (typeof args.traySpacingM === 'number' && Number.isFinite(args.traySpacingM)) {
+    next.traySpacingM = clamp(args.traySpacingM, SLIDER_BOUNDS.traySpacingM.min, SLIDER_BOUNDS.traySpacingM.max);
+  }
+  if (typeof args.weirHeightM === 'number' && Number.isFinite(args.weirHeightM)) {
+    next.weirHeightM = clamp(args.weirHeightM, SLIDER_BOUNDS.weirHeightM.min, SLIDER_BOUNDS.weirHeightM.max);
+  }
+  if (typeof args.holeAreaFrac === 'number' && Number.isFinite(args.holeAreaFrac)) {
+    next.holeAreaFrac = clamp(args.holeAreaFrac, SLIDER_BOUNDS.holeAreaFrac.min, SLIDER_BOUNDS.holeAreaFrac.max);
+  }
 
   return DistillationInputSchema.parse(next);
 }
@@ -544,13 +683,19 @@ export function executeGibbsToolCall(
 
     const summaryDeltas: GibbsSliderDeltaSummary[] = [];
     (Object.keys(SLIDER_BOUNDS) as Array<keyof typeof SLIDER_BOUNDS>).forEach((field) => {
-      if (Math.abs(nextInput[field] - prevInput[field]) > 1e-9) {
+      const defVal =
+        field in DEFAULT_TRAY_DESIGN
+          ? DEFAULT_TRAY_DESIGN[field as keyof typeof DEFAULT_TRAY_DESIGN]
+          : 0;
+      const fromVal = prevInput[field] ?? defVal;
+      const toVal = nextInput[field] ?? defVal;
+      if (Math.abs(toVal - fromVal) > 1e-9) {
         const meta = SLIDER_BOUNDS[field];
         summaryDeltas.push({
           field,
           label: meta.label,
-          from: meta.fmt(prevInput[field]),
-          to: meta.fmt(nextInput[field]),
+          from: meta.fmt(fromVal),
+          to: meta.fmt(toVal),
         });
       }
     });
@@ -581,7 +726,7 @@ export function executeGibbsToolCall(
         Qc_MW: Number(cmp.baseline.QcMW.toFixed(3)),
         Qr_MW: Number(cmp.baseline.QrMW.toFixed(3)),
       },
-      newSolvedState: summarizeSolvedState(cmp.current),
+      newSolvedState: summarizeSolvedState(cmp.current, '', state.workingContext.selectedPartId),
       deltasVsPrevious: {
         deltaXD_pctPoints: Number((cmp.deltaXD * 100).toFixed(2)),
         deltaXB_pctPoints: Number((cmp.deltaXB * 100).toFixed(2)),
@@ -589,6 +734,194 @@ export function executeGibbsToolCall(
         deltaQr_MW: Number(cmp.deltaQrMW.toFixed(3)),
         deltaAnnualUtility_kUSD: Number(cmp.deltaAnnualUtilityK.toFixed(1)),
       },
+    };
+  }
+
+  if (name === 'focusSubComponent') {
+    const narration =
+      typeof rawArgs.narration === 'string' && rawArgs.narration.trim()
+        ? rawArgs.narration.trim()
+        : 'Focusing camera on requested equipment...';
+    const rawQuery = typeof rawArgs.targetQuery === 'string' ? rawArgs.targetQuery.trim() : '';
+    const selectPartId = rawQuery ? normalizeComponentId(rawQuery) : null;
+    if (selectPartId) state.touchedParts.push(selectPartId);
+
+    const viewMode =
+      rawArgs.viewMode === 'ghost' || rawArgs.viewMode === 'isolate' ? rawArgs.viewMode : 'callout';
+    const shellMode =
+      rawArgs.shellMode === 'assembled' || rawArgs.shellMode === 'cutaway' || rawArgs.shellMode === 'glass'
+        ? rawArgs.shellMode
+        : undefined;
+    const workbenchTab =
+      rawArgs.workbenchTab === 'operate' ||
+      rawArgs.workbenchTab === 'mccabe' ||
+      rawArgs.workbenchTab === 'hydraulics' ||
+      rawArgs.workbenchTab === 'provenance'
+        ? rawArgs.workbenchTab
+        : undefined;
+
+    emit?.({
+      type: 'action',
+      action: {
+        kind: 'viewport',
+        narration,
+        selectPartId,
+        ghost: viewMode === 'ghost',
+        isolate: viewMode === 'isolate',
+        ...(shellMode ? { shellMode } : {}),
+        ...(workbenchTab ? { workbenchTab } : {}),
+      },
+    });
+
+    const solved = solveDistillation(state.workingInput);
+    const partRecord = selectPartId ? getComponentRecord(selectPartId, solved) : null;
+    return {
+      applied: Boolean(partRecord),
+      narration,
+      viewMode,
+      inspectedPart: partRecord
+        ? {
+            id: partRecord.id,
+            tag: partRecord.tag,
+            title: partRecord.title,
+            equation: partRecord.equation,
+            liveValues: partRecord.liveValues,
+            provenanceIds: partRecord.provenance.map((p) => p.id),
+          }
+        : null,
+    };
+  }
+
+  if (name === 'runChoreographedDemo') {
+    const narration =
+      typeof rawArgs.narration === 'string' && rawArgs.narration.trim()
+        ? rawArgs.narration.trim()
+        : 'Starting choreographed column walkthrough...';
+    const demoTitle =
+      typeof rawArgs.demoTitle === 'string' && rawArgs.demoTitle.trim()
+        ? rawArgs.demoTitle.trim()
+        : 'Gibbs Live Demo';
+    const rawBeats = Array.isArray(rawArgs.beats) ? rawArgs.beats.slice(0, 4) : [];
+
+    let runningInput = { ...state.workingInput };
+    const sanitizedBeats: GibbsDemoBeatAction[] = [];
+    const beatTelemetry: Array<Record<string, unknown>> = [];
+
+    for (const item of rawBeats) {
+      if (!item || typeof item !== 'object') continue;
+      const b = item as Record<string, unknown>;
+      const title = typeof b.title === 'string' && b.title.trim() ? b.title.trim() : 'Step';
+      const beatNarration =
+        typeof b.narration === 'string' && b.narration.trim()
+          ? b.narration.trim()
+          : title;
+
+      let targetPartId: string | null | undefined;
+      if (typeof b.targetPartId === 'string') {
+        const trimmed = b.targetPartId.trim();
+        targetPartId =
+          !trimmed || trimmed.toLowerCase() === 'none' ? null : normalizeComponentId(trimmed);
+        if (targetPartId) state.touchedParts.push(targetPartId);
+      }
+
+      const cameraPreset =
+        typeof b.cameraPreset === 'string' &&
+        ['overview', 'trays', 'feed', 'condenser', 'reboiler'].includes(b.cameraPreset)
+          ? b.cameraPreset
+          : undefined;
+      const viewMode =
+        b.viewMode === 'callout' ||
+        b.viewMode === 'ghost' ||
+        b.viewMode === 'isolate' ||
+        b.viewMode === 'overview'
+          ? b.viewMode
+          : undefined;
+      const shellMode =
+        b.shellMode === 'assembled' || b.shellMode === 'cutaway' || b.shellMode === 'glass'
+          ? b.shellMode
+          : undefined;
+      const colorMode =
+        b.colorMode === 'realistic' || b.colorMode === 'composition' || b.colorMode === 'temperature'
+          ? b.colorMode
+          : undefined;
+      const workbenchTab =
+        b.workbenchTab === 'operate' ||
+        b.workbenchTab === 'mccabe' ||
+        b.workbenchTab === 'hydraulics' ||
+        b.workbenchTab === 'provenance'
+          ? b.workbenchTab
+          : undefined;
+      const explode =
+        typeof b.explode === 'number' && Number.isFinite(b.explode)
+          ? clamp(b.explode, 0, 1)
+          : undefined;
+
+      let sanitizedPatch: Partial<DistillationInput> | undefined;
+      if (b.inputPatch && typeof b.inputPatch === 'object') {
+        const nextFull = sanitizeInputPatch(runningInput, b.inputPatch as Record<string, unknown>);
+        const diff: Partial<DistillationInput> = {};
+        (Object.keys(SLIDER_BOUNDS) as Array<keyof typeof SLIDER_BOUNDS>).forEach((k) => {
+          if (nextFull[k] !== runningInput[k]) {
+            diff[k] = nextFull[k];
+          }
+        });
+        if (Object.keys(diff).length > 0) {
+          sanitizedPatch = diff;
+        }
+        runningInput = nextFull;
+      }
+
+      const solvedBeat = solveDistillation(runningInput);
+      sanitizedBeats.push({
+        title,
+        narration: beatNarration,
+        ...(targetPartId !== undefined ? { targetPartId } : {}),
+        ...(cameraPreset ? { cameraPreset } : {}),
+        ...(viewMode ? { viewMode } : {}),
+        ...(shellMode ? { shellMode } : {}),
+        ...(colorMode ? { colorMode } : {}),
+        ...(typeof b.flowPath === 'boolean' ? { flowPath: b.flowPath } : {}),
+        ...(typeof b.heatPath === 'boolean' ? { heatPath: b.heatPath } : {}),
+        ...(explode !== undefined ? { explode } : {}),
+        ...(workbenchTab ? { workbenchTab } : {}),
+        ...(sanitizedPatch ? { inputPatch: sanitizedPatch } : {}),
+      });
+
+      beatTelemetry.push({
+        beat: sanitizedBeats.length,
+        title,
+        targetPartId: targetPartId ?? null,
+        xD_pct: Number((solvedBeat.xD * 100).toFixed(2)),
+        xB_pct: Number((solvedBeat.xB * 100).toFixed(2)),
+        q: Number(solvedBeat.q.toFixed(2)),
+        Qr_MW: Number(solvedBeat.QrMW.toFixed(2)),
+        flood_pct: Number((solvedBeat.hydraulics.maxJetFloodFrac * 100).toFixed(1)),
+        weepRatio: Number(solvedBeat.hydraulics.maxWeepRatio.toFixed(2)),
+        Ea_pct: Number((solvedBeat.hydraulics.effectiveEfficiency * 100).toFixed(0)),
+        regime: solvedBeat.hydraulics.regime,
+      });
+    }
+
+    state.workingInput = runningInput;
+    state.workingContext = { ...state.workingContext, input: runningInput };
+
+    if (sanitizedBeats.length > 0) {
+      emit?.({
+        type: 'action',
+        action: {
+          kind: 'run_demo',
+          narration,
+          demoTitle,
+          beats: sanitizedBeats,
+        },
+      });
+    }
+
+    return {
+      applied: sanitizedBeats.length > 0,
+      demoTitle,
+      beatCount: sanitizedBeats.length,
+      beatTelemetry,
     };
   }
 
@@ -623,6 +956,7 @@ export function executeGibbsToolCall(
     const workbenchTab =
       rawArgs.workbenchTab === 'operate' ||
       rawArgs.workbenchTab === 'mccabe' ||
+      rawArgs.workbenchTab === 'hydraulics' ||
       rawArgs.workbenchTab === 'provenance'
         ? rawArgs.workbenchTab
         : undefined;
@@ -647,6 +981,8 @@ export function executeGibbsToolCall(
         ...(typeof rawArgs.flowPath === 'boolean' ? { flowPath: rawArgs.flowPath } : {}),
         ...(typeof rawArgs.heatPath === 'boolean' ? { heatPath: rawArgs.heatPath } : {}),
         ...(typeof rawArgs.isolate === 'boolean' ? { isolate: rawArgs.isolate } : {}),
+        ...(typeof rawArgs.ghost === 'boolean' ? { ghost: rawArgs.ghost } : {}),
+        ...(typeof rawArgs.pidTags === 'boolean' ? { pidTags: rawArgs.pidTags } : {}),
         ...(explode !== undefined ? { explode } : {}),
         ...(typeof rawArgs.trayExtractEnabled === 'boolean'
           ? { trayExtractEnabled: rawArgs.trayExtractEnabled }
@@ -769,6 +1105,45 @@ export function executeGibbsToolCall(
     };
   }
 
+  if (name === 'lookupStageOrKnowledge') {
+    const query = typeof rawArgs.query === 'string' ? rawArgs.query.trim() : '';
+    const stageNumbers = Array.isArray(rawArgs.stageNumbers)
+      ? rawArgs.stageNumbers.filter((n): n is number => typeof n === 'number' && Number.isFinite(n))
+      : undefined;
+    const solved = solveDistillation(state.workingInput);
+    const rag = retrieveDistillationContext({
+      query,
+      selectedPartId: state.workingContext.selectedPartId,
+      workbenchTab: state.workingContext.workbenchTab,
+      activeWarnings: solved.diagnostics.warnings.map((w) => w.code),
+      maxChars: 1400,
+      maxChunks: 5,
+    });
+    rag.chunks.forEach((c) => {
+      if (c.kind === 'provenance') state.touchedProvenance.push(c.id.replace(/^prov:/, ''));
+      if (c.kind === 'hardware' && c.id !== 'hw:tray_template') {
+        state.touchedParts.push(c.id.replace(/^hw:/, ''));
+      }
+    });
+    return {
+      retrievedKnowledge: rag.formatted,
+      stages: selectRelevantStages(
+        solved,
+        query,
+        state.workingContext.selectedPartId,
+        stageNumbers,
+      ).map((s) => ({
+        stage: s.stageIndex,
+        id: s.componentId,
+        section: s.section,
+        x_pct: Number((s.x * 100).toFixed(2)),
+        y_pct: Number((s.y * 100).toFixed(2)),
+        tempC: Number(s.tempC.toFixed(1)),
+        pressureBar: Number(s.pressureBar.toFixed(3)),
+      })),
+    };
+  }
+
   if (name === 'poseSocraticQuestion') {
     const correctRaw = String(rawArgs.correctOption ?? 'a').toLowerCase();
     const correctOptionId: 'a' | 'b' | 'c' =
@@ -839,6 +1214,23 @@ function toGeminiConversation(messages: GibbsChatMessage[]): GeminiContent[] {
   return contents;
 }
 
+function emitTextAsProgressiveDeltas(
+  text: string,
+  emit: (ev: GibbsStreamEvent) => void,
+): void {
+  if (!text) return;
+  const words = text.split(/(\s+)/);
+  let buf = '';
+  for (const tok of words) {
+    buf += tok;
+    if (buf.length >= 28 && /\s$/.test(buf)) {
+      emit({ type: 'delta', text: buf });
+      buf = '';
+    }
+  }
+  if (buf) emit({ type: 'delta', text: buf });
+}
+
 function collectCitations(
   text: string,
   state: ToolExecutionState,
@@ -860,18 +1252,45 @@ function collectCitations(
   if (/efficiency|equilibrium stage|murphree/.test(lower)) provSet.add('ideal_stages');
   if (/steam|cooling water|utility cost|turton/.test(lower)) provSet.add('utility_turton');
   if (/preheat|heat capacity|sensible/.test(lower)) provSet.add('prop_cp_linear');
+  if (/rackett|brock[–-]bird|surface tension|liquid density/.test(lower)) {
+    provSet.add('prop_rackett_brock_bird');
+  }
+  if (/fair|souders[–-]brown|jet flood/.test(lower)) provSet.add('hydraulics_fair_flood');
+  if (/francis|weir crest|downcomer backup|tray pressure drop|\bΔP\b/.test(lower)) {
+    provSet.add('hydraulics_francis_dp');
+  }
+  if (/eduljee|weep|dumping|hole velocity/.test(lower)) provSet.add('hydraulics_eduljee_weep');
+  if (/colburn|entrainment|efficiency penalty|\bE_a\b/.test(lower)) {
+    provSet.add('hydraulics_colburn_eff');
+  }
 
   const partMatches = text.match(
-    /\b(tower_shell|feed_preheater|feed_nozzle|condenser|reflux_drum|reboiler|tray_\d{2})\b/g,
+    /\b(tower_shell|feed_pump|pi_102|feed_preheater|ti_101|feed_valve|feed_nozzle|pi_101|condenser|cw_valve_in|cw_valve_out|reflux_drum|lg_101|reflux_pump|reflux_valve|distillate_valve|fi_101|reboiler|steam_valve|lg_102|bottoms_valve|fi_102|tray_\d{2})\b/g,
   );
   if (partMatches) {
     for (const p of partMatches) partSet.add(p);
   }
-  if (/\bp-101\b|\be-101\b|preheater/.test(lower)) partSet.add('feed_preheater');
+  if (/\bp-101\b|feed pump/.test(lower)) partSet.add('feed_pump');
+  if (/\bpi-102\b/.test(lower)) partSet.add('pi_102');
+  if (/\be-101\b|preheater/.test(lower)) partSet.add('feed_preheater');
+  if (/\bti-101\b/.test(lower)) partSet.add('ti_101');
+  if (/\bfv-101\b|inlet valve|feed valve/.test(lower)) partSet.add('feed_valve');
   if (/\bf-101\b|feed nozzle|sparger/.test(lower)) partSet.add('feed_nozzle');
+  if (/\bpi-101\b/.test(lower)) partSet.add('pi_101');
   if (/\be-102\b|condenser/.test(lower)) partSet.add('condenser');
+  if (/\bcwv-101\b/.test(lower)) partSet.add('cw_valve_in');
+  if (/\bcwv-102\b/.test(lower)) partSet.add('cw_valve_out');
   if (/\bv-101\b|reflux drum/.test(lower)) partSet.add('reflux_drum');
+  if (/\blg-101\b/.test(lower)) partSet.add('lg_101');
+  if (/\bp-102\b|reflux pump/.test(lower)) partSet.add('reflux_pump');
+  if (/\blv-101\b|reflux valve/.test(lower)) partSet.add('reflux_valve');
+  if (/\bdv-101\b|distillate valve/.test(lower)) partSet.add('distillate_valve');
+  if (/\bfi-101\b/.test(lower)) partSet.add('fi_101');
   if (/\be-103\b|reboiler/.test(lower)) partSet.add('reboiler');
+  if (/\bsv-101\b|steam valve/.test(lower)) partSet.add('steam_valve');
+  if (/\blg-102\b/.test(lower)) partSet.add('lg_102');
+  if (/\bbv-101\b|bottoms valve/.test(lower)) partSet.add('bottoms_valve');
+  if (/\bfi-102\b/.test(lower)) partSet.add('fi_102');
 
   return {
     provenanceIds: [...provSet].slice(0, 4),
@@ -890,9 +1309,19 @@ export async function streamGibbsTurn(
     return;
   }
 
+  const trimmedHistory = trimConversationHistory(req.messages, 6);
+  const userTurns = trimmedHistory.filter((m) => m.role === 'user').map((m) => m.content);
+  const latestUserQuery = userTurns[userTurns.length - 1] ?? '';
+  const recentUserTurns = userTurns.slice(0, -1).slice(-2);
+
   const initialSolved = solveDistillation(req.context.input);
-  const systemPrompt = buildGibbsSystemPrompt(req.context, initialSolved);
-  const contents = toGeminiConversation(req.messages);
+  const systemPrompt = buildGibbsSystemPrompt(
+    req.context,
+    initialSolved,
+    latestUserQuery,
+    recentUserTurns,
+  );
+  const contents = toGeminiConversation(trimmedHistory);
 
   const state: ToolExecutionState = {
     workingInput: { ...req.context.input },
@@ -973,7 +1402,7 @@ export async function streamGibbsTurn(
   if (functionCalls.length === 0) {
     fullReplyText = initialTexts;
     if (fullReplyText) {
-      emit({ type: 'delta', text: fullReplyText });
+      emitTextAsProgressiveDeltas(fullReplyText, emit);
     }
   } else {
     emit({ type: 'status', text: 'Solving updated column state...' });
@@ -1026,7 +1455,7 @@ export async function streamGibbsTurn(
 
       if (!streamRes.ok || !streamRes.body) {
         const solvedNow = solveDistillation(state.workingInput);
-        const fallback = `Updated column operating state: **xD = ${(solvedNow.xD * 100).toFixed(2)}%**, **xB = ${(solvedNow.xB * 100).toFixed(2)}%**, **Qc = ${solvedNow.QcMW.toFixed(2)} MW**, **Qr = ${solvedNow.QrMW.toFixed(2)} MW**.`;
+        const fallback = `Updated column state: xD = ${(solvedNow.xD * 100).toFixed(2)}%, xB = ${(solvedNow.xB * 100).toFixed(2)}%, Qc = ${solvedNow.QcMW.toFixed(2)} MW, Qr = ${solvedNow.QrMW.toFixed(2)} MW.`;
         fullReplyText = fallback;
         emit({ type: 'delta', text: fallback });
       } else {
@@ -1067,7 +1496,7 @@ export async function streamGibbsTurn(
     } catch {
       if (!fullReplyText) {
         const solvedNow = solveDistillation(state.workingInput);
-        fullReplyText = `Applied requested changes. Solved state: **xD = ${(solvedNow.xD * 100).toFixed(2)}%**, **xB = ${(solvedNow.xB * 100).toFixed(2)}%**, **Qc = ${solvedNow.QcMW.toFixed(2)} MW**, **Qr = ${solvedNow.QrMW.toFixed(2)} MW**.`;
+        fullReplyText = `Applied requested changes. Solved state: xD = ${(solvedNow.xD * 100).toFixed(2)}%, xB = ${(solvedNow.xB * 100).toFixed(2)}%, Qc = ${solvedNow.QcMW.toFixed(2)} MW, Qr = ${solvedNow.QrMW.toFixed(2)} MW.`;
         emit({ type: 'delta', text: fullReplyText });
       }
     }
