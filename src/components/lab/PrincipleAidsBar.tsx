@@ -6,13 +6,13 @@ import type { SpatialTarget } from '@/lib/three/spatialRegistry';
 import type { ColorMode3D, ShellMode, StageOverlays3D } from '@/lib/three/types';
 
 export const DISTILLATION_COLOR_OPTIONS: ArenaColorOption[] = [
-  { id: 'realistic', label: 'REAL' },
-  { id: 'composition', label: 'BENZENE %' },
-  { id: 'temperature', label: 'TEMP °C' },
+  { id: 'realistic', label: 'Real' },
+  { id: 'composition', label: 'Benzene' },
+  { id: 'temperature', label: 'Temperature' },
 ];
 
 export const DISTILLATION_TEARDOWN_CONFIG: ArenaTeardownConfig = {
-  title: '3-STAGE CAD TEARDOWN',
+  title: 'Take apart',
   stages: [
     { maxProgress: 0.05, label: 'Assembled' },
     { maxProgress: 0.38, label: 'Stage 1: Peel Catwalks' },
@@ -20,9 +20,9 @@ export const DISTILLATION_TEARDOWN_CONFIG: ArenaTeardownConfig = {
     { maxProgress: 1.0, label: 'Stage 3: Fan Out Sieve Trays' },
   ],
   presets: [
-    { label: '0% CLOSE', value: 0 },
-    { label: '55% AUX', value: 0.55 },
-    { label: '100% ALL', value: 1.0 },
+    { label: 'Closed', value: 0 },
+    { label: 'Half', value: 0.55 },
+    { label: 'All apart', value: 1.0 },
   ],
 };
 

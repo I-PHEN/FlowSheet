@@ -787,6 +787,7 @@ export function DistillationLabArena() {
             trayExtractEnabled={trayExtractEnabled}
             lowPower={lowPower}
             drawerOffsetPx={drawerOpen ? 364 : 0}
+            frameContentAspect={0.75}
             cinemaMode={cinemaMode}
             cameraPresets={cameraPresets}
             activePresetId={activePresetId}

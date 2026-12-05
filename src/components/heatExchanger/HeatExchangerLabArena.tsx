@@ -60,13 +60,13 @@ const autopsyCatalog = autopsyCatalogJson as HxAutopsyCasesCatalog;
 const provenanceCatalog = provenanceCatalogJson as HxProvenanceCatalog;
 
 const HX_COLOR_OPTIONS: ArenaColorOption[] = [
-  { id: 'realistic', label: 'REAL' },
-  { id: 'temperature', label: 'TEMP °C' },
-  { id: 'fouling', label: 'FOULING' },
+  { id: 'realistic', label: 'Real' },
+  { id: 'temperature', label: 'Temperature' },
+  { id: 'fouling', label: 'Fouling' },
 ];
 
 const HX_TEARDOWN_CONFIG: ArenaTeardownConfig = {
-  title: 'TEMA-AES TEARDOWN',
+  title: 'Take apart (TEMA AES)',
   stages: [
     { maxProgress: 0.05, label: 'Assembled' },
     { maxProgress: 0.38, label: 'Stage 1: Front Head & Bolts' },
@@ -74,9 +74,9 @@ const HX_TEARDOWN_CONFIG: ArenaTeardownConfig = {
     { maxProgress: 1.0, label: 'Stage 3: Bundle Pull' },
   ],
   presets: [
-    { label: '0% CLOSE', value: 0 },
-    { label: '55% SHELL', value: 0.55 },
-    { label: '100% PULL', value: 1.0 },
+    { label: 'Closed', value: 0 },
+    { label: 'Shell off', value: 0.55 },
+    { label: 'Bundle out', value: 1.0 },
   ],
 };
 
@@ -685,6 +685,8 @@ export function HeatExchangerLabArena() {
               }
               onAskGibbs={handleAskGibbs}
               drawerOffsetPx={drawerOpen ? 360 : 0}
+              frameContentAspect={2.0}
+              frameLongAxis="z"
               cinemaMode={cinemaMode}
             />
             {!stageReady && <StageLoader visible label="Warming E-100 3D Exchanger Stage..." />}

@@ -84,6 +84,9 @@ function areStagePropsEqual(a: ModelStageProps, b: ModelStageProps): boolean {
     !areSpatialTargetsEqual(a.focusTarget, b.focusTarget) ||
     a.spin !== b.spin ||
     a.drawerOffsetPx !== b.drawerOffsetPx ||
+    a.frameContentAspect !== b.frameContentAspect ||
+    a.frameLongAxis !== b.frameLongAxis ||
+    a.frameAxisMaxDeg !== b.frameAxisMaxDeg ||
     Boolean(a.cinemaMode) !== Boolean(b.cinemaMode)
   ) {
     return false;

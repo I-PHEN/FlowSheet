@@ -5,7 +5,7 @@ export function getHeatExchangerPresets(): CameraPreset[] {
     {
       id: 'overview',
       label: 'Overview',
-      position: [2.25, 1.28, 2.32],
+      position: [3.55, 1.7, 3.65],
       target: [0, 0.64, 0],
       fov: 35,
     },

@@ -24,13 +24,19 @@ import type { ColorMode3D, ShellMode, StageOverlays3D } from '@/lib/three/types'
 import { PartsQuickJump } from './PartsQuickJump';
 
 const DEFAULT_COLOR_OPTIONS: ArenaColorOption[] = [
-  { id: 'realistic', label: 'REAL' },
-  { id: 'composition', label: 'COMPOSITION' },
-  { id: 'temperature', label: 'TEMP °C' },
+  { id: 'realistic', label: 'Real' },
+  { id: 'composition', label: 'Composition' },
+  { id: 'temperature', label: 'Temperature' },
 ];
 
+const SHELL_LABELS: Record<ShellMode, string> = {
+  assembled: 'Assembled',
+  cutaway: 'Cutaway',
+  glass: 'Glass',
+};
+
 const DEFAULT_TEARDOWN_CONFIG: ArenaTeardownConfig = {
-  title: 'CAD TEARDOWN',
+  title: 'Take apart',
   stages: [
     { maxProgress: 0.05, label: 'Assembled' },
     { maxProgress: 0.38, label: 'Stage 1: Outer Guards' },
@@ -38,9 +44,9 @@ const DEFAULT_TEARDOWN_CONFIG: ArenaTeardownConfig = {
     { maxProgress: 1.0, label: 'Stage 3: Core Internals' },
   ],
   presets: [
-    { label: '0% CLOSE', value: 0 },
-    { label: '55% AUX', value: 0.55 },
-    { label: '100% ALL', value: 1.0 },
+    { label: 'Closed', value: 0 },
+    { label: 'Half', value: 0.55 },
+    { label: 'All apart', value: 1.0 },
   ],
 };
 
@@ -150,20 +156,22 @@ export function ArenaPrincipleAidsBar({
         drawerOpen ? 'md:max-w-[calc(100vw-384px)] xl:max-w-[calc(100vw-404px)]' : ''
       }`}
     >
-      {/* Mobile (<768px) Compact 3D View Trigger */}
-      <div className="flex items-center gap-1.5 md:hidden">
+      {/* One View menu on every screen: shell, colour, overlays, parts, teardown */}
+      <div className="flex items-center gap-1.5">
         <button
           type="button"
           onClick={() => setMobileMenuOpen((v) => !v)}
           aria-expanded={mobileMenuOpen}
-          className="glass focus-ring hover-band pointer-events-auto inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 font-mono text-[10px] font-extrabold tracking-[0.08em]"
+          className="glass focus-ring hover-band pointer-events-auto inline-flex items-center gap-1.5 rounded-full px-3.5 py-2 text-[13px] font-semibold"
           style={{
             color: mobileMenuOpen ? C.accentPrimary : C.textPrimary,
             borderColor: mobileMenuOpen ? C.accentPrimary : undefined,
           }}
         >
           <SlidersHorizontal className="h-3 w-3" aria-hidden="true" />
-          <span>3D VIEW · {shellMode.toUpperCase()}</span>
+          <span>
+            View <span style={{ color: C.textMuted }}>· {SHELL_LABELS[shellMode]}</span>
+          </span>
           <ChevronDown
             className={`h-3 w-3 transition-transform ${mobileMenuOpen ? 'rotate-180' : ''}`}
             aria-hidden="true"
@@ -175,14 +183,14 @@ export function ArenaPrincipleAidsBar({
             type="button"
             onClick={onToggleViewingBaseline}
             aria-pressed={viewingBaseline}
-            className="glass focus-ring hover-band pointer-events-auto inline-flex items-center gap-1 rounded-full px-2.5 py-1.5 font-mono text-[9.5px] font-extrabold tracking-[0.08em]"
+            className="glass focus-ring hover-band pointer-events-auto inline-flex items-center gap-1.5 rounded-full px-3.5 py-2 text-[13px] font-semibold"
             style={{
               backgroundColor: viewingBaseline ? C.accentPrimary : undefined,
               color: viewingBaseline ? C.onAccentPrimary : C.textPrimary,
             }}
           >
             <GitCompareArrows className="h-3 w-3" aria-hidden="true" />
-            {viewingBaseline ? 'BASELINE' : 'FLIP'}
+            {viewingBaseline ? 'Showing baseline' : 'Compare'}
           </button>
         )}
       </div>
@@ -190,13 +198,13 @@ export function ArenaPrincipleAidsBar({
       {/* Mobile Expandable 3D View & Controls Popover */}
       {mobileMenuOpen && (
         <div
-          className="glass-strong pointer-events-auto flex w-[min(300px,calc(100vw-24px))] flex-col gap-3 rounded-[18px] p-3.5 md:hidden"
+          className="glass-strong pointer-events-auto flex w-[min(320px,calc(100vw-24px))] flex-col gap-3 rounded-[18px] p-3.5"
           role="region"
-          aria-label="Mobile 3D view controls"
+          aria-label="3D view controls"
         >
           <div className="flex items-center justify-between">
-            <span className="font-mono text-[10px] font-extrabold tracking-[0.12em]" style={{ color: C.textSecondary }}>
-              STAGE DISPLAY &amp; AIDS
+            <span className="text-[13px] font-semibold" style={{ color: C.textPrimary }}>
+              View
             </span>
             <button
               type="button"
@@ -210,16 +218,16 @@ export function ArenaPrincipleAidsBar({
           </div>
 
           <div
-            className="grid grid-cols-3 overflow-hidden rounded-full border font-mono text-[9.5px] font-extrabold tracking-[0.08em]"
+            className="grid grid-cols-3 overflow-hidden rounded-full border text-[12px] font-medium"
             style={{ borderColor: C.glassBorder }}
             role="group"
             aria-label="Mobile shell mode"
           >
             {(
               [
-                ['assembled', 'ASSEMBLED'],
-                ['cutaway', 'CUTAWAY'],
-                ['glass', 'GLASS'],
+                ['assembled', 'Assembled'],
+                ['cutaway', 'Cutaway'],
+                ['glass', 'Glass'],
               ] as const
             ).map(([val, label], idx) => (
               <button
@@ -240,7 +248,7 @@ export function ArenaPrincipleAidsBar({
           </div>
 
           <div
-            className="grid overflow-hidden rounded-full border font-mono text-[9.5px] font-extrabold tracking-[0.08em]"
+            className="grid overflow-hidden rounded-full border text-[12px] font-medium"
             style={{
               borderColor: C.glassBorder,
               gridTemplateColumns: `repeat(${colorModeOptions.length}, minmax(0, 1fr))`,
@@ -271,7 +279,7 @@ export function ArenaPrincipleAidsBar({
               type="button"
               onClick={() => toggleOverlay('flowPath')}
               aria-pressed={overlays.flowPath}
-              className="focus-ring inline-flex items-center gap-1 rounded-full border px-2.5 py-1 font-mono text-[9.5px] font-extrabold"
+              className="focus-ring inline-flex items-center gap-1 rounded-full border px-2.5 py-1 text-[12px] font-medium"
               style={{
                 borderColor: overlays.flowPath ? C.accentPrimary : C.glassBorder,
                 color: overlays.flowPath ? C.accentPrimary : C.textSecondary,
@@ -279,13 +287,13 @@ export function ArenaPrincipleAidsBar({
               }}
             >
               <Wind className="h-3 w-3" aria-hidden="true" />
-              FLOW
+              Flow
             </button>
             <button
               type="button"
               onClick={() => toggleOverlay('heatPath')}
               aria-pressed={overlays.heatPath}
-              className="focus-ring inline-flex items-center gap-1 rounded-full border px-2.5 py-1 font-mono text-[9.5px] font-extrabold"
+              className="focus-ring inline-flex items-center gap-1 rounded-full border px-2.5 py-1 text-[12px] font-medium"
               style={{
                 borderColor: overlays.heatPath ? C.energy : C.glassBorder,
                 color: overlays.heatPath ? C.energy : C.textSecondary,
@@ -293,7 +301,7 @@ export function ArenaPrincipleAidsBar({
               }}
             >
               <Flame className="h-3 w-3" aria-hidden="true" />
-              HEAT
+              Heat
             </button>
             <button
               type="button"
@@ -304,7 +312,7 @@ export function ArenaPrincipleAidsBar({
                   ? 'Isolate selected assembly'
                   : 'Select any part first (or pick from PARTS) to isolate'
               }
-              className={`focus-ring inline-flex items-center gap-1 rounded-full border px-2.5 py-1 font-mono text-[9.5px] font-extrabold ${
+              className={`focus-ring inline-flex items-center gap-1 rounded-full border px-2.5 py-1 text-[12px] font-medium ${
                 !hasSelectedPart && !overlays.isolate ? 'opacity-60' : ''
               }`}
               style={{
@@ -314,7 +322,7 @@ export function ArenaPrincipleAidsBar({
               }}
             >
               <Eye className="h-3 w-3" aria-hidden="true" />
-              ISOLATE
+              Isolate
             </button>
             <button
               type="button"
@@ -325,7 +333,7 @@ export function ArenaPrincipleAidsBar({
                   ? 'Ghost non-focused steel around selected part'
                   : 'Select any part first to ghost surrounding steel'
               }
-              className={`focus-ring inline-flex items-center gap-1 rounded-full border px-2.5 py-1 font-mono text-[9.5px] font-extrabold ${
+              className={`focus-ring inline-flex items-center gap-1 rounded-full border px-2.5 py-1 text-[12px] font-medium ${
                 !hasSelectedPart && !overlays.ghost ? 'opacity-60' : ''
               }`}
               style={{
@@ -335,14 +343,14 @@ export function ArenaPrincipleAidsBar({
               }}
             >
               <Layers2 className="h-3 w-3" aria-hidden="true" />
-              GHOST
+              Ghost
             </button>
             <button
               type="button"
               onClick={() => toggleOverlay('pidTags')}
               aria-pressed={Boolean(overlays.pidTags)}
               title="Toggle top-level P&ID unit badges"
-              className="focus-ring inline-flex items-center gap-1 rounded-full border px-2.5 py-1 font-mono text-[9.5px] font-extrabold"
+              className="focus-ring inline-flex items-center gap-1 rounded-full border px-2.5 py-1 text-[12px] font-medium"
               style={{
                 borderColor: overlays.pidTags ? C.accentPrimary : C.glassBorder,
                 color: overlays.pidTags ? C.accentPrimary : C.textSecondary,
@@ -350,7 +358,7 @@ export function ArenaPrincipleAidsBar({
               }}
             >
               <Tag className="h-3 w-3" aria-hidden="true" />
-              TAGS
+              Tags
             </button>
             {spatialTargets && spatialTargets.length > 0 && onSelectPart && (
               <button
@@ -360,7 +368,7 @@ export function ArenaPrincipleAidsBar({
                   setMobilePartsOpen((v) => !v);
                 }}
                 aria-expanded={mobilePartsOpen}
-                className="focus-ring inline-flex items-center gap-1 rounded-full border px-2.5 py-1 font-mono text-[9.5px] font-extrabold"
+                className="focus-ring inline-flex items-center gap-1 rounded-full border px-2.5 py-1 text-[12px] font-medium"
                 style={{
                   borderColor: mobilePartsOpen ? C.accentPrimary : C.glassBorder,
                   color: mobilePartsOpen ? C.accentPrimary : C.textSecondary,
@@ -368,7 +376,7 @@ export function ArenaPrincipleAidsBar({
                 }}
               >
                 <Crosshair className="h-3 w-3" aria-hidden="true" />
-                PARTS
+                Parts
               </button>
             )}
           </div>
@@ -394,7 +402,7 @@ export function ArenaPrincipleAidsBar({
 
           <div>
             <div className="flex items-baseline justify-between text-[10.5px]">
-              <span className="font-mono font-bold" style={{ color: C.textSecondary }}>
+              <span className="font-medium" style={{ color: C.textSecondary }}>
                 {teardownConfig.title} · {activeTeardownLabel}
               </span>
               <span className="font-mono font-bold" style={{ color: C.textPrimary }}>
@@ -424,7 +432,7 @@ export function ArenaPrincipleAidsBar({
                 type="button"
                 onClick={onToggleLowPower}
                 aria-pressed={lowPower}
-                className="focus-ring inline-flex items-center gap-1 rounded-full border px-2.5 py-1 font-mono text-[9.5px] font-bold"
+                className="focus-ring inline-flex items-center gap-1 rounded-full border px-2.5 py-1 text-[12px] font-medium"
                 style={{
                   borderColor: lowPower ? C.statusSuccess : C.glassBorder,
                   color: lowPower ? C.statusSuccess : C.textSecondary,
@@ -432,7 +440,7 @@ export function ArenaPrincipleAidsBar({
                 }}
               >
                 <Cpu className="h-3 w-3" aria-hidden="true" />
-                {lowPower ? 'ECO ON' : 'ECO MODE'}
+                {lowPower ? 'Eco graphics on' : 'Eco graphics'}
               </button>
             )}
             {onOpenFeedback && (
@@ -442,7 +450,7 @@ export function ArenaPrincipleAidsBar({
                   setMobileMenuOpen(false);
                   onOpenFeedback();
                 }}
-                className="focus-ring inline-flex items-center gap-1 rounded-full border px-2.5 py-1 font-mono text-[9.5px] font-bold"
+                className="focus-ring inline-flex items-center gap-1 rounded-full border px-2.5 py-1 text-[12px] font-medium"
                 style={{
                   borderColor: C.glassBorder,
                   color: '#25D366',
@@ -450,294 +458,9 @@ export function ArenaPrincipleAidsBar({
                 }}
               >
                 <MessageSquare className="h-3 w-3" aria-hidden="true" />
-                FEEDBACK
+                Feedback
               </button>
             )}
-          </div>
-        </div>
-      )}
-
-      {/* Desktop (>=768px) Single-Row Compact Principle Aids Bar */}
-      <div className="hidden flex-wrap items-center gap-1.5 md:flex">
-        {/* Shell mode */}
-        <div
-          className="glass pointer-events-auto flex overflow-hidden rounded-full font-mono text-[9.5px] font-extrabold tracking-[0.08em]"
-          role="group"
-          aria-label="Shell display mode"
-        >
-          {(
-            [
-              ['assembled', 'ASSEMBLED'],
-              ['cutaway', 'CUTAWAY'],
-              ['glass', 'GLASS'],
-            ] as const
-          ).map(([val, label], idx) => (
-            <button
-              key={val}
-              type="button"
-              onClick={() => onShellModeChange(val)}
-              aria-pressed={shellMode === val}
-              className={`focus-ring px-2.5 py-1 transition-colors ${idx > 0 ? 'border-l' : ''}`}
-              style={{
-                borderColor: C.glassBorder,
-                backgroundColor: shellMode === val ? C.bgElevated : 'transparent',
-                color: shellMode === val ? C.textPrimary : C.textSecondary,
-              }}
-            >
-              {label}
-            </button>
-          ))}
-        </div>
-
-        {/* Colormap mode */}
-        <div
-          className="glass pointer-events-auto flex overflow-hidden rounded-full font-mono text-[9.5px] font-extrabold tracking-[0.08em]"
-          role="group"
-          aria-label="Equipment colormap mode"
-        >
-          {colorModeOptions.map((opt, idx) => (
-            <button
-              key={opt.id}
-              type="button"
-              onClick={() => onColorModeChange(opt.id)}
-              aria-pressed={colorMode === opt.id}
-              className={`focus-ring px-2.5 py-1 transition-colors ${idx > 0 ? 'border-l' : ''}`}
-              style={{
-                borderColor: C.glassBorder,
-                backgroundColor: colorMode === opt.id ? C.bgElevated : 'transparent',
-                color: colorMode === opt.id ? C.textPrimary : C.textSecondary,
-              }}
-            >
-              {opt.label}
-            </button>
-          ))}
-        </div>
-
-        {/* Principle Diagnostic Toggles */}
-        <button
-          type="button"
-          onClick={() => toggleOverlay('flowPath')}
-          aria-pressed={overlays.flowPath}
-          title="Toggle X-Ray pipes & internal sight-flow"
-          className="glass focus-ring hover-band pointer-events-auto inline-flex items-center gap-1 rounded-full px-2.5 py-1 font-mono text-[9.5px] font-extrabold tracking-[0.08em]"
-          style={{
-            color: overlays.flowPath ? C.accentPrimary : C.textSecondary,
-            borderColor: overlays.flowPath ? C.accentPrimary : undefined,
-          }}
-        >
-          <Wind className="h-3 w-3" aria-hidden="true" />
-          FLOW
-        </button>
-
-        <button
-          type="button"
-          onClick={() => toggleOverlay('heatPath')}
-          aria-pressed={overlays.heatPath}
-          className="glass focus-ring hover-band pointer-events-auto inline-flex items-center gap-1 rounded-full px-2.5 py-1 font-mono text-[9.5px] font-extrabold tracking-[0.08em]"
-          style={{
-            color: overlays.heatPath ? C.energy : C.textSecondary,
-            borderColor: overlays.heatPath ? C.energy : undefined,
-          }}
-        >
-          <Flame className="h-3 w-3" aria-hidden="true" />
-          HEAT
-        </button>
-
-        <button
-          type="button"
-          onClick={() => handleToggleIsolate(false)}
-          aria-pressed={overlays.isolate}
-          title={
-            hasSelectedPart
-              ? 'Isolate selected assembly'
-              : 'Select any 3D part first (or pick from PARTS) to isolate'
-          }
-          className={`glass focus-ring hover-band pointer-events-auto inline-flex items-center gap-1 rounded-full px-2.5 py-1 font-mono text-[9.5px] font-extrabold tracking-[0.08em] ${
-            !hasSelectedPart && !overlays.isolate ? 'opacity-60' : ''
-          }`}
-          style={{
-            color: overlays.isolate ? C.accentPrimary : C.textSecondary,
-            borderColor: overlays.isolate ? C.accentPrimary : undefined,
-          }}
-        >
-          <Eye className="h-3 w-3" aria-hidden="true" />
-          ISOLATE
-        </button>
-
-        <button
-          type="button"
-          onClick={() => handleToggleGhost(false)}
-          aria-pressed={Boolean(overlays.ghost)}
-          title={
-            hasSelectedPart
-              ? 'Ghost surrounding steel around selected part'
-              : 'Select any 3D part first to ghost surrounding steel'
-          }
-          className={`glass focus-ring hover-band pointer-events-auto inline-flex items-center gap-1 rounded-full px-2.5 py-1 font-mono text-[9.5px] font-extrabold tracking-[0.08em] ${
-            !hasSelectedPart && !overlays.ghost ? 'opacity-60' : ''
-          }`}
-          style={{
-            color: overlays.ghost ? C.accentPrimary : C.textSecondary,
-            borderColor: overlays.ghost ? C.accentPrimary : undefined,
-          }}
-        >
-          <Layers2 className="h-3 w-3" aria-hidden="true" />
-          GHOST
-        </button>
-
-        <button
-          type="button"
-          onClick={() => toggleOverlay('pidTags')}
-          aria-pressed={Boolean(overlays.pidTags)}
-          title="Toggle top-level P&ID unit pills"
-          className="glass focus-ring hover-band pointer-events-auto inline-flex items-center gap-1 rounded-full px-2.5 py-1 font-mono text-[9.5px] font-extrabold tracking-[0.08em]"
-          style={{
-            color: overlays.pidTags ? C.accentPrimary : C.textSecondary,
-            borderColor: overlays.pidTags ? C.accentPrimary : undefined,
-          }}
-        >
-          <Tag className="h-3 w-3" aria-hidden="true" />
-          TAGS
-        </button>
-
-        {spatialTargets && spatialTargets.length > 0 && onSelectPart && (
-          <button
-            type="button"
-            onClick={() => {
-              setTeardownOpen(false);
-              setPartsHint(null);
-              setPartsOpen((v) => !v);
-            }}
-            aria-expanded={partsOpen}
-            title="Jump to any vessel, valve, pump, gauge, or tray"
-            className="glass focus-ring hover-band pointer-events-auto inline-flex items-center gap-1 rounded-full px-2.5 py-1 font-mono text-[9.5px] font-extrabold tracking-[0.08em]"
-            style={{
-              color: partsOpen ? C.accentPrimary : C.textSecondary,
-              borderColor: partsOpen ? C.accentPrimary : undefined,
-            }}
-          >
-            <Crosshair className="h-3 w-3" aria-hidden="true" />
-            PARTS
-          </button>
-        )}
-
-        {/* CAD Teardown Popover Trigger */}
-        <button
-          type="button"
-          onClick={() => {
-            setPartsOpen(false);
-            setTeardownOpen((v) => !v);
-          }}
-          aria-pressed={teardownOpen || overlays.explode > 0.01}
-          className="glass focus-ring hover-band pointer-events-auto inline-flex items-center gap-1 rounded-full px-2.5 py-1 font-mono text-[9.5px] font-extrabold tracking-[0.08em]"
-          style={{
-            color: overlays.explode > 0.01 || teardownOpen ? C.accentPrimary : C.textSecondary,
-            borderColor: overlays.explode > 0.01 || teardownOpen ? C.accentPrimary : undefined,
-          }}
-        >
-          <Layers className="h-3 w-3" aria-hidden="true" />
-          TEARDOWN{overlays.explode > 0.01 ? ` ${Math.round(overlays.explode * 100)}%` : ''}
-        </button>
-
-        {/* Instant Baseline <-> Current Flip */}
-        {hasBaseline && (
-          <button
-            type="button"
-            onClick={onToggleViewingBaseline}
-            aria-pressed={viewingBaseline}
-            className="glass focus-ring hover-band pointer-events-auto inline-flex items-center gap-1 rounded-full px-2.5 py-1 font-mono text-[9.5px] font-extrabold tracking-[0.08em]"
-            style={{
-              backgroundColor: viewingBaseline ? C.accentPrimary : undefined,
-              color: viewingBaseline ? C.onAccentPrimary : C.textPrimary,
-            }}
-          >
-            <GitCompareArrows className="h-3 w-3" aria-hidden="true" />
-            {viewingBaseline ? 'VIEWING: BASELINE (FLIP)' : 'BASELINE ↔ CURRENT'}
-          </button>
-        )}
-      </div>
-
-      {/* Expandable P&ID Parts Quick-Jump Drawer (Desktop) */}
-      {partsOpen && spatialTargets && spatialTargets.length > 0 && onSelectPart && (
-        <div className="hidden md:block">
-          <PartsQuickJump
-            targets={spatialTargets}
-            selectedPartId={selectedPartId}
-            hintMessage={partsHint}
-            onSelectPart={(pid) => {
-              setPartsHint(null);
-              onSelectPart(pid);
-            }}
-            onClose={() => {
-              setPartsHint(null);
-              setPartsOpen(false);
-            }}
-          />
-        </div>
-      )}
-
-      {/* Expandable Zero-Lag CAD Teardown Drawer (Desktop) */}
-      {teardownOpen && (
-        <div
-          className="glass-strong pointer-events-auto hidden w-[278px] rounded-[16px] p-3 md:block"
-          role="region"
-          aria-label="CAD teardown controls"
-        >
-          <div className="flex items-center justify-between">
-            <span className="font-mono text-[10px] font-extrabold tracking-[0.12em]" style={{ color: C.textSecondary }}>
-              {teardownConfig.title}
-            </span>
-            <button
-              type="button"
-              onClick={() => onOverlaysChange({ ...overlays, explode: 0 })}
-              className="focus-ring hover-band inline-flex items-center gap-1 rounded-md border px-1.5 py-0.5 font-mono text-[9.5px] font-bold"
-              style={{ borderColor: C.glassBorder, color: C.textSecondary }}
-            >
-              <RotateCcw className="h-2.5 w-2.5" aria-hidden="true" />
-              RESET
-            </button>
-          </div>
-
-          <div className="mt-2">
-            <div className="flex items-baseline justify-between text-[11px]">
-              <span style={{ color: C.textMuted }}>{activeTeardownLabel}</span>
-              <span className="font-mono font-bold" style={{ color: C.textPrimary }}>
-                {Math.round(overlays.explode * 100)}%
-              </span>
-            </div>
-            <input
-              type="range"
-              className="op-slider mt-1.5"
-              min={0}
-              max={1}
-              step={0.01}
-              value={overlays.explode}
-              aria-label="Equipment teardown explosion progress"
-              onChange={(e) => onOverlaysChange({ ...overlays, explode: Number(e.target.value) })}
-              style={
-                {
-                  '--op-fill': `linear-gradient(to right, var(--fs-ink) 0%, var(--fs-ink) ${overlays.explode * 100}%, var(--fs-band-line) ${overlays.explode * 100}%, var(--fs-band-line) 100%)`,
-                } as React.CSSProperties
-              }
-            />
-          </div>
-
-          <div className="mt-2.5 grid grid-cols-3 gap-1.5 font-mono text-[9.5px] font-bold">
-            {teardownConfig.presets.map((p) => (
-              <button
-                key={p.label}
-                type="button"
-                onClick={() => onOverlaysChange({ ...overlays, explode: p.value })}
-                className="focus-ring hover-band rounded-lg border py-1"
-                style={{
-                  borderColor: C.glassBorder,
-                  backgroundColor: Math.abs(overlays.explode - p.value) < 0.04 ? C.bgElevated : 'transparent',
-                  color: C.textPrimary,
-                }}
-              >
-                {p.label}
-              </button>
-            ))}
           </div>
         </div>
       )}

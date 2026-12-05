@@ -69,14 +69,14 @@ const autopsyCatalog = autopsyCatalogJson as CstrAutopsyCasesCatalog;
 const provenanceCatalog = provenanceCatalogJson as CstrProvenanceCatalog;
 
 const CSTR_COLOR_OPTIONS: ArenaColorOption[] = [
-  { id: 'realistic', label: 'REAL' },
-  { id: 'temperature', label: 'TEMP °C' },
-  { id: 'conversion', label: 'CONVERSION' },
-  { id: 'fouling', label: 'FOULING' },
+  { id: 'realistic', label: 'Real' },
+  { id: 'temperature', label: 'Temperature' },
+  { id: 'conversion', label: 'Conversion' },
+  { id: 'fouling', label: 'Fouling' },
 ];
 
 const CSTR_TEARDOWN_CONFIG: ArenaTeardownConfig = {
-  title: 'ASME VIII TEARDOWN',
+  title: 'Take apart',
   stages: [
     { maxProgress: 0.05, label: 'Assembled' },
     { maxProgress: 0.38, label: 'Stage 1: Platform & Skids' },
@@ -84,9 +84,9 @@ const CSTR_TEARDOWN_CONFIG: ArenaTeardownConfig = {
     { maxProgress: 1.0, label: 'Stage 3: Internals & Baffles' },
   ],
   presets: [
-    { label: '0% CLOSE', value: 0 },
-    { label: '55% JACKET', value: 0.55 },
-    { label: '100% ALL', value: 1.0 },
+    { label: 'Closed', value: 0 },
+    { label: 'Jacket off', value: 0.55 },
+    { label: 'All apart', value: 1.0 },
   ],
 };
 
@@ -904,6 +904,7 @@ export function CstrLabArena() {
               }
               onAskGibbs={handleAskGibbs}
               drawerOffsetPx={drawerOpen ? 372 : 0}
+              frameContentAspect={1.0}
               cinemaMode={cinemaMode}
             />
             {!stageReady && <StageLoader visible label="Warming R-100 3D Reactor Stage..." />}

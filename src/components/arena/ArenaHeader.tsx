@@ -2,7 +2,7 @@
 
 import { useState, type ReactNode } from 'react';
 import Link from 'next/link';
-import { ArrowLeft, ChevronDown, Cpu, Layers, Maximize2, MessageSquare, Minimize2, PanelRight, PanelRightClose } from 'lucide-react';
+import { ArrowLeft, ChevronDown, Layers, Maximize2, MessageSquare, Minimize2, PanelRight, PanelRightClose } from 'lucide-react';
 import { ProcessXMark, ProcessXName } from '@/components/brand/ProcessXMark';
 import { ThemeToggle } from '@/components/ThemeToggle';
 import { EQUIPMENT_REGISTRY } from '@/lib/arena/equipmentRegistry';
@@ -173,12 +173,11 @@ export function ArenaHeader({
           <Link
             href="/plant"
             title="Open Connected 3-Unit Plant Train (R-100 → E-100 → T-101)"
-            className="glass focus-ring hover-band pointer-events-auto hidden h-[38px] shrink-0 items-center gap-1 rounded-full border px-2 font-mono text-[10px] font-bold tracking-[0.06em] sm:h-[40px] md:inline-flex"
+            className="glass focus-ring hover-band pointer-events-auto hidden h-[38px] shrink-0 items-center gap-1.5 rounded-full border px-3 text-[13px] font-semibold sm:h-[40px] md:inline-flex"
             style={{ borderColor: C.chipBorder, color: C.accentPrimary }}
           >
             <Layers className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-            <span>PLANT</span>
-            <span className="hidden 2xl:inline">TRAIN</span>
+            <span>Plant</span>
           </Link>
         )}
 
@@ -187,7 +186,7 @@ export function ArenaHeader({
 
       {/* Center: Intent-Driven Mode Switcher */}
       <nav
-        className="glass pointer-events-auto flex h-[38px] shrink-0 items-center overflow-hidden rounded-full p-0.5 font-mono text-[10px] font-bold tracking-[0.07em] sm:h-[40px] sm:p-1 sm:text-[11px] sm:tracking-[0.08em]"
+        className="glass pointer-events-auto flex h-[38px] shrink-0 items-center overflow-hidden rounded-full p-0.5 text-[12px] font-semibold sm:h-[40px] sm:p-1 sm:text-[13px]"
         aria-label="ProcessX lab modes"
       >
         {modes.map((m) => {
@@ -204,7 +203,7 @@ export function ArenaHeader({
                 color: active ? C.onAccentPrimary : C.textSecondary,
               }}
             >
-              {m.label.toUpperCase()}
+              {m.label}
             </button>
           );
         })}
@@ -219,7 +218,7 @@ export function ArenaHeader({
             aria-pressed={cinemaMode}
             aria-label={cinemaMode ? 'Exit Full Stage view' : 'Enter Full Stage view'}
             title="Full Stage view (hides side drawer & zooms cleanly)"
-            className="glass focus-ring hover-band inline-flex h-[38px] items-center gap-1.5 rounded-full px-2.5 font-mono text-[10.5px] font-bold tracking-[0.08em] sm:h-[40px] sm:px-3"
+            className="glass focus-ring hover-band hidden h-[38px] items-center gap-1.5 rounded-full px-2.5 text-[13px] font-semibold sm:inline-flex sm:h-[40px] sm:px-3"
             style={{
               color: cinemaMode ? C.accentPrimary : C.textSecondary,
               borderColor: cinemaMode ? C.accentPrimary : undefined,
@@ -230,7 +229,7 @@ export function ArenaHeader({
             ) : (
               <Maximize2 className="h-3.5 w-3.5" aria-hidden="true" />
             )}
-            <span className="hidden 2xl:inline">{cinemaMode ? 'EXIT FULL' : 'FULL STAGE'}</span>
+            <span className="hidden 2xl:inline">{cinemaMode ? 'Exit full view' : 'Full view'}</span>
           </button>
         )}
 
@@ -239,7 +238,7 @@ export function ArenaHeader({
           onClick={onToggleDrawer}
           aria-pressed={drawerOpen}
           aria-label="Toggle engineering workbench"
-          className="glass focus-ring hover-band inline-flex h-[38px] items-center gap-1.5 rounded-full px-2.5 font-mono text-[10.5px] font-bold tracking-[0.08em] sm:h-[40px] sm:px-3.5"
+          className="glass focus-ring hover-band inline-flex h-[38px] items-center gap-1.5 rounded-full px-2.5 text-[13px] font-semibold sm:h-[40px] sm:px-3.5"
           style={{
             color: drawerOpen ? C.accentPrimary : C.textPrimary,
             borderColor: drawerOpen ? C.accentPrimary : undefined,
@@ -250,7 +249,7 @@ export function ArenaHeader({
           ) : (
             <PanelRight className="h-3.5 w-3.5" aria-hidden="true" />
           )}
-          <span className="hidden sm:inline">WORKBENCH</span>
+          <span className="hidden sm:inline">Workbench</span>
           {drawerBadgeText && (
             <span
               className="inline-flex h-4 min-w-[16px] items-center justify-center rounded-full px-1 text-[9.5px] font-extrabold"
@@ -269,31 +268,16 @@ export function ArenaHeader({
             type="button"
             onClick={onOpenFeedback}
             title="Send quick feedback via WhatsApp"
-            className="glass focus-ring hover-band hidden h-[40px] items-center gap-1.5 rounded-full px-3 font-mono text-[10.5px] font-bold tracking-[0.08em] sm:inline-flex"
+            className="glass focus-ring hover-band hidden h-[40px] items-center gap-1.5 rounded-full px-3 text-[13px] font-semibold lg:inline-flex"
             style={{
               color: '#25D366',
               borderColor: C.glassBorder,
             }}
           >
             <MessageSquare className="h-3.5 w-3.5" aria-hidden="true" />
-            <span className="hidden 2xl:inline">FEEDBACK</span>
+            <span className="hidden 2xl:inline">Feedback</span>
           </button>
         )}
-
-        <button
-          type="button"
-          onClick={onToggleLowPower}
-          aria-pressed={lowPower}
-          title="Low-power 60 FPS graphics profile (disables soft shadows & caps pixel ratio)"
-          className="glass focus-ring hover-band hidden h-[40px] items-center gap-1.5 rounded-full px-3 font-mono text-[10.5px] font-bold tracking-[0.08em] sm:inline-flex"
-          style={{
-            color: lowPower ? C.statusSuccess : C.textSecondary,
-            borderColor: lowPower ? C.statusSuccess : undefined,
-          }}
-        >
-          <Cpu className="h-3.5 w-3.5" aria-hidden="true" />
-          <span className="hidden md:inline">{lowPower ? 'ECO ON' : 'ECO'}</span>
-        </button>
 
         <ThemeToggle />
       </div>

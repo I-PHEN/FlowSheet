@@ -29,8 +29,8 @@ export function ArenaBottomDock({
 }: ArenaBottomDockProps) {
   return (
     <div
-      className={`pointer-events-none absolute bottom-3 left-3 z-30 flex flex-col items-center gap-1 ${
-        drawerOpen ? 'md:right-[368px] xl:right-[388px]' : 'right-3'
+      className={`pointer-events-none absolute bottom-3 left-3 right-3 z-30 flex flex-col items-center gap-1.5 ${
+        drawerOpen ? 'md:right-[368px] xl:right-[388px]' : ''
       }`}
     >
       {captionSlot}
@@ -39,7 +39,7 @@ export function ArenaBottomDock({
 
       {cameraPresets.length > 0 && (
         <div
-          className="glass no-scrollbar pointer-events-auto flex max-w-[calc(100vw-24px)] items-center overflow-x-auto rounded-full font-mono text-[9.5px] font-extrabold tracking-[0.06em] sm:text-[10px] sm:tracking-[0.08em]"
+          className="glass no-scrollbar pointer-events-auto flex max-w-[calc(100vw-24px)] items-center overflow-x-auto rounded-full text-[12.5px] font-medium max-sm:[mask-image:linear-gradient(to_right,black_88%,transparent)]"
           role="group"
           aria-label="Camera presets"
         >
@@ -49,7 +49,7 @@ export function ArenaBottomDock({
               type="button"
               onClick={() => onSelectPreset(p.id)}
               aria-pressed={activePresetId === p.id}
-              className={`focus-ring shrink-0 whitespace-nowrap px-2.5 py-1 transition-colors sm:px-3 ${idx > 0 ? 'border-l' : ''}`}
+              className={`focus-ring shrink-0 whitespace-nowrap px-3 py-1.5 transition-colors sm:px-3.5 ${idx > 0 ? 'border-l' : ''}`}
               style={{
                 borderColor: C.glassBorder,
                 backgroundColor: activePresetId === p.id ? C.bgElevated : 'transparent',

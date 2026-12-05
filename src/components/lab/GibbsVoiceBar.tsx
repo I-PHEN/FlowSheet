@@ -882,7 +882,7 @@ export function GibbsVoiceBar<
             className="flex items-center justify-between font-mono text-[10px] font-bold tracking-wider"
             style={{ color: C.textMuted }}
           >
-            <span>VOICE LOG ({turns.length})</span>
+            <span>Conversation ({turns.length})</span>
             <button
               type="button"
               onClick={() => setHistoryOpen(false)}
@@ -1051,7 +1051,7 @@ export function GibbsVoiceBar<
               startListening();
             }
           }}
-          className="focus-ring inline-flex h-8 items-center gap-1.5 rounded-full border px-2.5 font-mono text-[10px] font-extrabold tracking-[0.07em] transition-colors disabled:opacity-50 sm:gap-2 sm:px-3.5 sm:text-[10.5px]"
+          className="focus-ring inline-flex h-9 items-center gap-1.5 rounded-full border px-3 text-[13px] font-semibold transition-colors disabled:opacity-50 sm:gap-2 sm:px-4"
           style={{
             borderColor: listening || speaking ? C.accentPrimary : C.ctaBorder,
             backgroundColor: listening
@@ -1084,20 +1084,21 @@ export function GibbsVoiceBar<
 
           <span className="max-w-[145px] truncate sm:max-w-[190px]">
             {listening
-              ? 'STOP & SEND'
+              ? 'Stop and send'
               : transcribing
-                ? 'TRANSCRIBING...'
+                ? 'Listening…'
                 : thinking
-                  ? 'SOLVING...'
+                  ? 'Thinking…'
                   : speaking
-                    ? 'SPEAKING · TAP'
+                    ? 'Speaking · tap to stop'
                     : quota.voiceRemaining <= 0
-                      ? 'VOICE CAPPED'
-                      : 'TALK TO GIBBS'}
+                      ? 'Voice limit reached'
+                      : 'Talk to Gibbs'}
           </span>
 
+          {quota.voiceRemaining <= 3 && (
           <span
-            className="rounded-full border px-1.5 py-0.5 font-mono text-[8.5px] font-bold tracking-wider"
+            className="rounded-full border px-1.5 py-0.5 text-[11px] font-medium tabular-nums"
             style={{
               borderColor: quota.voiceRemaining <= 0 ? C.statusWarning : C.glassBorder,
               backgroundColor: listening || speaking ? 'rgba(255,255,255,0.16)' : C.chipBg,
@@ -1108,11 +1109,11 @@ export function GibbsVoiceBar<
                     ? C.statusWarning
                     : C.chipText,
             }}
+            title="Voice replies left today"
           >
-            {quota.voiceRemaining <= 0
-              ? `0/${MAX_VOICE_TURNS_PER_DAY}`
-              : `${quota.voiceRemaining}/${MAX_VOICE_TURNS_PER_DAY} VOICE`}
+            {Math.max(0, quota.voiceRemaining)} left
           </span>
+          )}
         </button>
 
         {/* Stop button while recording, thinking, or speaking */}
@@ -1122,7 +1123,7 @@ export function GibbsVoiceBar<
             onClick={interruptAll}
             title="Stop Gibbs"
             aria-label="Stop Gibbs"
-            className="focus-ring hover-band flex h-8 w-8 items-center justify-center rounded-full border"
+            className="focus-ring hover-band flex h-9 w-9 items-center justify-center rounded-full border"
             style={{ borderColor: C.glassBorder, color: C.statusError, backgroundColor: C.bgBase }}
           >
             <Square className="h-3 w-3" aria-hidden="true" />
@@ -1162,7 +1163,7 @@ export function GibbsVoiceBar<
               ? 'Disable hands-free continuous Live Voice'
               : `Enable hands-free Live Voice loop (capped at ${MAX_LIVE_CONSECUTIVE_TURNS} turns)`
           }
-          className="focus-ring hover-band inline-flex h-8 items-center gap-1 rounded-full border px-2 font-mono text-[10px] font-bold tracking-wider disabled:opacity-45 sm:px-2.5"
+          className="focus-ring hover-band inline-flex h-9 items-center gap-1 rounded-full border px-2.5 text-[12.5px] font-medium disabled:opacity-45 sm:px-3"
           style={{
             borderColor: liveMode ? C.statusSuccess : C.glassBorder,
             backgroundColor: liveMode ? 'rgba(22, 101, 52, 0.14)' : C.bgBase,
@@ -1170,7 +1171,7 @@ export function GibbsVoiceBar<
           }}
         >
           <Radio className="h-3 w-3" aria-hidden="true" />
-          <span className="hidden sm:inline">LIVE</span>
+          <span className="hidden sm:inline">Live</span>
         </button>
 
         {/* Mute / Unmute Studio Voice */}
@@ -1193,7 +1194,7 @@ export function GibbsVoiceBar<
               ? 'Studio voice muted (synced captions active) — click to unmute'
               : 'Studio neural voice active — click to mute'
           }
-          className="focus-ring hover-band flex h-8 w-8 items-center justify-center rounded-full border"
+          className="focus-ring hover-band flex h-9 w-9 items-center justify-center rounded-full border"
           style={{
             borderColor: C.glassBorder,
             color: muted ? C.statusError : C.textPrimary,
@@ -1220,7 +1221,7 @@ export function GibbsVoiceBar<
           aria-pressed={keyboardOpen}
           aria-label="Type prompt instead of speaking"
           title="Type to Gibbs"
-          className="focus-ring hover-band flex h-8 w-8 items-center justify-center rounded-full border"
+          className="focus-ring hover-band flex h-9 w-9 items-center justify-center rounded-full border"
           style={{
             borderColor: keyboardOpen ? C.accentPrimary : C.glassBorder,
             color: keyboardOpen ? C.accentPrimary : C.textSecondary,
@@ -1241,7 +1242,7 @@ export function GibbsVoiceBar<
             aria-pressed={historyOpen}
             aria-label="Toggle voice transcript log"
             title="Past turns log"
-            className="focus-ring hover-band flex h-8 items-center gap-1 rounded-full border px-2 font-mono text-[9.5px] font-bold"
+            className="focus-ring hover-band flex h-9 items-center gap-1 rounded-full border px-2.5 text-[12.5px] font-medium tabular-nums"
             style={{
               borderColor: historyOpen ? C.accentPrimary : C.glassBorder,
               color: historyOpen ? C.accentPrimary : C.textSecondary,

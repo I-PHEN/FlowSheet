@@ -99,35 +99,16 @@ export function EquipmentArenaShell({
                 <button
                   type="button"
                   onClick={onOpenInspector}
-                  className="glass focus-ring hover-band pointer-events-auto inline-flex items-center gap-1.5 rounded-full px-3.5 py-2 font-mono text-[10.5px] font-bold tracking-[0.1em]"
+                  className="glass focus-ring hover-band pointer-events-auto inline-flex items-center gap-1.5 rounded-full px-3.5 py-2 text-[13px] font-semibold"
                   style={{ color: C.textPrimary }}
                 >
                   <Box className="h-3.5 w-3.5" aria-hidden="true" />
-                  INSPECTOR
+                  Inspector
                 </button>
               </div>
             ) : undefined
           }
         />
-
-        {!tipDismissed && (
-          <div
-            className="glass pointer-events-auto absolute right-3 top-[56px] z-20 inline-flex items-center gap-1 rounded-full px-2 py-1 font-mono text-[9px] font-bold tracking-[0.04em] md:hidden"
-            style={{ color: C.textSecondary }}
-          >
-            <Laptop className="h-3 w-3 shrink-0" style={{ color: C.accentPrimary }} aria-hidden="true" />
-            <span>Laptop · Eco 3D</span>
-            <button
-              type="button"
-              onClick={dismissLaptopTip}
-              aria-label="Dismiss desktop recommendation tip"
-              className="focus-ring rounded-full p-0.5"
-              style={{ color: C.textMuted }}
-            >
-              <X className="h-2.5 w-2.5" aria-hidden="true" />
-            </button>
-          </div>
-        )}
 
         {workbenchSlot}
 
