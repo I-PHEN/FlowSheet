@@ -132,6 +132,7 @@ export function PlantPfdBar({
         className="glass no-scrollbar pointer-events-auto flex max-w-full items-center gap-1 overflow-x-auto rounded-full px-2 py-1 font-mono text-[9.5px] font-bold"
         role="navigation"
         aria-label="Interactive process flow diagram train"
+        data-tour="pfd"
       >
         {/* S-1 Fresh Feed Pill */}
         <button

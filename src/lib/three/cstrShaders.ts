@@ -13,6 +13,7 @@ export function createCstrVortexSurfaceMaterial(dark: boolean): THREE.ShaderMate
     uniforms: {
       uTime: { value: 0 },
       uOmega: { value: 1.8 },
+      uSwirlPhase: { value: 0 },
       uVortexDepth: { value: 0.06 },
       uBoilIntensity: { value: 0 },
       uTempNorm: { value: 0.5 },
@@ -29,6 +30,7 @@ export function createCstrVortexSurfaceMaterial(dark: boolean): THREE.ShaderMate
     vertexShader: /* glsl */ `
       uniform float uTime;
       uniform float uOmega;
+      uniform float uSwirlPhase;
       uniform float uVortexDepth;
       uniform float uBoilIntensity;
       uniform float uLowPower;
@@ -54,7 +56,7 @@ export function createCstrVortexSurfaceMaterial(dark: boolean): THREE.ShaderMate
         float disp = (prof + 0.14) * (uVortexDepth * 0.42);
 
         // Swirling shear waves + boiling surface chop
-        float swirl = sin(theta * 4.0 - uTime * (1.2 + abs(uOmega) * 1.4) + rn * 9.0) * 0.008 * clamp(abs(uOmega) * 0.45, 0.0, 1.3);
+        float swirl = sin(theta * 4.0 - uSwirlPhase * 1.2 + rn * 9.0) * 0.008 * clamp(abs(uOmega) * 0.45, 0.0, 1.3);
         float boilWave = 0.0;
         if (uLowPower < 0.5 && uBoilIntensity > 0.01) {
           boilWave = (
@@ -156,6 +158,7 @@ export function createCstrLiquidBodyMaterial(dark: boolean): THREE.ShaderMateria
     uniforms: {
       uTime: { value: 0 },
       uOmega: { value: 1.8 },
+      uSwirlPhase: { value: 0 },
       uVortexDepth: { value: 0.06 },
       uTempNorm: { value: 0.5 },
       uConv: { value: 0.87 },
@@ -172,6 +175,7 @@ export function createCstrLiquidBodyMaterial(dark: boolean): THREE.ShaderMateria
     vertexShader: /* glsl */ `
       uniform float uTime;
       uniform float uOmega;
+      uniform float uSwirlPhase;
       uniform float uVortexDepth;
       uniform float uBoilIntensity;
       uniform float uLowPower;
@@ -192,7 +196,7 @@ export function createCstrLiquidBodyMaterial(dark: boolean): THREE.ShaderMateria
             ? (0.5 * (rn * rn) / (rc * rc) - 1.0)
             : (-0.5 * (rc * rc) / (rn * rn));
           float disp = (prof + 0.14) * (uVortexDepth * 0.42);
-          float swirl = sin(theta * 4.0 - uTime * (1.2 + abs(uOmega) * 1.4) + rn * 9.0) * 0.008 * clamp(abs(uOmega) * 0.45, 0.0, 1.3);
+          float swirl = sin(theta * 4.0 - uSwirlPhase * 1.2 + rn * 9.0) * 0.008 * clamp(abs(uOmega) * 0.45, 0.0, 1.3);
           float boilWave = 0.0;
           if (uLowPower < 0.5 && uBoilIntensity > 0.01) {
             boilWave = (
@@ -213,6 +217,7 @@ export function createCstrLiquidBodyMaterial(dark: boolean): THREE.ShaderMateria
     fragmentShader: /* glsl */ `
       uniform float uTime;
       uniform float uOmega;
+      uniform float uSwirlPhase;
       uniform float uTempNorm;
       uniform float uConv;
       uniform float uHotspot;
@@ -251,7 +256,7 @@ export function createCstrLiquidBodyMaterial(dark: boolean): THREE.ShaderMateria
         float r = length(vLocalPos.xz);
         float wallProximity = smoothstep(0.45, 0.696, r);
         float theta = atan(vLocalPos.z, vLocalPos.x);
-        float band = 0.5 + 0.5 * sin(vLocalPos.y * 16.0 - theta * 2.0 - uTime * (0.9 + abs(uOmega) * 1.1));
+        float band = 0.5 + 0.5 * sin(vLocalPos.y * 16.0 - theta * 2.0 - uSwirlPhase * 0.9);
 
         // Cooler boundary film near the jacketed wall
         vec3 col = mix(baseCol, mix(baseCol, vec3(0.18, 0.55, 0.84), 0.28), wallProximity * (1.0 - step(1.5, uColorMode)));
@@ -288,6 +293,7 @@ export function createCstrJacketCoolantMaterial(dark: boolean): THREE.ShaderMate
     uniforms: {
       uTime: { value: 0 },
       uSpeed: { value: 0.45 },
+      uFlowPhase: { value: 0 },
       uColdColor: { value: new THREE.Color('#22a7e5') },
       uWarmColor: { value: new THREE.Color('#f59e0b') },
       uOpacity: { value: 0.68 },
@@ -306,6 +312,7 @@ export function createCstrJacketCoolantMaterial(dark: boolean): THREE.ShaderMate
     fragmentShader: /* glsl */ `
       uniform float uTime;
       uniform float uSpeed;
+      uniform float uFlowPhase;
       uniform vec3 uColdColor;
       uniform vec3 uWarmColor;
       uniform float uOpacity;
@@ -314,7 +321,7 @@ export function createCstrJacketCoolantMaterial(dark: boolean): THREE.ShaderMate
 
       void main() {
         // vUv.x runs monotonically upward along the helical spiral path (0 = J-1 bottom inlet -> 1 = J-2 top outlet)
-        float flow = vUv.x * 26.0 - uTime * (1.8 + uSpeed * 5.5);
+        float flow = vUv.x * 26.0 - uFlowPhase;
         float streak = 0.5 + 0.5 * sin(flow + sin(vUv.y * 12.0) * 0.5);
         float edge = smoothstep(0.0, 0.14, vUv.y) * smoothstep(1.0, 0.86, vUv.y);
         vec3 base = mix(uColdColor, uWarmColor, clamp(vUv.x, 0.0, 1.0));
@@ -432,6 +439,7 @@ export function createCstrFeedJetMaterial(dark: boolean): THREE.ShaderMaterial {
     uniforms: {
       uTime: { value: 0 },
       uFlowNorm: { value: 0.5 },
+      uJetPhase: { value: 0 },
       uMixDisperse: { value: 1.0 },
       uOmega: { value: 1.8 },
       uTempNorm: { value: 0.5 },
@@ -446,6 +454,7 @@ export function createCstrFeedJetMaterial(dark: boolean): THREE.ShaderMaterial {
     vertexShader: /* glsl */ `
       uniform float uTime;
       uniform float uFlowNorm;
+      uniform float uJetPhase;
       uniform float uMixDisperse;
       uniform float uOmega;
       uniform float uLowPower;
@@ -473,7 +482,7 @@ export function createCstrFeedJetMaterial(dark: boolean): THREE.ShaderMaterial {
         // Subtle high-frequency hydrodynamic shear ripple
         float ripple = 0.0;
         if (uLowPower < 0.5) {
-          ripple = sin(t * 18.0 - uTime * (4.0 + uFlowNorm * 6.0) + atan(p.z, p.y) * 2.0) * 0.008 * t;
+          ripple = sin(t * 18.0 - uJetPhase * 4.0 + atan(p.z, p.y) * 2.0) * 0.008 * t;
         }
 
         p.z += bendZ + ripple;
@@ -488,6 +497,7 @@ export function createCstrFeedJetMaterial(dark: boolean): THREE.ShaderMaterial {
     fragmentShader: /* glsl */ `
       uniform float uTime;
       uniform float uFlowNorm;
+      uniform float uJetPhase;
       uniform float uMixDisperse;
       uniform float uTempNorm;
       uniform float uConv;
@@ -512,8 +522,8 @@ export function createCstrFeedJetMaterial(dark: boolean): THREE.ShaderMaterial {
         float viewSoft = pow(clamp(abs(dot(N, V)), 0.04, 1.0), 0.58);
 
         float t = vAlong;
-        float streak = 0.5 + 0.5 * sin(t * 22.0 - uTime * (4.5 + uFlowNorm * 7.5) + vRadial * 26.0);
-        float streak2 = 0.5 + 0.5 * cos(t * 14.0 - uTime * (3.2 + uFlowNorm * 5.0));
+        float streak = 0.5 + 0.5 * sin(t * 22.0 - uJetPhase * 4.5 + vRadial * 26.0);
+        float streak2 = 0.5 + 0.5 * cos(t * 14.0 - uJetPhase * 3.2);
         float filaments = 0.62 + 0.38 * (streak * 0.65 + streak2 * 0.35);
 
         // Smooth nozzle entry fade and impeller wake dispersion fade-out

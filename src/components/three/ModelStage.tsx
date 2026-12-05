@@ -27,7 +27,7 @@ import {
 } from 'react';
 import * as THREE from 'three';
 import { Canvas, useFrame, useThree } from '@react-three/fiber';
-import { OrbitControls } from '@react-three/drei';
+import { OrbitControls, PerformanceMonitor } from '@react-three/drei';
 import { useDeviceGraphicsProfile } from '@/lib/three/deviceProfile';
 import {
   createSoftShadowTexture,
@@ -55,6 +55,14 @@ import { CstrReactorModel } from './models/CstrReactor';
 import { DistillationColumnModel } from './models/DistillationColumn';
 import { PlantBayModel } from './models/PlantBay';
 import { ShellAndTubeModel } from './models/ShellAndTube';
+import {
+  type ProbePin,
+  type ProbeStageEvent,
+  type ProbeVolume,
+  probeVolumeHit,
+  type StageProbeHit,
+} from '@/lib/three/probe';
+import { ProbePins } from './ProbePins';
 import { PidTagsOverlay, SpatialCallout } from './SpatialCallout';
 import { StageLoader } from './StageLoader';
 
@@ -307,20 +315,110 @@ function StudioLights({
   );
 }
 
-/** Offsets camera optical center when a desktop side drawer occupies the right viewport. */
+/** Space (px) the HUD and panels cover on each edge of the canvas in a lab arena. */
+interface FrameInsets {
+  top: number;
+  right: number;
+  bottom: number;
+  left: number;
+}
+
+/**
+ * Presets were authored for a 1440×900 laptop with the workbench open, so the free area they
+ * were framed for is about 1056×708 px (aspect 1.49, 79% of the height).
+ */
+const DESIGN_FREE_ASPECT = 1.49;
+const DESIGN_FREE_HEIGHT_FRACTION = 0.787;
+const MAX_FIT_FACTOR = 2.6;
+
+function arenaFrameInsets(width: number, height: number, drawerOffsetPx: number): FrameInsets {
+  if (width < 768) {
+    // Phones: header + toolbar on top, part chips + Gibbs bar (or the workbench sheet) at the bottom.
+    const sheetOpen = drawerOffsetPx > 0;
+    return { top: 112, right: 0, bottom: sheetOpen ? Math.round(height * 0.55) : 104, left: 0 };
+  }
+  return { top: 104, right: drawerOffsetPx > 0 ? drawerOffsetPx + 12 : 0, bottom: 88, left: 0 };
+}
+
+/**
+ * How much further the camera must sit so the unit fits the free area of this screen.
+ * contentAspect = width / height of what the presets frame (a column is tall, an exchanger wide).
+ */
+function arenaFitFactor(
+  width: number,
+  height: number,
+  insets: FrameInsets,
+  contentAspect: number,
+): number {
+  if (width <= 0 || height <= 0) return 1;
+  const freeW = Math.max(1, width - insets.left - insets.right);
+  const freeH = Math.max(1, height - insets.top - insets.bottom);
+  const limit = Math.min(contentAspect, DESIGN_FREE_ASPECT);
+  const aspect = freeW / freeH;
+  const byWidth = aspect < limit ? Math.pow(limit / aspect, 0.85) : 1;
+  const heightFraction = freeH / height;
+  const byHeight =
+    heightFraction < DESIGN_FREE_HEIGHT_FRACTION
+      ? Math.pow(DESIGN_FREE_HEIGHT_FRACTION / heightFraction, 0.85)
+      : 1;
+  return Math.min(MAX_FIT_FACTOR, Math.max(1, byWidth, byHeight));
+}
+
+const PORTRAIT_MAX_AXIS_ANGLE = (20 * Math.PI) / 180;
+
+/** Rotates the camera about the vertical through the target so it sits within maxAngle of the axis. */
+function swingTowardAxis(
+  pos: THREE.Vector3,
+  target: THREE.Vector3,
+  axis: 'x' | 'z',
+  maxAngle: number,
+): THREE.Vector3 {
+  const off = pos.clone().sub(target);
+  const horiz = Math.hypot(off.x, off.z);
+  if (horiz < 1e-6) return pos.clone();
+  const along = axis === 'z' ? off.z : off.x;
+  const across = axis === 'z' ? off.x : off.z;
+  const phi = Math.atan2(across, along);
+  const base = Math.abs(phi) <= Math.PI / 2 ? 0 : Math.PI;
+  let d = phi - base;
+  while (d > Math.PI) d -= 2 * Math.PI;
+  while (d < -Math.PI) d += 2 * Math.PI;
+  const clamped = Math.max(-maxAngle, Math.min(maxAngle, d));
+  if (clamped === d) return pos.clone();
+  const next = base + clamped;
+  const nAlong = horiz * Math.cos(next);
+  const nAcross = horiz * Math.sin(next);
+  return new THREE.Vector3(
+    target.x + (axis === 'z' ? nAcross : nAlong),
+    pos.y,
+    target.z + (axis === 'z' ? nAlong : nAcross),
+  );
+}
+
+/** Keeps the optical centre in the middle of the area the HUD and panels leave free. */
 function CameraViewportOffset({
   preview,
   drawerOffsetPx,
+  insets,
 }: {
   preview: boolean;
   drawerOffsetPx: number;
+  insets: FrameInsets | null;
 }) {
   const camera = useThree((s) => s.camera);
   const size = useThree((s) => s.size);
 
   useLayoutEffect(() => {
     if (!(camera instanceof THREE.PerspectiveCamera)) return;
-    if (!preview && drawerOffsetPx > 0 && size.width >= 768 && size.height > 0) {
+    if (!preview && insets && size.width > 0 && size.height > 0) {
+      const dx = Math.round(((insets.right - insets.left) / 2) * 0.9);
+      const dy = Math.round(((insets.bottom - insets.top) / 2) * 0.9);
+      if (dx !== 0 || dy !== 0) {
+        camera.setViewOffset(size.width, size.height, dx, dy, size.width, size.height);
+      } else {
+        camera.clearViewOffset();
+      }
+    } else if (!preview && drawerOffsetPx > 0 && size.width >= 768 && size.height > 0) {
       camera.setViewOffset(
         size.width,
         size.height,
@@ -333,7 +431,7 @@ function CameraViewportOffset({
       camera.clearViewOffset();
     }
     camera.updateProjectionMatrix();
-  }, [camera, size.width, size.height, preview, drawerOffsetPx]);
+  }, [camera, size.width, size.height, preview, drawerOffsetPx, insets]);
 
   return null;
 }
@@ -347,9 +445,16 @@ function CameraRig({
   focusNonce = 0,
   cinemaMode = false,
   snapKey = 'default',
+  fitFactor = 1,
+  portraitAxis = null,
+  portraitMaxAngle = PORTRAIT_MAX_AXIS_ANGLE,
   controlsRef,
   onUserInteract,
 }: {
+  fitFactor?: number;
+  /** On a tall screen, swing the view toward this long horizontal axis so the unit fits. */
+  portraitAxis?: 'x' | 'z' | null;
+  portraitMaxAngle?: number;
   presets?: CameraPreset[];
   activePresetId?: string;
   focusTarget?: SpatialTarget | null;
@@ -385,6 +490,17 @@ function CameraRig({
 
   const appliedInitialRef = useRef<string | null>(null);
   const lastSnapKeyRef = useRef<string | null>(null);
+  const fitFactorRef = useRef(fitFactor);
+  const appliedFitRef = useRef(fitFactor);
+  const portraitAxisRef = useRef(portraitAxis);
+  const portraitMaxAngleRef = useRef(portraitMaxAngle);
+  // Layout effects run before the passive effect that frames the preset, so a new screen shape
+  // and a new preset land in the same framing pass.
+  useLayoutEffect(() => {
+    portraitAxisRef.current = portraitAxis;
+    portraitMaxAngleRef.current = portraitMaxAngle;
+    fitFactorRef.current = fitFactor;
+  }, [portraitAxis, portraitMaxAngle, fitFactor]);
   const presetsRef = useRef(presets);
   const focusTargetRef = useRef(focusTarget);
   const useTargetCameraRef = useRef(useTargetCamera);
@@ -424,6 +540,19 @@ function CameraRig({
       appliedKey = targetPreset.id;
     }
 
+    // Tall screens: look more along a long unit's axis so its length fits the narrow width.
+    const axis = portraitAxisRef.current;
+    if (axis) {
+      toPos = swingTowardAxis(toPos, toTarget, axis, portraitMaxAngleRef.current);
+    }
+
+    // Pull back along the same line of sight so the unit fits this screen's free area.
+    const fit = fitFactorRef.current;
+    if (fit !== 1) {
+      toPos = toTarget.clone().add(toPos.clone().sub(toTarget).multiplyScalar(fit));
+    }
+    appliedFitRef.current = fit;
+
     const { camera } = get();
     const ctrl = controlsRef.current;
     const reduced =
@@ -460,7 +589,34 @@ function CameraRig({
       fromFov: camera instanceof THREE.PerspectiveCamera ? camera.fov : 36,
       toFov,
     };
-  }, [activePresetId, focusNonce, cinemaMode, snapKey, get, controlsRef]);
+  }, [activePresetId, focusNonce, cinemaMode, snapKey, portraitAxis, get, controlsRef]);
+
+  // When the free area changes (workbench opened, phone rotated), dolly along the current
+  // line of sight instead of snapping back to the preset, so a student's own orbit is kept.
+  useEffect(() => {
+    if (appliedInitialRef.current === null) return;
+    const prev = appliedFitRef.current;
+    if (Math.abs(prev - fitFactor) < 0.01) return;
+    appliedFitRef.current = fitFactor;
+    const { camera } = get();
+    const ctrl = controlsRef.current;
+    const target = ctrl ? ctrl.target.clone() : new THREE.Vector3();
+    const tw = tweenRef.current;
+    const basePos = tw ? tw.toPos.clone() : camera.position.clone();
+    const baseTarget = tw ? tw.toTarget.clone() : target;
+    const toPos = baseTarget.clone().add(basePos.sub(baseTarget).multiplyScalar(fitFactor / prev));
+    const fov = camera instanceof THREE.PerspectiveCamera ? camera.fov : 36;
+    tweenRef.current = {
+      startMs: performance.now(),
+      durMs: 700,
+      fromPos: camera.position.clone(),
+      toPos,
+      fromTarget: target,
+      toTarget: baseTarget,
+      fromFov: fov,
+      toFov: tw ? tw.toFov : fov,
+    };
+  }, [fitFactor, get, controlsRef]);
 
   useFrame(() => {
     const tw = tweenRef.current;
@@ -484,6 +640,84 @@ function CameraRig({
   });
 
   return null;
+}
+
+/**
+ * The lights and most of the plant never move, so shadows are redrawn at about 15 Hz instead of
+ * every frame. Moving parts (impellers, valves) still cast live-looking shadows.
+ */
+function ShadowThrottle({ enabled }: { enabled: boolean }) {
+  const gl = useThree((s) => s.gl);
+  const frameRef = useRef(0);
+  useEffect(() => {
+    if (!enabled) return;
+    gl.shadowMap.autoUpdate = false;
+    gl.shadowMap.needsUpdate = true;
+    return () => {
+      gl.shadowMap.autoUpdate = true;
+    };
+  }, [gl, enabled]);
+  useFrame(() => {
+    if (!enabled) return;
+    frameRef.current = (frameRef.current + 1) % 4;
+    if (frameRef.current === 0) gl.shadowMap.needsUpdate = true;
+  });
+  return null;
+}
+
+/** Lab arenas: frames presets for the free area of the screen; the home page passes no aspect. */
+function FramedCamera({
+  preview,
+  drawerOffsetPx,
+  frameContentAspect,
+  frameLongAxis,
+  frameAxisMaxDeg = 20,
+  ...rig
+}: {
+  frameAxisMaxDeg?: number;
+  preview: boolean;
+  drawerOffsetPx: number;
+  frameContentAspect?: number;
+  frameLongAxis?: 'x' | 'z';
+  presets?: CameraPreset[];
+  activePresetId?: string;
+  focusTarget?: SpatialTarget | null;
+  useTargetCamera?: boolean;
+  focusNonce?: number;
+  cinemaMode?: boolean;
+  snapKey?: string;
+  controlsRef: React.RefObject<OrbitHandle | null>;
+  onUserInteract: () => void;
+}) {
+  const width = useThree((s) => s.size.width);
+  const height = useThree((s) => s.size.height);
+  const framed = Boolean(frameContentAspect) && !preview;
+  const insets = useMemo(
+    () => (framed ? arenaFrameInsets(width, height, drawerOffsetPx) : null),
+    [framed, width, height, drawerOffsetPx],
+  );
+  const freeAspect = insets
+    ? (width - insets.left - insets.right) / Math.max(1, height - insets.top - insets.bottom)
+    : 1;
+  // A long unit seen along its axis on a tall screen frames like a squarer one.
+  const portraitAxis = insets && frameLongAxis && freeAspect < 0.9 ? frameLongAxis : null;
+  const contentAspect = portraitAxis ? Math.min(frameContentAspect ?? 1, 1.3) : frameContentAspect;
+  const fitFactor =
+    insets && contentAspect
+      ? Math.round(arenaFitFactor(width, height, insets, contentAspect) * 100) / 100
+      : 1;
+
+  return (
+    <>
+      <CameraRig
+        {...rig}
+        fitFactor={fitFactor}
+        portraitAxis={portraitAxis}
+        portraitMaxAngle={(frameAxisMaxDeg * Math.PI) / 180}
+      />
+      <CameraViewportOffset preview={preview} drawerOffsetPx={drawerOffsetPx} insets={insets} />
+    </>
+  );
 }
 
 function SceneReadyNotifier({
@@ -531,6 +765,12 @@ export interface ModelStageProps {
   selectedPartId?: string | null;
   highlightedPartId?: string | null;
   onPartSelect?: (partId: string | null) => void;
+  /** Spatial probe: clicks drop pins instead of selecting parts. */
+  probeMode?: boolean;
+  probePins?: ProbePin[];
+  onProbeEvent?: (ev: ProbeStageEvent) => void;
+  /** Vessel volume used when a probe click lands in open space inside a cutaway. */
+  probeVolume?: ProbeVolume;
   onPlantFocusUnit?: (unit: 'overview' | 'r100' | 'e100' | 't101') => void;
   focusTarget?: SpatialTarget | null;
   useTargetCamera?: boolean;
@@ -545,6 +785,15 @@ export interface ModelStageProps {
   drawerOffsetPx?: number;
   /** Full-stage unobstructed Cinema view (tightens FOV without changing 1:1 mesh scale) */
   cinemaMode?: boolean;
+  /**
+   * Lab arenas: width / height of what the presets frame. Turns on HUD-aware framing so the unit
+   * sits in the free area on every screen shape. Omit for the home page story.
+   */
+  frameContentAspect?: number;
+  /** Long horizontal axis of the unit, if any (an exchanger lies along z, the plant along x). */
+  frameLongAxis?: 'x' | 'z';
+  /** Largest angle (deg) from that axis a tall screen may look from; smaller = more end-on. */
+  frameAxisMaxDeg?: number;
 }
 
 interface StageCanvasErrorBoundaryProps {
@@ -621,6 +870,19 @@ class StageCanvasErrorBoundary extends Component<
   }
 }
 
+/** Hands the R3F store getter to DOM-level handlers (used by the probe fallback ray). */
+function ThreeStateBridge({
+  stateRef,
+}: {
+  stateRef: React.MutableRefObject<(() => { camera: THREE.Camera; gl: THREE.WebGLRenderer }) | null>;
+}) {
+  const get = useThree((s) => s.get);
+  useEffect(() => {
+    stateRef.current = get;
+  }, [get, stateRef]);
+  return null;
+}
+
 export default function ModelStage({
   model,
   cutaway = false,
@@ -643,6 +905,10 @@ export default function ModelStage({
   selectedPartId = null,
   highlightedPartId = null,
   onPartSelect,
+  probeMode = false,
+  probePins,
+  onProbeEvent,
+  probeVolume,
   onPlantFocusUnit,
   focusTarget = null,
   useTargetCamera = false,
@@ -654,6 +920,9 @@ export default function ModelStage({
   spin = false,
   drawerOffsetPx = 0,
   cinemaMode = false,
+  frameContentAspect,
+  frameLongAxis,
+  frameAxisMaxDeg,
 }: ModelStageProps) {
   const theme = useStageTheme();
   const { isConstrained } = useDeviceGraphicsProfile();
@@ -671,6 +940,9 @@ export default function ModelStage({
   const tooltipRef = useRef<HTMLDivElement>(null);
   const perfHudRef = useRef<HTMLDivElement>(null);
   const perfEnabled = useSyncExternalStore(noopSubscribe, readPerfParam, () => false);
+  // Resolution follows the measured frame rate: sharper on fast machines, steady on slow ones.
+  const maxDpr = typeof window === 'undefined' ? 1.35 : Math.min(window.devicePixelRatio || 1, 1.6);
+  const [adaptiveDpr, setAdaptiveDpr] = useState(() => Math.min(maxDpr, 1.35));
 
   useEffect(() => {
     if (!canvasEl) return;
@@ -723,12 +995,21 @@ export default function ModelStage({
     tip.style.transform = `translate3d(${x}px, ${y}px, 0)`;
   }, []);
 
+  const threeStateRef = useRef<(() => { camera: THREE.Camera; gl: THREE.WebGLRenderer }) | null>(
+    null,
+  );
+
   const handlePartSelect = useCallback(
-    (id: string | null) => {
+    (id: string | null, hit?: StageProbeHit) => {
+      if (probeMode) {
+        if (hit) onProbeEvent?.({ kind: 'place', hit });
+        return;
+      }
       onPartSelect?.(id);
     },
-    [onPartSelect],
+    [onPartSelect, onProbeEvent, probeMode],
   );
+
 
   const handleSceneReady = useCallback(() => {
     setReadyModelId(model.id);
@@ -842,7 +1123,7 @@ export default function ModelStage({
       onPointerMove={preview ? undefined : handlePointerMove}
       className="relative h-full w-full overflow-hidden"
       style={{
-        cursor: hoveredPart && !preview ? 'pointer' : 'grab',
+        cursor: probeMode && !preview ? 'crosshair' : hoveredPart && !preview ? 'pointer' : 'grab',
         touchAction: preview ? 'pan-y' : 'none',
       }}
     >
@@ -858,7 +1139,7 @@ export default function ModelStage({
             key={contextKey}
             shadows={!effectiveLowPower && !preview ? 'percentage' : false}
             frameloop={paused && isReady ? 'never' : 'always'}
-            dpr={effectiveLowPower ? 1 : preview ? [1, 1.2] : [1, 1.35]}
+            dpr={effectiveLowPower ? 1 : preview ? [1, 1.2] : adaptiveDpr}
             camera={{ fov: initialFov, position: initialCamPos, near: 0.05, far: 120 }}
             gl={{
               antialias: !effectiveLowPower,
@@ -872,8 +1153,39 @@ export default function ModelStage({
             onCreated={({ gl }) => setCanvasEl(gl.domElement)}
             onPointerDown={stopPreviewSpin}
             onWheel={preview ? undefined : stopPreviewSpin}
-            onPointerMissed={() => handlePartSelect(null)}
+            onPointerMissed={(e) => {
+              if (!probeMode) {
+                handlePartSelect(null);
+                return;
+              }
+              const getState = threeStateRef.current;
+              if (!probeVolume || !getState) return;
+              const { camera, gl } = getState();
+              const rect = gl.domElement.getBoundingClientRect();
+              const ndc = new THREE.Vector2(
+                ((e.clientX - rect.left) / rect.width) * 2 - 1,
+                -((e.clientY - rect.top) / rect.height) * 2 + 1,
+              );
+              const ray = new THREE.Raycaster();
+              ray.setFromCamera(ndc, camera);
+              const hit = probeVolumeHit(
+                ray.ray.origin.toArray() as [number, number, number],
+                ray.ray.direction.toArray() as [number, number, number],
+                probeVolume,
+              );
+              if (hit) onProbeEvent?.({ kind: 'place', hit });
+            }}
           >
+            {!effectiveLowPower && !preview && (
+              <PerformanceMonitor
+                flipflops={4}
+                onIncline={() => setAdaptiveDpr((d) => Math.min(maxDpr, Math.round((d + 0.15) * 100) / 100))}
+                onDecline={() => setAdaptiveDpr((d) => Math.max(1, Math.round((d - 0.2) * 100) / 100))}
+                onFallback={() => setAdaptiveDpr(1)}
+              />
+            )}
+            <ShadowThrottle enabled={!effectiveLowPower && !preview} />
+            <ThreeStateBridge stateRef={threeStateRef} />
             <StudioEnvironment dark={theme.dark} plantMode={isPlantBay} />
             <StudioLights
               dark={theme.dark}
@@ -897,6 +1209,10 @@ export default function ModelStage({
                 onAskGibbs={onAskGibbs}
                 onClose={() => handlePartSelect(null)}
               />
+            )}
+
+            {!preview && probePins && probePins.length > 0 && (
+              <ProbePins pins={probePins} dark={theme.dark} />
             )}
 
             {!preview && overlays.pidTags && primaryTags.length > 0 && (
@@ -924,11 +1240,16 @@ export default function ModelStage({
               autoRotate={effectiveSpin}
               autoRotateSpeed={0.65}
               minDistance={0.6}
-              maxDistance={isPlantBay ? 28 : 16}
+              maxDistance={(isPlantBay ? 28 : 16) * (frameContentAspect ? MAX_FIT_FACTOR : 1)}
               maxPolarAngle={Math.PI / 2 - 0.02}
             />
 
-            <CameraRig
+            <FramedCamera
+              preview={preview}
+              drawerOffsetPx={drawerOffsetPx}
+              frameContentAspect={frameContentAspect}
+              frameLongAxis={frameLongAxis}
+              frameAxisMaxDeg={frameAxisMaxDeg}
               presets={cameraPresets}
               activePresetId={activePresetId}
               focusTarget={focusTarget}
@@ -939,8 +1260,6 @@ export default function ModelStage({
               controlsRef={controlsRef}
               onUserInteract={stopPreviewSpin}
             />
-
-            <CameraViewportOffset preview={preview} drawerOffsetPx={drawerOffsetPx} />
 
             <SceneReadyNotifier
               key={model.id}
@@ -958,7 +1277,7 @@ export default function ModelStage({
         <div
           ref={perfHudRef}
           data-testid="perf-hud"
-          className="pointer-events-none absolute right-3 top-[56px] z-40 whitespace-nowrap rounded-full border px-2.5 py-0.5 font-mono text-[9.5px] font-bold tracking-[0.06em] md:bottom-auto md:left-3 md:right-auto md:top-[146px]"
+          className="pointer-events-none absolute right-3 top-[56px] z-40 whitespace-nowrap rounded-full border px-2.5 py-0.5 text-[11.5px] font-medium md:bottom-auto md:left-3 md:right-auto md:top-[146px]"
           style={{
             background: theme.dark ? '#18202A' : '#FFFFFF',
             borderColor: theme.bandLine,
@@ -972,7 +1291,7 @@ export default function ModelStage({
       {/* Cursor-following hover identification tooltip (z-50 clears all UI cards) */}
       <div
         ref={tooltipRef}
-        className={`pointer-events-none absolute left-0 top-0 z-50 whitespace-nowrap rounded-full border px-3 py-1 font-mono text-[10px] font-bold tracking-[0.12em] shadow-md transition-opacity duration-75 ${
+        className={`pointer-events-none absolute left-0 top-0 z-50 whitespace-nowrap rounded-full border px-3 py-1 text-[11.5px] font-medium shadow-md transition-opacity duration-75 ${
           isReady && !preview && hoveredPart ? 'opacity-100' : 'opacity-0'
         }`}
         style={{
@@ -982,7 +1301,7 @@ export default function ModelStage({
           transform: 'translate3d(16px, 16px, 0)',
         }}
       >
-        {hoveredPart ? `CLICK TO INSPECT · ${hoveredPart.label}` : ''}
+        {hoveredPart ? `${probeMode ? 'Click to probe' : 'Click to inspect'} · ${hoveredPart.label}` : ''}
       </div>
     </div>
   );

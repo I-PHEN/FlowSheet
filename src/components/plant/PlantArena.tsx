@@ -1,9 +1,10 @@
 'use client';
 
-import { useCallback, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { AlertTriangle, CheckCircle2, Flame, Layers, Wind } from 'lucide-react';
 import { ArenaBottomDock } from '@/components/arena/ArenaBottomDock';
 import { ArenaHeader } from '@/components/arena/ArenaHeader';
+import { GuidedTour, type TourStep } from '@/components/arena/GuidedTour';
 import { FeedbackModal } from '@/components/feedback/FeedbackModal';
 import { GibbsVoiceBar, type PendingGibbsPrompt } from '@/components/lab/GibbsVoiceBar';
 import {
@@ -14,6 +15,8 @@ import { StageLoader } from '@/components/three/StageLoader';
 import type { ArenaMode } from '@/lib/arena/types';
 import { C } from '@/lib/design/tokens';
 import type { PlantGibbsClientAction, PlantGibbsUiContext } from '@/lib/plant/gibbs';
+import { PLANT_KNOWLEDGE_TOPICS } from '@/lib/plant/rag';
+import { markTourSeen, PLANT_TOUR_ID, tourSeen } from '@/lib/tour/progress';
 import { getPlantPresets } from '@/lib/plant/presets';
 import {
   BASELINE_PLANT_INPUT,
@@ -87,16 +90,51 @@ function PlantTelemetryBadge({ result }: { result: PlantResult }) {
   );
 }
 
+const PLANT_TOUR_STEPS: TourStep[] = [
+  {
+    target: 'pfd',
+    title: 'Follow the process',
+    body: 'This strip is the flow sheet: feed, R-100, E-100, T-101 and the product. Tap a unit to fly to it.',
+  },
+  {
+    target: 'plant-views',
+    title: 'Look inside the units',
+    body: 'Cutaway and Glass open the steel up. Temperature colours each unit by how hot it runs, and Flow and Heat trace the streams.',
+    optional: true,
+  },
+  {
+    target: 'workbench',
+    title: 'Run the whole plant',
+    body: 'Change the feed or the cooling in the Workbench and every unit re-solves, from the reactor to the column. Autopsy lets you break it on purpose.',
+  },
+  {
+    target: 'gibbs',
+    title: 'Ask Gibbs, your AI tutor',
+    body: 'Type or talk to Gibbs about anything you see. Each unit also has its own lab with missions: open it from the ProcessX menu at the top left.',
+  },
+];
+
 export function PlantArena() {
   const persistentReady = usePersistentStageReady();
-  const { isConstrained } = useDeviceGraphicsProfile();
+  const { isMobile, isConstrained } = useDeviceGraphicsProfile();
 
   const [stageReadyLocal, setStageReadyLocal] = useState(() => persistentReady);
   const stageReady = stageReadyLocal || persistentReady;
 
   const [mode, setMode] = useState<ArenaMode>('lab');
+  const [tourOpen, setTourOpen] = useState(false);
+
+  // First visit: a short tour of the flow strip, the views, the Workbench and Gibbs.
+  useEffect(() => {
+    const t = window.setTimeout(() => {
+      if (!tourSeen(PLANT_TOUR_ID)) setTourOpen(true);
+    }, 1400);
+    return () => window.clearTimeout(t);
+  }, []);
   const [workbenchTab, setWorkbenchTab] = useState<PlantWorkbenchTab>('operate');
-  const [drawerOpen, setDrawerOpen] = useState(true);
+  // Phones open on the 3D; the workbench sheet is one tap away.
+  const [drawerOverride, setDrawerOverride] = useState<boolean | null>(null);
+  const drawerOpen = drawerOverride ?? !isMobile;
   const [cinemaMode, setCinemaMode] = useState(false);
   const [lowPowerOverride, setLowPowerOverride] = useState<boolean | null>(null);
   const lowPower = lowPowerOverride ?? isConstrained;
@@ -180,7 +218,7 @@ export function PlantArena() {
     setMode(normalized);
     if (normalized === 'autopsy') {
       setWorkbenchTab('autopsy');
-      setDrawerOpen(true);
+      setDrawerOverride(true);
     } else if (workbenchTab === 'autopsy') {
       setWorkbenchTab('operate');
     }
@@ -200,8 +238,8 @@ export function PlantArena() {
   const handleToggleCinemaMode = useCallback(() => {
     setCinemaMode((prev) => {
       const next = !prev;
-      if (next) setDrawerOpen(false);
-      else setDrawerOpen(true);
+      if (next) setDrawerOverride(false);
+      else setDrawerOverride(true);
       return next;
     });
   }, []);
@@ -291,6 +329,9 @@ export function PlantArena() {
             activePresetId={activePresetId}
             focusNonce={focusNonce}
             drawerOffsetPx={drawerOpen ? 372 : 0}
+            frameContentAspect={2.2}
+            frameLongAxis="x"
+            frameAxisMaxDeg={38}
             cinemaMode={cinemaMode}
             onPlantFocusUnit={handleFocusUnit}
             onAskGibbs={handleAskGibbs}
@@ -308,7 +349,7 @@ export function PlantArena() {
           onToggleDrawer={() => {
             const next = !drawerOpen;
             if (next) setCinemaMode(false);
-            setDrawerOpen(next);
+            setDrawerOverride(next);
           }}
           cinemaMode={cinemaMode}
           onToggleCinemaMode={handleToggleCinemaMode}
@@ -317,6 +358,7 @@ export function PlantArena() {
           drawerBadgeText={result.warnings.length > 0 ? String(result.warnings.length) : null}
           drawerBadgeTone={result.warnings.length > 0 ? 'warning' : 'chip'}
           onOpenFeedback={() => setFeedbackOpen(true)}
+          onOpenTour={() => setTourOpen(true)}
         />
 
         <PlantPfdBar
@@ -326,17 +368,17 @@ export function PlantArena() {
           onFocusUnit={handleFocusUnit}
           onFocusRack={() => handleSelectPreset('rack')}
           belowPfdSlot={
-            <div className="pointer-events-none hidden flex-wrap items-center gap-1.5 md:flex">
+            <div className="pointer-events-none hidden flex-wrap items-center gap-1.5 md:flex" data-tour="plant-views">
               <div
-                className="glass pointer-events-auto inline-flex overflow-hidden rounded-full font-mono text-[9.5px] font-extrabold tracking-[0.07em]"
+                className="glass pointer-events-auto inline-flex overflow-hidden rounded-full text-[12.5px] font-medium"
                 role="group"
                 aria-label="Focused unit shell view"
               >
                 {(
                   [
-                    ['assembled', 'ASSEMBLED'],
-                    ['cutaway', 'CUTAWAY'],
-                    ['glass', 'GLASS'],
+                    ['assembled', 'Assembled'],
+                    ['cutaway', 'Cutaway'],
+                    ['glass', 'Glass'],
                   ] as const
                 ).map(([val, label], idx) => (
                   <button
@@ -344,7 +386,7 @@ export function PlantArena() {
                     type="button"
                     onClick={() => setShellMode(val)}
                     aria-pressed={shellMode === val}
-                    className={`focus-ring px-2.5 py-1 transition-colors ${idx > 0 ? 'border-l' : ''}`}
+                    className={`focus-ring px-3 py-1.5 transition-colors ${idx > 0 ? 'border-l' : ''}`}
                     style={{
                       borderColor: C.glassBorder,
                       backgroundColor: shellMode === val ? C.bgElevated : 'transparent',
@@ -357,15 +399,15 @@ export function PlantArena() {
               </div>
 
               <div
-                className="glass pointer-events-auto inline-flex overflow-hidden rounded-full font-mono text-[9.5px] font-extrabold tracking-[0.07em]"
+                className="glass pointer-events-auto inline-flex overflow-hidden rounded-full text-[12.5px] font-medium"
                 role="group"
                 aria-label="Focused unit color overlay"
               >
                 {(
                   [
-                    ['realistic', 'REAL'],
-                    ['temperature', 'TEMP °C'],
-                    ['fouling', 'FOULING'],
+                    ['realistic', 'Real'],
+                    ['temperature', 'Temperature'],
+                    ['fouling', 'Fouling'],
                   ] as const
                 ).map(([val, label], idx) => (
                   <button
@@ -373,7 +415,7 @@ export function PlantArena() {
                     type="button"
                     onClick={() => setColorMode(val)}
                     aria-pressed={colorMode === val}
-                    className={`focus-ring px-2.5 py-1 transition-colors ${idx > 0 ? 'border-l' : ''}`}
+                    className={`focus-ring px-3 py-1.5 transition-colors ${idx > 0 ? 'border-l' : ''}`}
                     style={{
                       borderColor: C.glassBorder,
                       backgroundColor: colorMode === val ? C.bgElevated : 'transparent',
@@ -389,39 +431,39 @@ export function PlantArena() {
                 type="button"
                 onClick={() => setOverlays((p) => ({ ...p, flowPath: !p.flowPath }))}
                 aria-pressed={overlays.flowPath}
-                className="glass focus-ring hover-band pointer-events-auto inline-flex items-center gap-1 rounded-full px-2.5 py-1 font-mono text-[9.5px] font-extrabold"
+                className="glass focus-ring hover-band pointer-events-auto inline-flex items-center gap-1 rounded-full px-3 py-1.5 text-[12.5px] font-medium"
                 style={{
                   color: overlays.flowPath ? C.accentPrimary : C.textSecondary,
                   borderColor: overlays.flowPath ? C.accentPrimary : undefined,
                 }}
               >
                 <Wind className="h-3 w-3" aria-hidden="true" />
-                FLOW
+                Flow
               </button>
 
               <button
                 type="button"
                 onClick={() => setOverlays((p) => ({ ...p, heatPath: !p.heatPath }))}
                 aria-pressed={overlays.heatPath}
-                className="glass focus-ring hover-band pointer-events-auto inline-flex items-center gap-1 rounded-full px-2.5 py-1 font-mono text-[9.5px] font-extrabold"
+                className="glass focus-ring hover-band pointer-events-auto inline-flex items-center gap-1 rounded-full px-3 py-1.5 text-[12.5px] font-medium"
                 style={{
                   color: overlays.heatPath ? C.accentPrimary : C.textSecondary,
                   borderColor: overlays.heatPath ? C.accentPrimary : undefined,
                 }}
               >
                 <Flame className="h-3 w-3" aria-hidden="true" />
-                HEAT
+                Heat
               </button>
 
               {focusedUnit !== 'overview' && (
                 <button
                   type="button"
                   onClick={() => handleFocusUnit('overview')}
-                  className="glass focus-ring hover-band pointer-events-auto inline-flex items-center gap-1 rounded-full px-2.5 py-1 font-mono text-[9.5px] font-extrabold"
+                  className="glass focus-ring hover-band pointer-events-auto inline-flex items-center gap-1 rounded-full px-3 py-1.5 text-[12.5px] font-medium"
                   style={{ color: C.accentPrimary, borderColor: C.chipBorder }}
                 >
                   <Layers className="h-3 w-3" aria-hidden="true" />
-                  FULL PLANT
+                  Full plant
                 </button>
               )}
             </div>
@@ -430,7 +472,7 @@ export function PlantArena() {
 
         <PlantWorkbench
           open={drawerOpen}
-          onClose={() => setDrawerOpen(false)}
+          onClose={() => setDrawerOverride(false)}
           mode={mode}
           tab={workbenchTab}
           onTabChange={setWorkbenchTab}
@@ -476,13 +518,22 @@ export function PlantArena() {
               }}
               onOpenProvenance={() => {
                 setWorkbenchTab('sources');
-                setDrawerOpen(true);
+                setDrawerOverride(true);
               }}
+              provenanceEntries={PLANT_KNOWLEDGE_TOPICS}
               quickChipsByMode={PLANT_QUICK_CHIPS}
               muted={voiceMuted}
               onMutedChange={setVoiceMuted}
             />
           }
+        />
+        <GuidedTour
+          open={tourOpen}
+          steps={PLANT_TOUR_STEPS}
+          onClose={() => {
+            setTourOpen(false);
+            markTourSeen(PLANT_TOUR_ID);
+          }}
         />
       </main>
 

@@ -75,7 +75,7 @@ export function PartsQuickJump({
           style={{ color: C.textSecondary }}
         >
           <Crosshair className="h-3 w-3" style={{ color: C.accentPrimary }} aria-hidden="true" />
-          PARTS JUMP ({targets.length})
+          Parts ({targets.length})
         </span>
         <button
           type="button"
@@ -220,7 +220,7 @@ export function PartsQuickJump({
               style={{ color: C.textMuted }}
             >
               {trays.some((t) => t.id.startsWith('tray_'))
-                ? `TRAY INTERNALS (${trays.length})`
+                ? `Tray internals (${trays.length})`
                 : `INTERNALS & SUB-ASSEMBLIES (${trays.length})`}
             </div>
             {trays.some((t) => t.id.startsWith('tray_')) ? (

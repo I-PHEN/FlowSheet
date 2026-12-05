@@ -31,8 +31,8 @@ export function getDistillationPresets(
     {
       id: 'overview',
       label: 'Overview',
-      position: [1.35, 2.95, 8.85],
-      target: [0.45, 2.78, 0],
+      position: [1.6, 3.4, 11.4],
+      target: [0.45, 3.05, 0],
       fov: 35,
     },
     {

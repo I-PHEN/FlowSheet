@@ -1,66 +1,113 @@
-# FlowSheet — AI-native Process Simulator
+# ProcessX
 
-An interactive chemical-process platform: draw flowsheets, run the plant, hear it explained, and inspect the equipment in 3D. Built as a teaching and demonstration tool for chemical engineering plants — starting with the ammonia synthesis loop.
+**See inside the plant.** ProcessX is an interactive 3D lab for process equipment. You open a distillation column, a heat exchanger or a reactor, change how it runs, and watch the physics respond, with a tutor beside you that explains what you are seeing.
 
-## What's inside
+**Live:** [processx-six.vercel.app](https://processx-six.vercel.app)
 
-### Plants & flowsheets
-- **Reference plant** — the ammonia synthesis loop, with converter beds, heat exchangers, separators and compressors, laid out on a proper engineering drawing sheet
-- **Flash drum** — a miniature NH3 separator teaching Peng–Robinson VLE
-- **Distillation column** — staged separation with its own guided tour
-- Interactive SVG diagrams: stream labels, equipment masks, zone rules, title block — every plant (prebuilt, AI-built or saved project) draws on **one coherent sheet**
+![The connected plant: R-100 reactor, E-100 cooler and T-101 column on one floor](docs/images/plant.jpg)
 
-### AI Plant Builder
-- Describe a plant in plain language — the agent plans it and lays the units out on the sheet
-- Pipeline: `blueprint → catalog → orchestrator` (`src/lib/agent/`)
-- **Grid router** (`src/lib/flowsheet/route.ts`): collision-free stream routing — lines and labels can never overlap a unit box, whatever the agent builds
-- Saved projects persist through Prisma + SQLite
+## What a student does here
 
-### 3D Component Viewer
-- Full-screen orbit viewer at `/plant/[plant]/3d/[unit]` (React Three Fiber)
-- **Procedural shell-and-tube heat exchanger** modeled after the real training unit: bolted channel bonnet with bolt circle, welded dished rear head, green shell-side + red tube-side nozzles, twin saddles, instanced ~150-tube bundle, segmental baffles, tubesheets
-- **ASSEMBLED / CUTAWAY** toggle — the cutaway sections the shell to expose bundle, baffles and tubesheets, mirroring the sectioned twin of the training unit
-- Models self-position after load, so equipment always rests on the ground grid
-- Theme-aware canvas (light/dark), mobile-friendly
+- **Runs real equipment.** Every slider feeds a first-principles solver, and the 3D model is driven by its output. Froth, flooding, weeping, jacket flow, boiling and fouling all appear because the numbers say so.
+- **Probes the inside.** Click anywhere inside a unit to drop a pin and read the local temperature, composition or heat flux at that spot. Drop a second pin to see the differences.
+- **Completes missions.** Each lab has three short missions: predict what will happen, make the change, then see why. Students leave having tested an idea, not just turned the camera.
+- **Asks Gibbs.** A voice and text tutor that runs the simulation before answering, checks its numbers against the result, and quizzes the student with one question at a time.
+- **Diagnoses upsets.** Equipment Autopsy hands over a misbehaving unit and asks what went wrong.
 
-### Guided tours with voice & music
-- TTS voice narration with ambient music (ducking at 0.30 while narrating)
-- VOICE / MUSIC toggles, replay, honest status when audio is unavailable
+![Two probe pins in T-101: tray 6 against tray 12, with temperature and composition differences](docs/images/probe.jpg)
 
-### Solve API
-- `POST /api/solve` — server-side mirror of the client process solver (accepts a partial spec, returns the full plant result)
+## The equipment
 
-## Tech stack
+| Unit | Route | What it models |
+| --- | --- | --- |
+| **T-101** distillation column | `/lab` | Benzene–toluene separation. Stage-by-stage balances with Peng–Robinson K-values, McCabe–Thiele diagram, and tray hydraulics (Fair flooding, downcomer backup, weeping). |
+| **E-100** shell-and-tube exchanger | `/lab/heat-exchanger` | Toluene cooled by water. Bell–Delaware shell side, tube-side film coefficients, fouling, counter- and co-current flow, 1 or 2 tube passes, axial temperature profile. |
+| **R-100** jacketed CSTR | `/lab/cstr` | Propylene oxide hydrolysis to propylene glycol. Energy balance with multiple steady states (van Heerden), a live dynamic mode, spiral-jacket heat removal, agitation and baffling, PSV relief. |
+| **Connected plant** | `/plant` | R-100 → E-100 → T-101 as one train, with one-click scenarios that show an upset in one unit spreading to the next. |
 
-Next.js 16 (App Router) · React 19 · TypeScript · Tailwind CSS 4 · shadcn/ui · Radix · Prisma + SQLite · React Three Fiber / drei · z-ai-web-dev-sdk (LLM + TTS) · dnd-kit
+Each unit lab has four modes: **Guide** (a narrated tour), **Lab** (free operation, probe and missions), **Autopsy** (fault cases to diagnose) and **Quiz**. The connected plant has Lab and Autopsy. There are 20 autopsy cases across the four routes.
+
+![An E-100 mission: predict, try it, then see why fouling raises the outlet temperature](docs/images/mission.jpg)
+
+## Gibbs, the tutor
+
+Gibbs is designed to stay grounded in the simulation:
+
+- It answers from the live state of the unit the student is looking at, including any probe pins they have placed.
+- For a "what if" question it changes the inputs and reruns the solver, so the student sees the answer happen.
+- Every number in a reply is checked against the simulation. A reply either shows *Numbers checked against the live simulation* or names the figure it could not confirm.
+- It remembers the student's name, recent questions and missed quiz answers **on their own device** (local storage), so it can pick up where they left off. *Forget me* clears it. Nothing about the student is stored on the server.
+
+Gibbs uses Google Gemini through `GOOGLE_API_KEY`. Without a key, every lab still works; only Gibbs and neural voice are off.
 
 ## Getting started
 
+Requirements: Node.js 20 or later. [Bun](https://bun.sh) runs the validation scripts and the production server.
+
 ```bash
-bun install                # or npm install
-cp .env.example .env       # point DATABASE_URL at your SQLite file
-bunx prisma db push        # create/sync the database
-bun run dev                # http://localhost:3000
+npm install
+cp .env.example .env.local   # add GOOGLE_API_KEY to enable Gibbs and voice
+npm run dev                  # http://localhost:3001
 ```
 
-## Project structure
+Production build:
 
-```
-src/app/          App Router pages + API routes (plants, builder, 3D viewer, solve, tts, agent)
-src/components/   UI, flowsheet canvas, three.js models, workspace, tours
-src/lib/          plant content, flowsheet engine + layout, agent pipeline, audio, 3D registry
-prisma/           database schema
-db/               SQLite database
-research/         design research notes (landscape, tech stack, ammonia engineering, interactivity)
-scripts/          utility scripts (CAD/GLB pipeline, probes, tests)
-worklog.md        full development log with verification records
+```bash
+npm run build
+npm start                    # serves the standalone build with Bun
 ```
 
-## Extending the 3D model registry
+### Environment variables
 
-`src/lib/three/registry.ts` maps equipment kinds to models. The shell-and-tube exchanger is built procedurally in `src/components/three/models/ShellAndTube.tsx` after photos of the real training unit (CAD reference assets live under `upload/hx/`). To model another unit — reformer, converter, column — add a component and a registry entry; the viewer, routing and ground-positioning come for free.
+| Variable | Required | Purpose |
+| --- | --- | --- |
+| `GOOGLE_API_KEY` | For Gibbs and voice | Gemini key used by `/api/tutor` and `/api/tts`. |
+| `GOOGLE_TTS_MODEL`, `GOOGLE_TTS_VOICE` | No | Voice model and voice for `/api/tts`. |
+| `GEMINI_MODEL`, `GOOGLE_LLM_MODEL` | No | Override the Gibbs model chain. |
+| `UPSTASH_REDIS_REST_URL`, `UPSTASH_REDIS_REST_TOKEN` | No | Share Gibbs rate limits across server instances (Vercel's `KV_REST_API_URL`/`KV_REST_API_TOKEN` also work). Without them, limits are kept in memory per instance. |
+| `TRUST_PROXY` | No | Set to `1` only behind a trusted reverse proxy. |
+| `NEXT_PUBLIC_SITE_URL` | No | Base URL for social preview images. |
 
-## Notes
+Never commit `.env.local`.
 
-- `.env` is never committed (see `.env.example`)
-- `worklog.md` keeps the full task-by-task development record, including before/after verification of the 3D fixes
+## Checks
+
+```bash
+npm run lint
+npm run typecheck
+npm run validate:column      # solver invariants for each unit
+npm run validate:exchanger
+npm run validate:cstr
+npm run validate:plant
+npm run validate:missions    # every mission's claim holds in the solver
+npm run test:gibbs           # Gibbs engine: tool rounds, number checks, streaming
+```
+
+## How it is built
+
+Next.js 16 (App Router) · React 19 · TypeScript · Tailwind CSS 4 · React Three Fiber and drei on three.js · KaTeX for equations · zod at the API boundaries.
+
+The four equipment models are procedural: every vessel, tray, tube and nozzle is built in code, so the geometry can respond to the solver (baffle count, tray count, tube passes) without loading meshes. Animation runs in `useFrame` loops with no React re-renders and no per-frame allocations. Visuals follow the solver through short, hardware-like lags so a change reads as the unit settling, not a cut.
+
+```
+src/app/                 pages (/, /lab, /lab/[equipment], /plant) and API routes
+  api/tutor              Gibbs: streaming, tool calls, number checks, rate limits
+  api/simulate, compare  server-side solver runs
+  api/tts, stt           voice in and out
+src/components/
+  three/                 3D stage and equipment models
+  arena/                 shared lab shell: HUD, probe panel, missions, captions
+  lab/ cstr/ heatExchanger/ plant/   per-unit arenas and workbench panels
+src/lib/
+  distillation/ heatExchanger/ cstr/ plant/   solvers, schemas, probes, Gibbs prompts
+  engine/                Peng–Robinson thermodynamics
+  gibbs/                 tutor engine and learner memory
+  missions/              mission catalogue and progress
+  three/                 shaders, motion helpers, probe maths
+src/data/                guide chapters, quizzes, autopsy cases, provenance
+scripts/                 validators and asset generators
+```
+
+## Licence
+
+[MIT](LICENSE)

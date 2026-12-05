@@ -22,6 +22,7 @@ import {
 import { TIER_STYLE } from './LabTypes';
 import { OperateSlider } from './OperateSlider';
 import { MathText } from '@/components/ui/MathText';
+import { SliderLabel } from '@/components/ui/SliderLabel';
 
 export interface QuizPanelProps {
   items: QuizItem[];
@@ -151,7 +152,7 @@ export function QuizPanel({
           style={{ borderColor: C.glassBorder, backgroundColor: C.bgBase }}
         >
           <div className="font-mono text-[10px] font-bold tracking-[0.14em]" style={{ color: C.accentPrimary }}>
-            MASTERY CHECKS · {completedIds.length} / {items.length} MASTERED
+            Mastery checks · {completedIds.length} of {items.length} mastered
           </div>
           <p className="mt-1.5 text-[12px] leading-relaxed" style={{ color: C.textSecondary }}>
             Test 3D anatomy recognition, predict–then–test column upsets, live operating dial tuning,
@@ -230,7 +231,7 @@ export function QuizPanel({
           style={{ borderColor: C.glassBorder, color: C.textSecondary, backgroundColor: C.bgBase }}
         >
           <ArrowLeft className="h-3 w-3" aria-hidden="true" />
-          ALL CHECKS
+          All checks
         </button>
         <button
           type="button"
@@ -343,7 +344,7 @@ export function QuizPanel({
                   }}
                 >
                   <Play className="h-3.5 w-3.5" aria-hidden="true" />
-                  {hasTested ? 'EXPERIMENT EXECUTED ON T-101' : 'LOCK PREDICTION & RUN TEST ON COLUMN'}
+                  {hasTested ? 'Test run on T-101' : 'Lock prediction and run the test'}
                 </button>
               )}
             </div>
@@ -383,7 +384,7 @@ export function QuizPanel({
                   aiHighlighted={aiHighlightedFields?.has('distillateFrac')}
                 />
                 <OperateSlider
-                  label={<MathText text="Reflux ratio R" mode="equation" />}
+                  label={<SliderLabel name="Reflux ratio" sym="R" />}
                   ariaLabel="Reflux ratio R"
                   value={input.refluxRatio}
                   unit={
@@ -409,7 +410,7 @@ export function QuizPanel({
                 <strong style={{ color: C.textPrimary }}>{(result.xB * 100).toFixed(2)}%</strong>
               </span>
               <span style={{ color: dialTargetMet ? C.statusSuccess : C.statusWarning }}>
-                {dialTargetMet ? 'TARGET MET ✓' : 'ADJUST SLIDER'}
+                {dialTargetMet ? 'Target met ✓' : 'Adjust the slider'}
               </span>
             </div>
           </div>
@@ -424,7 +425,7 @@ export function QuizPanel({
             style={{ borderColor: C.glassBorder, color: C.textSecondary, backgroundColor: C.bgElevated }}
           >
             <HelpCircle className="h-3 w-3" aria-hidden="true" />
-            {hintVisible ? 'HIDE HINT' : 'HINT'}
+            {hintVisible ? 'Hide hint' : 'Hint'}
           </button>
           <button
             type="button"
@@ -437,7 +438,7 @@ export function QuizPanel({
             style={{ borderColor: C.chipBorder, backgroundColor: C.chipBg, color: C.chipText }}
           >
             <Sparkles className="h-3 w-3" aria-hidden="true" />
-            ASK GIBBS COACH
+            Ask Gibbs
           </button>
         </div>
 
@@ -467,12 +468,12 @@ export function QuizPanel({
             {isPassed ? (
               <>
                 <CheckCircle2 className="h-4 w-4" aria-hidden="true" />
-                CORRECT · ENGINEERING BASIS
+                Correct · engineering basis
               </>
             ) : (
               <>
                 <XCircle className="h-4 w-4" aria-hidden="true" />
-                CHECK RESULTS · OBSERVE THE COLUMN
+                Check the result · watch the column
               </>
             )}
           </div>

@@ -3,6 +3,15 @@ import autopsyCatalogJson from '@/data/distillation/autopsy-cases.json';
 import componentsCatalogJson from '@/data/distillation/components.json';
 import guideCatalogJson from '@/data/distillation/guide-chapters.json';
 import quizCatalogJson from '@/data/distillation/quiz-items.json';
+import {
+  emitTextProgressively,
+  type GeminiContent,
+  type GibbsExtras,
+  type GibbsGroundingEvent,
+  groundingEvent,
+  runGibbsTurn,
+} from '@/lib/gibbs/engine';
+import { composeGibbsSystemPrompt, GibbsProbesSchema } from '@/lib/gibbs/learner';
 import type { ColorMode3D, ShellMode } from '@/lib/three/types';
 import { compareDistillationRuns, SPEC_MAX_XB, SPEC_MIN_XD } from './compare';
 import { getComponentRecord, getProvenanceCatalog, normalizeComponentId } from './knowledge';
@@ -72,6 +81,7 @@ export const GibbsUiContextSchema = z.object({
   trayExtractEnabled: z.boolean(),
   activePresetId: z.string(),
   selectedPartId: z.string().nullable(),
+  probes: GibbsProbesSchema.optional(),
   chapterIndex: z.number().int().min(0).max(10).default(0),
   activeAutopsyId: z.string().nullable().default(null),
   revealedClueCount: z.number().int().min(0).max(10).default(0),
@@ -169,6 +179,7 @@ export type GibbsStreamEvent =
   | { type: 'quiz_card'; card: GibbsSocraticCard }
   | { type: 'delta'; text: string }
   | { type: 'citations'; provenanceIds: string[]; partIds: string[] }
+  | GibbsGroundingEvent
   | { type: 'done'; modelUsed: string }
   | { type: 'error'; message: string };
 
@@ -1182,17 +1193,6 @@ export function executeGibbsToolCall(
   return { error: `Unknown tool: ${name}` };
 }
 
-interface GeminiPart {
-  text?: string;
-  functionCall?: { name: string; args?: Record<string, unknown>; id?: string };
-  thoughtSignature?: string;
-}
-
-interface GeminiContent {
-  role: 'user' | 'model';
-  parts: GeminiPart[];
-}
-
 function toGeminiConversation(messages: GibbsChatMessage[]): GeminiContent[] {
   const contents: GeminiContent[] = [];
   for (const m of messages) {
@@ -1212,23 +1212,6 @@ function toGeminiConversation(messages: GibbsChatMessage[]): GeminiContent[] {
     contents.unshift({ role: 'user', parts: [{ text: 'Hello Gibbs.' }] });
   }
   return contents;
-}
-
-function emitTextAsProgressiveDeltas(
-  text: string,
-  emit: (ev: GibbsStreamEvent) => void,
-): void {
-  if (!text) return;
-  const words = text.split(/(\s+)/);
-  let buf = '';
-  for (const tok of words) {
-    buf += tok;
-    if (buf.length >= 28 && /\s$/.test(buf)) {
-      emit({ type: 'delta', text: buf });
-      buf = '';
-    }
-  }
-  if (buf) emit({ type: 'delta', text: buf });
 }
 
 function collectCitations(
@@ -1302,6 +1285,7 @@ export async function streamGibbsTurn(
   req: GibbsRequest,
   emit: (ev: GibbsStreamEvent) => void,
   signal?: AbortSignal,
+  extras: GibbsExtras = {},
 ): Promise<void> {
   const apiKey = (process.env.GOOGLE_API_KEY ?? '').trim();
   if (!apiKey) {
@@ -1315,11 +1299,15 @@ export async function streamGibbsTurn(
   const recentUserTurns = userTurns.slice(0, -1).slice(-2);
 
   const initialSolved = solveDistillation(req.context.input);
-  const systemPrompt = buildGibbsSystemPrompt(
+  const systemPrompt = composeGibbsSystemPrompt(
+    buildGibbsSystemPrompt(
     req.context,
     initialSolved,
     latestUserQuery,
     recentUserTurns,
+  ),
+    extras.learner,
+    req.context.probes,
   );
   const contents = toGeminiConversation(trimmedHistory);
 
@@ -1330,177 +1318,29 @@ export async function streamGibbsTurn(
     touchedProvenance: [],
   };
 
-  let activeModel: string = GIBBS_MODELS[0];
-  let step1Content: GeminiContent | null = null;
-  let lastError = 'No response from Gemini';
-
-  for (let i = 0; i < GIBBS_MODELS.length; i++) {
-    const candidateModel = GIBBS_MODELS[i];
-    const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(candidateModel)}:generateContent`;
-    try {
-      const res = await fetch(url, {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          'x-goog-api-key': apiKey,
-        },
-        body: JSON.stringify({
-          systemInstruction: { parts: [{ text: systemPrompt }] },
-          contents,
-          tools: [{ functionDeclarations: GIBBS_FUNCTION_DECLARATIONS }],
-          generationConfig: {
-            temperature: 0.25,
-            thinkingConfig: { thinkingLevel: 'MINIMAL' },
-          },
-        }),
-        signal: signal
-          ? AbortSignal.any([signal, AbortSignal.timeout(20_000)])
-          : AbortSignal.timeout(20_000),
-      });
-
-      if (!res.ok) {
-        const detail = (await res.text().catch(() => '')).slice(0, 320);
-        lastError = `Gemini (${candidateModel}) HTTP ${res.status}: ${detail}`;
-        const retryable = res.status === 404 || res.status === 429 || res.status >= 500;
-        if (retryable && i < GIBBS_MODELS.length - 1) continue;
-        emit({ type: 'error', message: lastError });
-        return;
-      }
-
-      const payload = (await res.json()) as {
-        candidates?: Array<{ content?: GeminiContent }>;
-      };
-      const c = payload.candidates?.[0]?.content;
-      if (c && Array.isArray(c.parts) && c.parts.length > 0) {
-        activeModel = candidateModel;
-        step1Content = c;
-        break;
-      }
-      lastError = `Gemini (${candidateModel}) returned an empty completion.`;
-    } catch (err) {
-      lastError = err instanceof Error ? err.message : String(err);
-      if (i === GIBBS_MODELS.length - 1 || signal?.aborted) {
-        emit({ type: 'error', message: lastError });
-        return;
-      }
-    }
-  }
-
-  if (!step1Content) {
-    emit({ type: 'error', message: lastError });
+  const turn = await runGibbsTurn({
+    apiKey,
+    models: GIBBS_MODELS,
+    systemPrompt,
+    contents,
+    functionDeclarations: GIBBS_FUNCTION_DECLARATIONS,
+    executeTool: (name, args) => executeGibbsToolCall(name, args, state, emit),
+    onStatus: (text) => emit({ type: 'status', text }),
+    groundingText: userTurns.join('\n'),
+    fallbackText: () => {
+      const s = solveDistillation(state.workingInput);
+      return `T-101 now: xD = ${(s.xD * 100).toFixed(2)}%, xB = ${(s.xB * 100).toFixed(2)}%, Qc = ${s.QcMW.toFixed(2)} MW, Qr = ${s.QrMW.toFixed(2)} MW.`;
+    },
+    signal,
+  });
+  if ('error' in turn) {
+    if (!signal?.aborted) emit({ type: 'error', message: turn.error });
     return;
   }
-
-  const functionCalls = step1Content.parts.filter((p) => Boolean(p.functionCall));
-  const initialTexts = step1Content.parts
-    .map((p) => p.text ?? '')
-    .filter(Boolean)
-    .join('');
-
-  let fullReplyText = '';
-
-  if (functionCalls.length === 0) {
-    fullReplyText = initialTexts;
-    if (fullReplyText) {
-      emitTextAsProgressiveDeltas(fullReplyText, emit);
-    }
-  } else {
-    emit({ type: 'status', text: 'Solving updated column state...' });
-
-    const functionResponseParts: Array<{
-      functionResponse: { name: string; response: Record<string, unknown> };
-    }> = [];
-
-    for (const part of functionCalls) {
-      const fc = part.functionCall!;
-      const toolOut = executeGibbsToolCall(fc.name, fc.args ?? {}, state, emit);
-      functionResponseParts.push({
-        functionResponse: {
-          name: fc.name,
-          response: toolOut,
-        },
-      });
-    }
-
-    emit({ type: 'status', text: 'Explaining solver results...' });
-
-    // Preserve the exact Step 1 model content (including thoughtSignature) before functionResponse
-    const step2Contents = [
-      ...contents,
-      step1Content,
-      { role: 'user', parts: functionResponseParts },
-    ];
-
-    const streamUrl = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(activeModel)}:streamGenerateContent?alt=sse`;
-    try {
-      const streamRes = await fetch(streamUrl, {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          'x-goog-api-key': apiKey,
-        },
-        body: JSON.stringify({
-          systemInstruction: { parts: [{ text: systemPrompt }] },
-          contents: step2Contents,
-          tools: [{ functionDeclarations: GIBBS_FUNCTION_DECLARATIONS }],
-          generationConfig: {
-            temperature: 0.25,
-            thinkingConfig: { thinkingLevel: 'MINIMAL' },
-          },
-        }),
-        signal: signal
-          ? AbortSignal.any([signal, AbortSignal.timeout(25_000)])
-          : AbortSignal.timeout(25_000),
-      });
-
-      if (!streamRes.ok || !streamRes.body) {
-        const solvedNow = solveDistillation(state.workingInput);
-        const fallback = `Updated column state: xD = ${(solvedNow.xD * 100).toFixed(2)}%, xB = ${(solvedNow.xB * 100).toFixed(2)}%, Qc = ${solvedNow.QcMW.toFixed(2)} MW, Qr = ${solvedNow.QrMW.toFixed(2)} MW.`;
-        fullReplyText = fallback;
-        emit({ type: 'delta', text: fallback });
-      } else {
-        const reader = streamRes.body.getReader();
-        const decoder = new TextDecoder();
-        let buffer = '';
-
-        while (true) {
-          const { done, value } = await reader.read();
-          if (done) break;
-          buffer += decoder.decode(value, { stream: true });
-
-          const lines = buffer.split('\n');
-          buffer = lines.pop() ?? '';
-
-          for (const rawLine of lines) {
-            const line = rawLine.trim();
-            if (!line.startsWith('data:')) continue;
-            const jsonStr = line.slice(5).trim();
-            if (!jsonStr || jsonStr === '[DONE]') continue;
-            try {
-              const chunk = JSON.parse(jsonStr) as {
-                candidates?: Array<{ content?: { parts?: GeminiPart[] } }>;
-              };
-              const parts = chunk.candidates?.[0]?.content?.parts ?? [];
-              for (const p of parts) {
-                if (p.text) {
-                  fullReplyText += p.text;
-                  emit({ type: 'delta', text: p.text });
-                }
-              }
-            } catch {
-              // ignore partial/heartbeat JSON
-            }
-          }
-        }
-      }
-    } catch {
-      if (!fullReplyText) {
-        const solvedNow = solveDistillation(state.workingInput);
-        fullReplyText = `Applied requested changes. Solved state: xD = ${(solvedNow.xD * 100).toFixed(2)}%, xB = ${(solvedNow.xB * 100).toFixed(2)}%, Qc = ${solvedNow.QcMW.toFixed(2)} MW, Qr = ${solvedNow.QrMW.toFixed(2)} MW.`;
-        emit({ type: 'delta', text: fullReplyText });
-      }
-    }
-  }
+  const activeModel = turn.modelUsed;
+  const fullReplyText = turn.text;
+  emitTextProgressively(fullReplyText, (text) => emit({ type: 'delta', text }));
+  emit(groundingEvent(turn));
 
   const citations = collectCitations(fullReplyText, state);
   emit({ type: 'citations', provenanceIds: citations.provenanceIds, partIds: citations.partIds });

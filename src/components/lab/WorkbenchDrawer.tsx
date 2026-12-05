@@ -32,22 +32,23 @@ import { OperateSlider } from './OperateSlider';
 import { ProvenanceDrawer } from './ProvenanceDrawer';
 import { QuizPanel } from './QuizPanel';
 import { formatSciNotation, MathText } from '@/components/ui/MathText';
+import { SliderLabel } from '@/components/ui/SliderLabel';
 import type { LabMode, WorkbenchTab } from './LabTypes';
 
 const DISTILL_WARNING_LABELS: Record<string, string> = {
-  INFEASIBLE_INTERNAL_FLOWS: 'Infeasible Internal Flows',
-  JET_FLOODING: 'Fair Jet Flooding',
-  DOWNCOMER_FLOOD: 'Downcomer Froth Backup Flood',
-  NEAR_FLOOD: 'Approaching Flood Limit',
-  TRAY_DUMPING: 'Severe Tray Dumping',
-  TRAY_WEEPING: 'Sieve-Tray Weeping',
-  MASS_BALANCE_CEILING: 'Mass-Balance Ceiling',
-  PINCH_ZONE: 'Equilibrium Pinch Zone',
-  NEAR_PINCH: 'Tight Reflux Margin',
-  LOW_REFLUX_MARGIN: 'Low Reflux Margin',
-  SUBOPTIMAL_FEED_STAGE: 'Suboptimal Feed Tray',
-  COLD_FEED_HIGH_DUTY: 'Subcooled Feed Load Shift',
-  SUPERHEATED_FEED: 'Superheated Vapor Feed',
+  INFEASIBLE_INTERNAL_FLOWS: 'Infeasible internal flows',
+  JET_FLOODING: 'Jet flooding (Fair)',
+  DOWNCOMER_FLOOD: 'Downcomer backup flooding',
+  NEAR_FLOOD: 'Approaching flood',
+  TRAY_DUMPING: 'Severe tray dumping',
+  TRAY_WEEPING: 'Trays weeping',
+  MASS_BALANCE_CEILING: 'Mass-balance ceiling',
+  PINCH_ZONE: 'Equilibrium pinch',
+  NEAR_PINCH: 'Tight reflux margin',
+  LOW_REFLUX_MARGIN: 'Low reflux margin',
+  SUBOPTIMAL_FEED_STAGE: 'Feed tray off optimum',
+  COLD_FEED_HIGH_DUTY: 'Subcooled feed shifts the load',
+  SUPERHEATED_FEED: 'Superheated vapour feed',
 };
 
 const autopsyCatalog = autopsyCatalogJson as AutopsyCasesCatalog;
@@ -161,13 +162,13 @@ export function WorkbenchDrawer({
     >
       {/* Drawer Header & Tabs */}
       <div className="flex items-center justify-between gap-1 border-b px-3 py-2.5" style={{ borderColor: C.glassBorder }}>
-        <div className="flex min-w-0 items-center gap-0.5 font-mono text-[9.5px] font-bold">
+        <div className="flex min-w-0 items-center gap-0.5 text-[12px] font-medium">
           {(
             [
-              ['operate', mode === 'guide' ? 'STORY' : mode === 'autopsy' ? 'AUTOPSY' : mode === 'quiz' ? 'QUIZ' : 'OPERATE'],
-              ['mccabe', 'MCCABE'],
-              ['hydraulics', 'HYDRAULICS'],
-              ['provenance', 'SOURCES'],
+              ['operate', mode === 'guide' ? 'Story' : mode === 'autopsy' ? 'Autopsy' : mode === 'quiz' ? 'Quiz' : 'Operate'],
+              ['mccabe', 'McCabe–Thiele'],
+              ['hydraulics', 'Hydraulics'],
+              ['provenance', 'Sources'],
             ] as const
           ).map(([id, label]) => {
             const hydAlert = id === 'hydraulics' && result.hydraulics.regime !== 'normal';
@@ -307,7 +308,7 @@ export function WorkbenchDrawer({
                     style={{ borderColor: C.accentPrimary, color: C.accentPrimary, backgroundColor: C.bgBase }}
                   >
                     <PinOff className="h-3 w-3" aria-hidden="true" />
-                    CLEAR BASELINE
+                    Clear baseline
                   </button>
                 ) : (
                   <button
@@ -317,7 +318,7 @@ export function WorkbenchDrawer({
                     style={{ borderColor: C.glassBorder, color: C.textPrimary, backgroundColor: C.bgBase }}
                   >
                     <Pin className="h-3 w-3" aria-hidden="true" />
-                    PIN AS BASELINE
+                    Pin as baseline
                   </button>
                 )}
               </div>
@@ -329,7 +330,7 @@ export function WorkbenchDrawer({
                 style={{ borderColor: C.glassBorder, color: C.textSecondary }}
               >
                 <RotateCcw className="h-3 w-3" aria-hidden="true" />
-                DESIGN POINT
+                Design point
               </button>
             </div>
 
@@ -342,10 +343,10 @@ export function WorkbenchDrawer({
                 <div className="flex items-center justify-between font-mono text-[10px] font-bold tracking-wider" style={{ color: C.accentPrimary }}>
                   <span className="inline-flex items-center gap-1">
                     <GitCompareArrows className="h-3 w-3" aria-hidden="true" />
-                    VS. PINNED BASELINE
+                    vs pinned baseline
                   </span>
                   <span style={{ color: comparison.specStatus.bothMet ? C.statusSuccess : C.statusError }}>
-                    {comparison.specStatus.bothMet ? 'ON-SPEC' : 'OFF-SPEC'}
+                    {comparison.specStatus.bothMet ? 'On spec' : 'Off spec'}
                   </span>
                 </div>
                 <div className="mt-2 grid grid-cols-2 gap-1.5 font-mono text-[10.5px]">
@@ -384,7 +385,7 @@ export function WorkbenchDrawer({
             {/* 7 Rating-Mode Operating Sliders */}
             <div className="space-y-3">
               <OperateSlider
-                label={<MathText text="Reflux ratio R" mode="equation" />}
+                label={<SliderLabel name="Reflux ratio" sym="R" />}
                 ariaLabel="Reflux ratio R"
                 value={input.refluxRatio}
                 unit={
@@ -400,11 +401,7 @@ export function WorkbenchDrawer({
                 aiHighlighted={aiHighlightedFields?.has('refluxRatio')}
               />
               <OperateSlider
-                label={
-                  <>
-                    Distillate split <i className="italic">D</i>/<i className="italic">F</i>
-                  </>
-                }
+                label={<SliderLabel name="Distillate split" sym="D/F" />}
                 ariaLabel="Distillate split D/F"
                 value={input.distillateFrac}
                 unit="frac"
@@ -416,7 +413,7 @@ export function WorkbenchDrawer({
                 aiHighlighted={aiHighlightedFields?.has('distillateFrac')}
               />
               <OperateSlider
-                label="Feed temperature"
+                label={<SliderLabel name="Feed temperature" sym="T_F" />}
                 value={input.feedTempC}
                 unit="°C"
                 min={25}
@@ -427,7 +424,7 @@ export function WorkbenchDrawer({
                 aiHighlighted={aiHighlightedFields?.has('feedTempC')}
               />
               <OperateSlider
-                label={<MathText text="Feed benzene z_F" />}
+                label={<SliderLabel name="Feed benzene" sym="z_F" />}
                 ariaLabel="Feed benzene mole fraction z_F"
                 value={input.zFeed}
                 unit="mol %"
@@ -439,11 +436,7 @@ export function WorkbenchDrawer({
                 aiHighlighted={aiHighlightedFields?.has('zFeed')}
               />
               <OperateSlider
-                label={
-                  <>
-                    Stages <i className="italic">N</i> (incl. reboiler)
-                  </>
-                }
+                label={<SliderLabel name="Stages, incl. reboiler" sym="N" />}
                 ariaLabel="Stages N"
                 value={input.stages}
                 unit="stages"
@@ -472,11 +465,7 @@ export function WorkbenchDrawer({
                 aiHighlighted={aiHighlightedFields?.has('feedStage')}
               />
               <OperateSlider
-                label={
-                  <>
-                    Feed flow <i className="italic">F</i>
-                  </>
-                }
+                label={<SliderLabel name="Feed flow" sym="F" />}
                 ariaLabel="Feed flow F"
                 value={input.feedFlow}
                 unit="kmol/h"
@@ -498,10 +487,9 @@ export function WorkbenchDrawer({
                   return (
                     <div
                       key={w.code}
-                      className="flex items-start gap-2 rounded-xl border border-l-[3px] px-3 py-2 text-[11.5px] leading-snug"
+                      className="flex items-start gap-2 rounded-xl border px-3 py-2 text-[11.5px] leading-snug"
                       style={{
                         borderColor: isError ? 'rgba(239, 68, 68, 0.28)' : 'rgba(245, 158, 11, 0.30)',
-                        borderLeftColor: accent,
                         backgroundColor: isError ? 'rgba(239, 68, 68, 0.055)' : 'rgba(245, 158, 11, 0.07)',
                         color: C.textPrimary,
                       }}
@@ -532,7 +520,7 @@ export function WorkbenchDrawer({
             >
               <span className="inline-flex items-center gap-1" style={{ color: C.statusSuccess }}>
                 <CheckCircle2 className="h-3 w-3" aria-hidden="true" />
-                BALANCES CLOSED
+                Balances closed
               </span>
               <span>
                 Stage err{' '}

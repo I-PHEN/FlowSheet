@@ -24,6 +24,7 @@ import {
 import { TIER_STYLE } from './LabTypes';
 import { OperateSlider } from './OperateSlider';
 import { MathText } from '@/components/ui/MathText';
+import { SliderLabel } from '@/components/ui/SliderLabel';
 
 const ROOT_CAUSE_OPTIONS: Array<{
   id: string;
@@ -164,7 +165,7 @@ export function AutopsyPanel({
           <div className="flex items-center justify-between gap-2">
             <div className="flex items-center gap-1.5 font-mono text-[10px] font-bold tracking-[0.14em]" style={{ color: C.accentPrimary }}>
               <Wrench className="h-3.5 w-3.5" aria-hidden="true" />
-              COLUMN AUTOPSY · {solvedIds.length}/{cases.length} RESCUED
+              Column autopsy · {solvedIds.length}/{cases.length} rescued
             </div>
           </div>
           <p className="mt-1.5 text-[12px] leading-relaxed" style={{ color: C.textSecondary }}>
@@ -197,7 +198,7 @@ export function AutopsyPanel({
                       style={{ backgroundColor: 'rgba(22, 101, 52, 0.14)', color: C.statusSuccess }}
                     >
                       <CheckCircle2 className="h-2.5 w-2.5" aria-hidden="true" />
-                      RESCUED
+                      Rescued
                     </span>
                   )}
                   <span
@@ -244,7 +245,7 @@ export function AutopsyPanel({
           style={{ borderColor: C.glassBorder, color: C.textSecondary, backgroundColor: C.bgBase }}
         >
           <ArrowLeft className="h-3 w-3" aria-hidden="true" />
-          ALL CASES
+          All cases
         </button>
         <button
           type="button"
@@ -253,7 +254,7 @@ export function AutopsyPanel({
           style={{ borderColor: C.glassBorder, color: C.textSecondary, backgroundColor: C.bgBase }}
         >
           <RotateCcw className="h-3 w-3" aria-hidden="true" />
-          RESET FAULT
+          Reset fault
         </button>
       </div>
 
@@ -266,16 +267,16 @@ export function AutopsyPanel({
         }}
       >
         <div className="flex items-center justify-between gap-2 font-mono text-[10px] font-bold tracking-wider">
-          <span style={{ color: C.accentPrimary }}>CASE {activeCase.number} · PLANT BRIEF</span>
+          <span style={{ color: C.accentPrimary }}>Case {activeCase.number} · plant brief</span>
           {isRecovered ? (
             <span className="inline-flex items-center gap-1" style={{ color: C.statusSuccess }}>
               <CheckCircle2 className="h-3.5 w-3.5" aria-hidden="true" />
-              SPEC RESTORED
+              Spec restored
             </span>
           ) : (
             <span className="inline-flex items-center gap-1" style={{ color: C.statusError }}>
               <AlertTriangle className="h-3.5 w-3.5" aria-hidden="true" />
-              UPSET ACTIVE
+              Upset active
             </span>
           )}
         </div>
@@ -349,7 +350,7 @@ export function AutopsyPanel({
             style={{ borderColor: C.chipBorder, backgroundColor: C.chipBg, color: C.chipText }}
           >
             <Sparkles className="h-3 w-3" aria-hidden="true" />
-            ASK GIBBS FOR A HINT
+            Ask Gibbs for a hint
           </button>
         </div>
       </div>
@@ -361,7 +362,7 @@ export function AutopsyPanel({
       >
         <div className="flex items-center justify-between gap-2">
           <span className="font-mono text-[10px] font-bold tracking-wider" style={{ color: C.textMuted }}>
-            EVIDENCE LOG ({visibleClues.length}/{activeCase.clues.length})
+            Evidence log ({visibleClues.length}/{activeCase.clues.length})
           </span>
           {revealedClueCount < activeCase.clues.length && (
             <button
@@ -371,7 +372,7 @@ export function AutopsyPanel({
               style={{ borderColor: C.accentPrimary, color: C.accentPrimary }}
             >
               <Eye className="h-3 w-3" aria-hidden="true" />
-              REVEAL CLUE {revealedClueCount + 1}
+              Reveal clue {revealedClueCount + 1}
             </button>
           )}
         </div>
@@ -399,7 +400,7 @@ export function AutopsyPanel({
                     style={{ borderColor: C.glassBorder, color: C.textPrimary }}
                   >
                     <Crosshair className="h-2.5 w-2.5" aria-hidden="true" />
-                    FOCUS 3D
+                    Focus 3D
                   </button>
                 </div>
                 <p className="mt-1 leading-snug" style={{ color: C.textSecondary }}>
@@ -417,7 +418,7 @@ export function AutopsyPanel({
         style={{ borderColor: C.glassBorder, backgroundColor: C.bgBase }}
       >
         <div className="font-mono text-[10px] font-bold tracking-wider" style={{ color: C.textMuted }}>
-          STEP 1 · IDENTIFY THE ROOT FAULT
+          Step 1 · Identify the root fault
         </div>
         <div className="mt-2 space-y-1.5">
           {ROOT_CAUSE_OPTIONS.map((opt) => {
@@ -483,7 +484,7 @@ export function AutopsyPanel({
       >
         <div className="flex flex-wrap items-center justify-between gap-2">
           <span className="font-mono text-[10px] font-bold tracking-wider" style={{ color: C.textMuted }}>
-            STEP 2 · RESTORE COLUMN OPERATION
+            Step 2 · Restore the column
           </span>
           <button
             type="button"
@@ -497,13 +498,13 @@ export function AutopsyPanel({
             style={{ borderColor: C.glassBorder, color: C.textPrimary, backgroundColor: C.bgElevated }}
           >
             <Lightbulb className="h-3 w-3" aria-hidden="true" />
-            DEMO FIX
+            Show the fix
           </button>
         </div>
 
         <div className="mt-3 space-y-3">
           <OperateSlider
-            label={<MathText text="Reflux ratio R" mode="equation" />}
+            label={<SliderLabel name="Reflux ratio" sym="R" />}
             ariaLabel="Reflux ratio R"
             value={input.refluxRatio}
             unit={
@@ -557,7 +558,7 @@ export function AutopsyPanel({
             aiHighlighted={aiHighlightedFields?.has('feedStage')}
           />
           <OperateSlider
-            label={<MathText text="Feed benzene z_F" />}
+            label={<SliderLabel name="Feed benzene" sym="z_F" />}
             ariaLabel="Feed benzene z_F"
             value={input.zFeed}
             unit="mol %"
@@ -602,7 +603,7 @@ export function AutopsyPanel({
         >
           <div className="flex items-center gap-1.5 font-mono text-[10px] font-extrabold tracking-wider" style={{ color: C.statusSuccess }}>
             <CheckCircle2 className="h-4 w-4" aria-hidden="true" />
-            COLUMN RESCUED · POST-MORTEM DEBRIEF
+            Column rescued · debrief
           </div>
           <p className="mt-1.5 text-[12px] leading-relaxed" style={{ color: C.textPrimary }}>
             <MathText text={activeCase.postMortem} />
@@ -634,7 +635,7 @@ export function AutopsyPanel({
             style={{ borderColor: C.statusSuccess, color: C.statusSuccess, backgroundColor: C.bgElevated }}
           >
             <Sparkles className="h-3 w-3" aria-hidden="true" />
-            DEBRIEF WITH GIBBS
+            Debrief with Gibbs
           </button>
         </div>
       )}

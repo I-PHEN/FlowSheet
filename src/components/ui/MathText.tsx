@@ -2,6 +2,8 @@
 
 import type { ReactNode } from 'react';
 import { C } from '@/lib/design/tokens';
+import { splitEquationClauses, unicodeEquationToTex } from '@/lib/math/toTex';
+import { Tex } from './Tex';
 
 export interface MathTextProps {
   text: string;
@@ -404,37 +406,36 @@ export function EquationBlock({
   compact = false,
   className = '',
 }: EquationBlockProps) {
-  const clauses = equation
-    .split(/\s*(?:;|,\s{2,})\s*/)
-    .map((s) => s.trim())
-    .filter(Boolean);
+  const clauses = splitEquationClauses(equation);
 
   return (
     <div
-      className={`rounded-xl border border-l-[3px] ${
-        compact ? 'px-2.5 py-1.5 text-[11px]' : 'px-3 py-2 text-[12px]'
+      className={`rounded-xl border ${
+        compact ? 'px-3 py-2 text-[12px]' : 'px-3.5 py-2.5 text-[13px]'
       } ${className}`}
       style={{
         borderColor: C.glassBorder,
-        borderLeftColor: C.accentPrimary,
         backgroundColor: C.bgBase,
         color: C.textPrimary,
       }}
     >
       {label && (
-        <div
-          className="mb-0.5 font-mono text-[8.5px] font-bold uppercase tracking-[0.1em]"
-          style={{ color: C.textMuted }}
-        >
+        <div className="mb-1 text-[11px] font-medium" style={{ color: C.textMuted }}>
           {label}
         </div>
       )}
-      <div className="space-y-0.5 font-sans font-medium leading-snug tracking-[0.01em] [font-variant-numeric:tabular-nums]">
-        {clauses.map((clause, idx) => (
-          <div key={idx}>
-            <MathText text={clause} mode="equation" />
-          </div>
-        ))}
+      <div className="no-scrollbar space-y-1.5 overflow-x-auto leading-snug">
+        {clauses.map((clause, idx) => {
+          const tex = unicodeEquationToTex(clause);
+          return (
+            <div key={idx} className="whitespace-nowrap">
+              <Tex
+                tex={tex ? `\\displaystyle ${tex}` : undefined}
+                fallback={<MathText text={clause} mode="equation" />}
+              />
+            </div>
+          );
+        })}
       </div>
     </div>
   );

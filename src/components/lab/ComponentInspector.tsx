@@ -88,8 +88,8 @@ export function ComponentInspector({
       >
         <div className="flex items-start justify-between gap-2">
           <div>
-            <div className="font-mono text-[10px] font-bold tracking-[0.14em]" style={{ color: C.textMuted }}>
-              CLICK TO INSPECT
+            <div className="text-[11.5px] font-medium" style={{ color: C.textMuted }}>
+              Click to inspect
             </div>
             <h2 className="mt-0.5 text-[14.5px] font-bold" style={{ color: C.textPrimary }}>
               Benzene–Toluene Tower T-101
@@ -125,7 +125,7 @@ export function ComponentInspector({
     >
       <div className="flex items-start justify-between gap-2">
         <div>
-          <div className="font-mono text-[10px] font-bold tracking-[0.14em]" style={{ color: C.accentPrimary }}>
+          <div className="text-[11.5px] font-medium" style={{ color: C.accentPrimary }}>
             {record.tag}
           </div>
           <h2 className="mt-0.5 text-[15px] font-bold leading-tight" style={{ color: C.textPrimary }}>
@@ -213,7 +213,7 @@ export function ComponentInspector({
           }}
         >
           <Maximize2 className="h-3 w-3" aria-hidden="true" />
-          FOCUS CAMERA
+          Focus camera
         </button>
 
         {isTray && (
@@ -230,12 +230,12 @@ export function ComponentInspector({
             {trayExtractEnabled ? (
               <>
                 <EyeOff className="h-3 w-3" aria-hidden="true" />
-                PUSH TRAY BACK
+                Push tray back
               </>
             ) : (
               <>
                 <Box className="h-3 w-3" aria-hidden="true" />
-                PULL TRAY OUT
+                Pull tray out
               </>
             )}
           </button>
@@ -254,7 +254,7 @@ export function ComponentInspector({
             }}
           >
             <Sparkles className="h-3 w-3" aria-hidden="true" />
-            ASK GIBBS
+            Ask Gibbs
           </button>
         )}
       </div>

@@ -26,6 +26,7 @@ import provenanceCatalogJson from '@/data/cstr/provenance.json';
 import quizCatalogJson from '@/data/cstr/quiz-items.json';
 import { OperateSlider } from '@/components/lab/OperateSlider';
 import { EquationBlock, MathText } from '@/components/ui/MathText';
+import { SliderLabel } from '@/components/ui/SliderLabel';
 import type { DirectorPlaybackStatus } from '@/lib/arena/directorTypes';
 import type { ArenaMode } from '@/lib/arena/types';
 import {
@@ -53,17 +54,17 @@ import { CstrTrendChart } from './CstrTrendChart';
 import { VanHeerdenChart } from './VanHeerdenChart';
 
 const CSTR_WARNING_META: Record<CstrWarningCode, { label: string; severity: 'critical' | 'warning' }> = {
-  EXTINGUISHED_BRANCH: { label: 'Cold Extinguished Branch', severity: 'critical' },
-  HIGH_TEMPERATURE: { label: 'Reactor Temp Above Spec', severity: 'warning' },
-  THERMAL_RUNAWAY: { label: 'Thermal Runaway Trajectory', severity: 'critical' },
-  NUCLEATE_BOILING: { label: 'Bulk Boiling / Vaporization', severity: 'critical' },
-  PSV_RELIEF_OPEN: { label: 'PSV-100 Relief Venting', severity: 'critical' },
-  AGITATOR_TRIP: { label: 'Agitator M-100 Tripped', severity: 'critical' },
-  UNBAFFLED_VORTEX: { label: 'Deep Unbaffled Vortex', severity: 'warning' },
-  JACKET_FOULING_HIGH: { label: 'Heavy Jacket Fouling', severity: 'warning' },
-  VALVE_SATURATED: { label: 'TV-100 Valve Saturated', severity: 'warning' },
-  LOW_CONVERSION: { label: 'Conversion Below Spec', severity: 'warning' },
-  PID_OSCILLATION: { label: 'PID Loop Hunting', severity: 'warning' },
+  EXTINGUISHED_BRANCH: { label: 'Reactor extinguished (cold branch)', severity: 'critical' },
+  HIGH_TEMPERATURE: { label: 'Temperature above spec', severity: 'warning' },
+  THERMAL_RUNAWAY: { label: 'Heading for thermal runaway', severity: 'critical' },
+  NUCLEATE_BOILING: { label: 'Bulk boiling', severity: 'critical' },
+  PSV_RELIEF_OPEN: { label: 'PSV-100 venting', severity: 'critical' },
+  AGITATOR_TRIP: { label: 'Agitator stalled (under 20 rpm)', severity: 'critical' },
+  UNBAFFLED_VORTEX: { label: 'Deep vortex, no baffles', severity: 'warning' },
+  JACKET_FOULING_HIGH: { label: 'Heavy jacket fouling', severity: 'warning' },
+  VALVE_SATURATED: { label: 'TV-100 at its limit', severity: 'warning' },
+  LOW_CONVERSION: { label: 'Conversion below spec', severity: 'warning' },
+  PID_OSCILLATION: { label: 'PID loop hunting', severity: 'warning' },
 };
 
 export type CstrWorkbenchTab = 'operate' | 'van_heerden' | 'trends' | 'provenance';
@@ -282,13 +283,13 @@ export function CstrWorkbench({
         className="flex items-center justify-between gap-2 border-b px-3 py-2"
         style={{ borderColor: C.glassBorder }}
       >
-        <div className="flex items-center gap-0.5 font-mono text-[9px] font-extrabold tracking-[0.05em]">
+        <div className="flex items-center gap-0.5 text-[11.5px] font-medium">
           {(
             [
-              ['operate', 'OPERATE'],
-              ['van_heerden', 'VAN HEERDEN'],
-              ['trends', 'TRENDS'],
-              ['provenance', 'SOURCES'],
+              ['operate', 'Operate'],
+              ['van_heerden', 'Van Heerden'],
+              ['trends', 'Trends'],
+              ['provenance', 'Sources'],
             ] as const
           ).map(([id, label]) => (
             <button
@@ -366,7 +367,7 @@ export function CstrWorkbench({
               >
                 <div className="flex items-center justify-between">
                   <span className="font-mono text-[10px] font-extrabold tracking-wider" style={{ color: C.accentPrimary }}>
-                    R-100 GUIDED LABS ({guideCatalog.chapters.length})
+                    R-100 guided labs ({guideCatalog.chapters.length})
                   </span>
                   <span className="font-mono text-[9.5px]" style={{ color: C.textMuted }}>
                     Ch {chapterIndex + 1}/{guideCatalog.chapters.length}
@@ -408,7 +409,7 @@ export function CstrWorkbench({
                                 else if (pausedThis) onResumeGuidedLab?.();
                                 else onPlayGuidedLab(ch, 0);
                               }}
-                              className="focus-ring inline-flex shrink-0 items-center gap-1 rounded-full border px-2.5 py-1 font-mono text-[9.5px] font-bold"
+                              className="focus-ring inline-flex shrink-0 items-center gap-1 rounded-full border px-2.5 py-1 text-[12px] font-medium"
                               style={{
                                 borderColor: playingThis ? C.accentPrimary : C.ctaBorder,
                                 backgroundColor: playingThis ? C.accentPrimary : C.ctaBg,
@@ -423,12 +424,12 @@ export function CstrWorkbench({
                               ) : pausedThis ? (
                                 <>
                                   <Play className="h-3 w-3" aria-hidden="true" />
-                                  RESUME
+                                  Resume
                                 </>
                               ) : (
                                 <>
                                   <Play className="h-3 w-3" aria-hidden="true" />
-                                  PLAY TOUR
+                                  Play tour
                                 </>
                               )}
                             </button>
@@ -458,16 +459,16 @@ export function CstrWorkbench({
               >
                 <div className="flex items-center justify-between">
                   <span className="font-mono text-[10px] font-extrabold tracking-wider" style={{ color: C.statusWarning }}>
-                    R-100 PLANT AUTOPSY ({autopsySolvedIds.length}/{autopsyCatalog.cases.length})
+                    R-100 autopsy ({autopsySolvedIds.length}/{autopsyCatalog.cases.length})
                   </span>
                   {activeAutopsy && (
                     <button
                       type="button"
                       onClick={onClearAutopsyCase}
-                      className="focus-ring font-mono text-[9.5px] font-bold"
+                      className="focus-ring text-[12px] font-medium"
                       style={{ color: C.textMuted }}
                     >
-                      ALL CASES
+                      All cases
                     </button>
                   )}
                 </div>
@@ -486,12 +487,12 @@ export function CstrWorkbench({
                         >
                           <div>
                             <div
-                              className="flex items-center gap-1.5 font-mono text-[9.5px] font-bold"
+                              className="flex items-center gap-1.5 text-[12px] font-medium"
                               style={{ color: solved ? C.statusSuccess : C.statusWarning }}
                             >
                               <span>{ac.caseNumber}</span>
                               {ac.recommendedDynamicMode && (
-                                <span className="rounded bg-amber-500/15 px-1 py-0.5 text-[8px]">LIVE ODE</span>
+                                <span className="rounded bg-amber-500/15 px-1 py-0.5 text-[8px]">Live ODE</span>
                               )}
                               {solved && <CheckCircle2 className="h-3 w-3" aria-hidden="true" />}
                             </div>
@@ -513,7 +514,7 @@ export function CstrWorkbench({
                       className="rounded-xl border p-2"
                       style={{ borderColor: C.statusWarning, backgroundColor: 'rgba(245,158,11,0.08)' }}
                     >
-                      <div className="font-mono text-[9.5px] font-bold" style={{ color: C.statusWarning }}>
+                      <div className="text-[12px] font-medium" style={{ color: C.statusWarning }}>
                         {activeAutopsy.caseNumber} · {activeAutopsy.title}
                       </div>
                       <p className="mt-0.5 text-[11.5px]" style={{ color: C.textPrimary }}>
@@ -547,8 +548,8 @@ export function CstrWorkbench({
                           className="focus-ring w-full rounded-xl border p-2 text-left"
                           style={{ borderColor: C.glassBorder, backgroundColor: C.bgElevated }}
                         >
-                          <div className="flex items-center justify-between font-mono text-[9.5px] font-bold" style={{ color: C.accentPrimary }}>
-                            <span>CLUE · {cl.title}</span>
+                          <div className="flex items-center justify-between text-[12px] font-medium" style={{ color: C.accentPrimary }}>
+                            <span>Clue · {cl.title}</span>
                             <Compass className="h-3 w-3" aria-hidden="true" />
                           </div>
                           <p className="mt-0.5 text-[11px]" style={{ color: C.textSecondary }}>
@@ -560,11 +561,11 @@ export function CstrWorkbench({
                         <button
                           type="button"
                           onClick={() => onRevealAutopsyClue(activeAutopsy.id, revealedClueCount + 1)}
-                          className="focus-ring hover-band inline-flex items-center gap-1 rounded-full border px-2.5 py-1 font-mono text-[9.5px] font-bold"
+                          className="focus-ring hover-band inline-flex items-center gap-1 rounded-full border px-2.5 py-1 text-[12px] font-medium"
                           style={{ borderColor: C.glassBorder, color: C.textPrimary }}
                         >
                           <Eye className="h-3 w-3" aria-hidden="true" />
-                          REVEAL CLUE ({revealedClueCount + 1}/{activeAutopsy.clues.length})
+                          Reveal clue ({revealedClueCount + 1}/{activeAutopsy.clues.length})
                         </button>
                       )}
                     </div>
@@ -577,7 +578,7 @@ export function CstrWorkbench({
                         style={{ backgroundColor: C.statusSuccess, color: '#ffffff' }}
                       >
                         <CheckCircle2 className="h-3.5 w-3.5" aria-hidden="true" />
-                        VERIFY &amp; LOG RESCUE
+                        Verify the rescue
                       </button>
                     )}
 
@@ -586,8 +587,8 @@ export function CstrWorkbench({
                         className="rounded-xl border p-2 text-[11px]"
                         style={{ borderColor: C.statusSuccess, backgroundColor: 'rgba(22,163,74,0.1)' }}
                       >
-                        <div className="font-mono text-[9.5px] font-bold" style={{ color: C.statusSuccess }}>
-                          SOLVED · {activeAutopsy.faultLabel}
+                        <div className="text-[12px] font-medium" style={{ color: C.statusSuccess }}>
+                          Solved · {activeAutopsy.faultLabel}
                         </div>
                         <p className="mt-0.5" style={{ color: C.textPrimary }}>
                           {activeAutopsy.faultDiagnosis}
@@ -604,9 +605,9 @@ export function CstrWorkbench({
                 className="space-y-2 rounded-[16px] border p-2.5"
                 style={{ borderColor: C.glassBorder, backgroundColor: C.bgBase }}
               >
-                <div className="flex items-center justify-between font-mono text-[9.5px] font-bold">
+                <div className="flex items-center justify-between text-[12px] font-medium">
                   <span style={{ color: C.accentPrimary }}>
-                    R-100 QUIZ ({quizCompletedIds.length}/{quizCatalog.items.length})
+                    R-100 quiz ({quizCompletedIds.length}/{quizCatalog.items.length})
                   </span>
                   <div className="flex flex-wrap gap-1">
                     {quizCatalog.items.map((q, idx) => (
@@ -701,7 +702,7 @@ export function CstrWorkbench({
                       color: !dynamicMode ? C.onAccentPrimary : C.textSecondary,
                     }}
                   >
-                    STEADY-STATE
+                    Steady state
                   </button>
                   <button
                     type="button"
@@ -713,7 +714,7 @@ export function CstrWorkbench({
                       color: dynamicMode ? C.onAccentPrimary : C.textSecondary,
                     }}
                   >
-                    LIVE DYNAMIC
+                    Live dynamic
                   </button>
                 </div>
 
@@ -721,7 +722,7 @@ export function CstrWorkbench({
                   <button
                     type="button"
                     onClick={onToggleDynamicPlay}
-                    className="focus-ring hover-band inline-flex items-center gap-1 rounded-full border px-2.5 py-1 font-mono text-[9.5px] font-bold"
+                    className="focus-ring hover-band inline-flex items-center gap-1 rounded-full border px-2.5 py-1 text-[12px] font-medium"
                     style={{ borderColor: C.glassBorder, color: C.textPrimary }}
                   >
                     {dynamicPlaying ? (
@@ -742,7 +743,7 @@ export function CstrWorkbench({
               {dynamicMode && (
                 <div className="space-y-1.5">
                   <div className="flex items-center justify-between gap-1 font-mono text-[9px]">
-                    <span style={{ color: C.textMuted }}>SIM SPEED</span>
+                    <span style={{ color: C.textMuted }}>Sim speed</span>
                     <div className="flex gap-1">
                       {[1, 10, 30, 60].map((spd) => (
                         <button
@@ -761,14 +762,14 @@ export function CstrWorkbench({
                       ))}
                     </div>
                   </div>
-                  <div className="grid grid-cols-4 gap-1 font-mono text-[8.5px] font-bold">
+                  <div className="grid grid-cols-4 gap-1 text-[10px] font-semibold leading-tight">
                     <button
                       type="button"
                       onClick={() => onTriggerUpset('coolant_loss')}
                       className="focus-ring hover-band rounded-lg border py-1 text-center"
                       style={{ borderColor: C.glassBorder, color: C.statusError }}
                     >
-                      CUT CW
+                      Cut coolant
                     </button>
                     <button
                       type="button"
@@ -776,7 +777,7 @@ export function CstrWorkbench({
                       className="focus-ring hover-band rounded-lg border py-1 text-center"
                       style={{ borderColor: C.glassBorder, color: C.statusWarning }}
                     >
-                      TRIP M100
+                      Trip agitator
                     </button>
                     <button
                       type="button"
@@ -784,7 +785,7 @@ export function CstrWorkbench({
                       className="focus-ring hover-band rounded-lg border py-1 text-center"
                       style={{ borderColor: C.glassBorder, color: C.textPrimary }}
                     >
-                      SURGE F₀
+                      Surge feed
                     </button>
                     <button
                       type="button"
@@ -792,7 +793,7 @@ export function CstrWorkbench({
                       className="focus-ring hover-band rounded-lg border py-1 text-center"
                       style={{ borderColor: C.glassBorder, color: C.statusSuccess }}
                     >
-                      SNAP SS
+                      Back to steady
                     </button>
                   </div>
                 </div>
@@ -806,31 +807,31 @@ export function CstrWorkbench({
                   <button
                     type="button"
                     onClick={onClearBaseline}
-                    className="focus-ring hover-band inline-flex items-center gap-1 rounded-full border px-2.5 py-1 font-mono text-[9.5px] font-bold"
+                    className="focus-ring hover-band inline-flex items-center gap-1 rounded-full border px-2.5 py-1 text-[12px] font-medium"
                     style={{ borderColor: C.accentPrimary, color: C.accentPrimary }}
                   >
                     <PinOff className="h-3 w-3" aria-hidden="true" />
-                    UNPIN
+                    Unpin
                   </button>
                 ) : (
                   <button
                     type="button"
                     onClick={onPinBaseline}
-                    className="focus-ring hover-band inline-flex items-center gap-1 rounded-full border px-2.5 py-1 font-mono text-[9.5px] font-bold"
+                    className="focus-ring hover-band inline-flex items-center gap-1 rounded-full border px-2.5 py-1 text-[12px] font-medium"
                     style={{ borderColor: C.glassBorder, color: C.textSecondary }}
                   >
                     <Pin className="h-3 w-3" aria-hidden="true" />
-                    PIN BASELINE
+                    Pin baseline
                   </button>
                 )}
                 <button
                   type="button"
                   onClick={onResetToBaseline}
-                  className="focus-ring hover-band inline-flex items-center gap-1 rounded-full border px-2.5 py-1 font-mono text-[9.5px] font-bold"
+                  className="focus-ring hover-band inline-flex items-center gap-1 rounded-full border px-2.5 py-1 text-[12px] font-medium"
                   style={{ borderColor: C.glassBorder, color: C.textSecondary }}
                 >
                   <RotateCcw className="h-3 w-3" aria-hidden="true" />
-                  RESET
+                  Reset
                 </button>
               </div>
               <button
@@ -840,11 +841,11 @@ export function CstrWorkbench({
                     'Diagnose R-100 stability, van Heerden multiplicity margin, and mixing/jacket heat transfer right now.',
                   )
                 }
-                className="focus-ring hover-band inline-flex items-center gap-1 rounded-full border px-2.5 py-1 font-mono text-[9.5px] font-bold"
+                className="focus-ring hover-band inline-flex items-center gap-1 rounded-full border px-2.5 py-1 text-[12px] font-medium"
                 style={{ borderColor: C.ctaBorder, backgroundColor: C.ctaBg, color: C.ctaText }}
               >
                 <Sparkles className="h-3 w-3" aria-hidden="true" />
-                DIAGNOSE
+                Diagnose
               </button>
             </div>
 
@@ -855,7 +856,7 @@ export function CstrWorkbench({
               >
                 <span className="inline-flex items-center gap-1 font-bold" style={{ color: C.accentPrimary }}>
                   <GitCompareArrows className="h-3 w-3" aria-hidden="true" />
-                  VS BASELINE
+                  vs baseline
                 </span>
                 <span>
                   ΔT {comparison.tempDeltaC >= 0 ? '+' : ''}
@@ -869,7 +870,7 @@ export function CstrWorkbench({
             <div className="grid grid-cols-3 gap-1.5">
               <div className="space-y-1">
                 <div className="font-mono text-[8.5px] font-bold" style={{ color: C.textMuted }}>
-                  BRANCH
+                  Branch
                 </div>
                 <button
                   type="button"
@@ -887,13 +888,13 @@ export function CstrWorkbench({
                   }}
                 >
                   <Flame className="h-2.5 w-2.5" aria-hidden="true" />
-                  {input.branchPreference === 'ignited' ? 'IGNITED' : 'COLD'}
+                  {input.branchPreference === 'ignited' ? 'Ignited' : 'Cold'}
                 </button>
               </div>
 
               <div className="space-y-1">
                 <div className="font-mono text-[8.5px] font-bold" style={{ color: C.textMuted }}>
-                  TIC-100 LOOP
+                  TIC-100 loop
                 </div>
                 <button
                   type="button"
@@ -908,13 +909,13 @@ export function CstrWorkbench({
                   }}
                 >
                   <Zap className="h-2.5 w-2.5" aria-hidden="true" />
-                  {input.controlMode === 'auto_pid' ? 'AUTO PID' : 'MANUAL'}
+                  {input.controlMode === 'auto_pid' ? 'Auto PID' : 'Manual'}
                 </button>
               </div>
 
               <div className="space-y-1">
                 <div className="font-mono text-[8.5px] font-bold" style={{ color: C.textMuted }}>
-                  BF-100 WALL
+                  BF-100 baffles
                 </div>
                 <button
                   type="button"
@@ -926,7 +927,7 @@ export function CstrWorkbench({
                     color: input.bafflesInstalled ? C.textPrimary : C.statusWarning,
                   }}
                 >
-                  {input.bafflesInstalled ? 'BAFFLED' : 'UNBAFFLED'}
+                  {input.bafflesInstalled ? 'Baffled' : 'Unbaffled'}
                 </button>
               </div>
             </div>
@@ -935,7 +936,7 @@ export function CstrWorkbench({
             <div className="space-y-2.5">
               {input.controlMode === 'manual' ? (
                 <OperateSlider
-                  label="Coolant Flow (TV-100)"
+                  label={<SliderLabel name="Coolant flow" tag="TV-100" />}
                   value={input.coolantFlowKgS}
                   unit="kg/s"
                   min={0.05}
@@ -948,7 +949,7 @@ export function CstrWorkbench({
               ) : (
                 <>
                   <OperateSlider
-                    label={<MathText text="PID Setpoint (T_sp)" />}
+                    label={<SliderLabel name="PID setpoint" sym="T_sp" />}
                     ariaLabel="PID Setpoint T_sp"
                     value={input.tempSetpointC}
                     unit="°C"
@@ -960,7 +961,7 @@ export function CstrWorkbench({
                     onChange={(v) => patchInput('tempSetpointC', v)}
                   />
                   <OperateSlider
-                    label={<MathText text="PID Proportional Gain (K_c)" />}
+                    label={<SliderLabel name="PID gain" sym="K_c" />}
                     ariaLabel="PID Proportional Gain K_c"
                     value={input.pidKc}
                     unit="—"
@@ -972,7 +973,7 @@ export function CstrWorkbench({
                     onChange={(v) => patchInput('pidKc', v)}
                   />
                   <OperateSlider
-                    label={<MathText text="PID Integral Time (τ_I)" />}
+                    label={<SliderLabel name="PID integral time" sym="τ_I" />}
                     ariaLabel="PID Integral Time tau_I"
                     value={input.pidTauISec}
                     unit="s"
@@ -987,7 +988,7 @@ export function CstrWorkbench({
               )}
 
               <OperateSlider
-                label="Agitator Speed (M-100)"
+                label={<SliderLabel name="Agitator speed" tag="M-100" />}
                 value={input.agitatorRpm}
                 unit="RPM"
                 min={0}
@@ -998,7 +999,7 @@ export function CstrWorkbench({
                 onChange={(v) => patchInput('agitatorRpm', Math.round(v))}
               />
               <OperateSlider
-                label={<MathText text="Feed Flow (F_0 · FV-100)" />}
+                label={<SliderLabel name="Feed flow" sym="F_0" tag="FV-100" />}
                 ariaLabel="Feed Flow F_0"
                 value={Number((input.feedFlowM3s * 1000).toFixed(2))}
                 unit="L/s"
@@ -1010,7 +1011,7 @@ export function CstrWorkbench({
                 onChange={(v) => patchInput('feedFlowM3s', v / 1000)}
               />
               <OperateSlider
-                label={<MathText text="Feed PO Conc (C_A0)" />}
+                label={<SliderLabel name="Feed PO concentration" sym="C_A0" />}
                 ariaLabel="Feed PO Concentration C_A0"
                 value={input.feedConcMolM3}
                 unit="mol/m³"
@@ -1022,7 +1023,7 @@ export function CstrWorkbench({
                 onChange={(v) => patchInput('feedConcMolM3', Math.round(v))}
               />
               <OperateSlider
-                label={<MathText text="Feed Temp (T_0)" />}
+                label={<SliderLabel name="Feed temperature" sym="T_0" />}
                 ariaLabel="Feed Temperature T_0"
                 value={input.feedTempC}
                 unit="°C"
@@ -1034,7 +1035,7 @@ export function CstrWorkbench({
                 onChange={(v) => patchInput('feedTempC', v)}
               />
               <OperateSlider
-                label={<MathText text="Coolant Inlet Temp (T_j,in)" />}
+                label={<SliderLabel name="Coolant inlet temperature" sym="T_j,in" />}
                 ariaLabel="Coolant Inlet Temperature"
                 value={input.coolantInletTempC}
                 unit="°C"
@@ -1046,7 +1047,7 @@ export function CstrWorkbench({
                 onChange={(v) => patchInput('coolantInletTempC', v)}
               />
               <OperateSlider
-                label={<MathText text="Jacket Fouling (R_f × 10^-4)" />}
+                label={<SliderLabel name="Jacket fouling" sym="R_f × 10^4" />}
                 ariaLabel="Jacket Fouling R_f"
                 value={Number((input.jacketFouling * 1e4).toFixed(2))}
                 unit="m²·K/W"
@@ -1064,18 +1065,17 @@ export function CstrWorkbench({
               const accentColor = hasCritical ? C.statusError : C.statusWarning;
               return (
                 <div
-                  className="rounded-2xl border border-l-[3px] p-2.5"
+                  className="rounded-2xl border p-2.5"
                   role="alert"
                   style={{
                     borderColor: hasCritical ? 'rgba(239,68,68,0.28)' : 'rgba(245,158,11,0.3)',
-                    borderLeftColor: accentColor,
                     backgroundColor: hasCritical ? 'rgba(239,68,68,0.06)' : 'rgba(245,158,11,0.07)',
                   }}
                 >
                   <div className="flex items-center justify-between gap-2">
                     <span className="inline-flex items-center gap-1.5 text-[11.5px] font-semibold" style={{ color: C.textPrimary }}>
                       <AlertTriangle className="h-3.5 w-3.5 shrink-0" style={{ color: accentColor }} aria-hidden="true" />
-                      Active Process Alerts
+                      Active alerts
                     </span>
                     <span
                       className="rounded-full border px-2 py-0.5 font-mono text-[9px] font-bold"
@@ -1128,7 +1128,7 @@ export function CstrWorkbench({
             <div className="rounded-xl border p-2.5" style={{ borderColor: C.glassBorder, backgroundColor: C.bgBase }}>
               <div className="flex items-center gap-1.5 font-mono text-[10px] font-extrabold tracking-wider" style={{ color: C.statusWarning }}>
                 <ShieldAlert className="h-3.5 w-3.5" aria-hidden="true" />
-                EXPLICIT MODEL BOUNDARIES
+                Model boundaries
               </div>
               <ul className="mt-1.5 space-y-1 text-[11px]" style={{ color: C.textSecondary }}>
                 {provenanceCatalog.modelBoundaries.map((b, i) => (
@@ -1156,7 +1156,7 @@ export function CstrWorkbench({
                       backgroundColor: focused ? C.bgElevated : C.bgBase,
                     }}
                   >
-                    <div className="flex items-center justify-between gap-2 font-mono text-[9.5px] font-bold">
+                    <div className="flex items-center justify-between gap-2 text-[12px] font-medium">
                       <span
                         className="rounded-full border px-2 py-0.5 uppercase tracking-[0.06em]"
                         style={{ borderColor: C.glassBorder, color: C.accentPrimary }}

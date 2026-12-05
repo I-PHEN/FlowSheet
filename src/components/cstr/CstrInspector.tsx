@@ -93,8 +93,8 @@ export function CstrInspector({
       >
         <div className="flex items-start justify-between gap-2">
           <div>
-            <div className="font-mono text-[10px] font-bold tracking-[0.14em]" style={{ color: C.textMuted }}>
-              CLICK TO INSPECT
+            <div className="text-[11.5px] font-medium" style={{ color: C.textMuted }}>
+              Click to inspect
             </div>
             <h2 className="mt-0.5 text-[14.5px] font-bold" style={{ color: C.textPrimary }}>
               Jacketed CSTR R-100
@@ -131,7 +131,7 @@ export function CstrInspector({
         <div>
           <div className="flex flex-wrap items-center gap-1.5">
             <span
-              className="rounded-full border px-2 py-0.5 font-mono text-[9.5px] font-extrabold tracking-[0.09em]"
+              className="rounded-full border px-2 py-0.5 text-[11.5px] font-medium"
               style={{
                 borderColor: C.glassBorder,
                 backgroundColor: tierStyle.bg,
@@ -196,7 +196,7 @@ export function CstrInspector({
           style={{ borderColor: C.glassBorder, color: C.textPrimary }}
         >
           <Maximize2 className="h-3 w-3" aria-hidden="true" />
-          FRAME PART
+          Frame part
         </button>
         {onAskGibbs && (
           <button
@@ -208,7 +208,7 @@ export function CstrInspector({
             style={{ borderColor: C.ctaBorder, backgroundColor: C.ctaBg, color: C.ctaText }}
           >
             <Sparkles className="h-3 w-3" aria-hidden="true" />
-            ASK GIBBS
+            Ask Gibbs
           </button>
         )}
       </div>

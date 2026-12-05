@@ -142,6 +142,7 @@ export function createLiquidPoolMaterial(dark: boolean): THREE.ShaderMaterial {
     uniforms: {
       uTime: { value: 0 },
       uSpeed: { value: 1 },
+      uPhase: { value: 0 },
       uFlood: { value: 0 },
       uDark: { value: dark ? 1 : 0 },
       uLowPower: { value: 0 },
@@ -182,6 +183,7 @@ export function createLiquidPoolMaterial(dark: boolean): THREE.ShaderMaterial {
     fragmentShader: /* glsl */ `
       uniform float uTime;
       uniform float uSpeed;
+      uniform float uPhase;
       uniform float uFlood;
       uniform float uDark;
       uniform float uLowPower;
@@ -199,11 +201,11 @@ export function createLiquidPoolMaterial(dark: boolean): THREE.ShaderMaterial {
 
         float ripple = 0.0;
         if (uLowPower < 0.5) {
-          float r1 = sin(vWorldPos.x * 34.0 - uTime * 3.4 * uSpeed + vWorldPos.z * 14.0);
-          float r2 = cos(vWorldPos.z * 38.0 + uTime * 2.7 * uSpeed - vWorldPos.y * 9.0);
+          float r1 = sin(vWorldPos.x * 34.0 - uPhase * 3.4 + vWorldPos.z * 14.0);
+          float r2 = cos(vWorldPos.z * 38.0 + uPhase * 2.7 - vWorldPos.y * 9.0);
           ripple = (r1 + r2) * 0.5;
         } else {
-          ripple = sin((vWorldPos.x + vWorldPos.z) * 26.0 - uTime * 3.0 * uSpeed);
+          ripple = sin((vWorldPos.x + vWorldPos.z) * 26.0 - uPhase * 3.0);
         }
 
         float ndotl = max(dot(N, L), 0.0);
@@ -234,6 +236,7 @@ export function createLiquidCascadeMaterial(dark: boolean): THREE.ShaderMaterial
     uniforms: {
       uTime: { value: 0 },
       uSpeed: { value: 1 },
+      uPhase: { value: 0 },
       uWeepThin: { value: 0 },
       uOpacity: { value: 0.86 },
       uDark: { value: dark ? 1 : 0 },
@@ -277,6 +280,7 @@ export function createLiquidCascadeMaterial(dark: boolean): THREE.ShaderMaterial
     fragmentShader: /* glsl */ `
       uniform float uTime;
       uniform float uSpeed;
+      uniform float uPhase;
       uniform float uWeepThin;
       uniform float uOpacity;
       uniform float uDark;
@@ -293,7 +297,7 @@ export function createLiquidCascadeMaterial(dark: boolean): THREE.ShaderMaterial
         float fresnel = pow(1.0 - abs(dot(N, V)), 2.0);
 
         // BoxGeometry uv.y runs 0 (bottom) -> 1 (top): +uTime scrolls bands downward
-        float fall = vUv.y * 10.5 + uTime * (5.2 * uSpeed);
+        float fall = vUv.y * 10.5 + uPhase * 5.2;
         float streak = 0.5 + 0.5 * sin(fall + sin(vUv.x * 22.0) * 0.45);
         if (uLowPower < 0.5) {
           float fine = 0.5 + 0.5 * sin(fall * 1.9 + vWorldPos.z * 32.0);
@@ -326,6 +330,7 @@ export function createPhaseStreamlineMaterial(): THREE.ShaderMaterial {
     uniforms: {
       uTime: { value: 0 },
       uSpeed: { value: 1 },
+      uPhase: { value: 0 },
       uLowPower: { value: 0 },
     },
     transparent: false,
@@ -364,6 +369,7 @@ export function createPhaseStreamlineMaterial(): THREE.ShaderMaterial {
     fragmentShader: /* glsl */ `
       uniform float uTime;
       uniform float uSpeed;
+      uniform float uPhase;
       uniform float uLowPower;
 
       varying vec2 vUv;
@@ -375,7 +381,7 @@ export function createPhaseStreamlineMaterial(): THREE.ShaderMaterial {
         float rim = 1.0 - abs(vNormalView.z);
         float pulse = uLowPower > 0.5
           ? 0.55
-          : 0.5 + 0.5 * sin(vUv.y * 8.0 - uTime * (6.0 * uSpeed) + vPhase);
+          : 0.5 + 0.5 * sin(vUv.y * 8.0 - uPhase * 6.0 + vPhase);
         vec3 tipGlow = mix(vColor, vec3(1.0), 0.55);
         float tipBias = smoothstep(0.25, 0.95, vUv.y);
         vec3 col = mix(vColor * (0.95 + 0.25 * pulse), tipGlow, tipBias * 0.35 + rim * 0.22);

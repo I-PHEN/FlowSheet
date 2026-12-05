@@ -8,6 +8,7 @@
  * - Supports both Prerecorded/Live Director Tours and Live SSE Streaming Gibbs replies.
  */
 
+import { MathText } from '@/components/ui/MathText';
 import { Fragment, type CSSProperties, type ReactNode } from 'react';
 import {
   ArrowRight,
@@ -78,6 +79,7 @@ export interface LiveStreamCaptionProps {
   quizCard?: CaptionSocraticCard;
   selectedOptionId?: 'a' | 'b' | 'c';
   citations?: { provenanceIds: string[]; partIds: string[] };
+  grounding?: { verified: boolean; checkedNumbers: number; unmatched: string[] };
   provenanceById: Map<string, string>;
   error?: string;
   onSelectQuizOption: (optId: 'a' | 'b' | 'c') => void;
@@ -91,6 +93,13 @@ export interface LiveStreamCaptionProps {
 export type CinematicCaptionOverlayProps =
   | ({ variant: 'director' } & DirectorCaptionProps)
   | ({ variant: 'live' } & LiveStreamCaptionProps);
+
+/** "r100" → "R-100", "psv-100" → "PSV-100", "feed_nozzle" → "feed nozzle". */
+function formatPartLabel(pid: string): string {
+  const tag = pid.match(/^([a-z]{1,4})-?(\d{2,4}[a-z]?)$/i);
+  if (tag) return `${tag[1].toUpperCase()}-${tag[2].toUpperCase()}`;
+  return pid.replace(/[_-]+/g, ' ');
+}
 
 function renderLiveInline(text: string): ReactNode[] {
   const cleaned = text
@@ -115,7 +124,7 @@ function renderLiveInline(text: string): ReactNode[] {
         </code>
       );
     }
-    return <Fragment key={i}>{tok}</Fragment>;
+    return <MathText key={i} text={tok} mode="prose" />;
   });
 }
 
@@ -161,25 +170,25 @@ function DirectorCaptionView({
       aria-live="polite"
     >
       <div className="flex flex-wrap items-center justify-between gap-2 pb-1">
-        <div className="flex min-w-0 items-center gap-1.5 font-mono text-[9.5px] font-bold tracking-[0.06em] text-amber-300">
+        <div className="flex min-w-0 items-center gap-1.5 text-[11.5px] font-medium text-amber-300">
           <span
             className={`h-1.5 w-1.5 shrink-0 rounded-full ${isPlaying ? 'animate-pulse bg-amber-400' : 'bg-slate-400'}`}
             aria-hidden="true"
           />
           <span className="truncate">
             {chapterLabel ? `${chapterLabel} · ` : ''}
-            BEAT {beatIndex + 1}/{totalBeats} · {beatTitle.toUpperCase()}
+            {beatIndex + 1} of {totalBeats} · {beatTitle}
           </span>
-          <span className="hidden items-center gap-1 rounded-full border border-white/15 bg-white/5 px-1.5 py-0.5 text-[8.5px] text-slate-300 sm:inline-flex">
+          <span className="hidden items-center gap-1 rounded-full border border-white/15 bg-white/5 px-1.5 py-0.5 text-[10px] text-slate-300 sm:inline-flex">
             {hasAudio && !muted ? (
               <>
                 <Volume2 className="h-2.5 w-2.5 text-emerald-400" aria-hidden="true" />
-                STUDIO
+                Voice
               </>
             ) : (
               <>
                 <VolumeX className="h-2.5 w-2.5 text-slate-400" aria-hidden="true" />
-                SYNC CC
+                Captions
               </>
             )}
           </span>
@@ -201,14 +210,14 @@ function DirectorCaptionView({
             onClick={onTogglePlayPause}
             aria-label={isPlaying ? 'Pause guided tour' : isCompleted ? 'Replay guided tour' : 'Play guided tour'}
             title={isPlaying ? 'Pause' : isCompleted ? 'Replay' : 'Play'}
-            className="focus-ring flex h-6 items-center gap-1 rounded-full border border-amber-400/50 bg-amber-500/20 px-2 font-mono text-[9px] font-bold text-amber-200 hover:bg-amber-500/30"
+            className="focus-ring flex h-6 items-center gap-1 rounded-full border border-amber-400/50 bg-amber-500/20 px-2 text-[10.5px] font-medium text-amber-200 hover:bg-amber-500/30"
           >
             {isPlaying ? (
               <Pause className="h-3 w-3" aria-hidden="true" />
             ) : (
               <Play className="h-3 w-3" aria-hidden="true" />
             )}
-            <span>{isPlaying ? 'PAUSE' : isCompleted ? 'REPLAY' : 'PLAY'}</span>
+            <span>{isPlaying ? 'Pause' : isCompleted ? 'Replay' : 'Play'}</span>
           </button>
           <button
             type="button"
@@ -265,7 +274,7 @@ function DirectorCaptionView({
             >
               {activeCue.lines.map((line, i) => (
                 <p key={i} className="m-0">
-                  {line}
+                  <MathText text={line} mode="prose" />
                 </p>
               ))}
             </div>
@@ -302,6 +311,7 @@ function LiveStreamCaptionView({
   quizCard,
   selectedOptionId,
   citations,
+  grounding,
   provenanceById,
   error,
   onSelectQuizOption,
@@ -321,7 +331,7 @@ function LiveStreamCaptionView({
       aria-live="polite"
     >
       <div className="flex items-center justify-between gap-2">
-        <div className="flex min-w-0 items-center gap-1.5 font-mono text-[9.5px] font-bold tracking-[0.06em] text-sky-300">
+        <div className="flex min-w-0 items-center gap-1.5 text-[11.5px] font-medium text-sky-300">
           <span
             className={`h-1.5 w-1.5 shrink-0 rounded-full ${
               thinking || speaking ? 'animate-pulse bg-sky-400' : 'bg-emerald-400'
@@ -330,14 +340,14 @@ function LiveStreamCaptionView({
           />
           <span className="truncate">
             {thinking
-              ? statusLabel?.toUpperCase() ?? 'GIBBS STREAMING...'
+              ? statusLabel ?? 'Gibbs is thinking…'
               : speaking
-                ? 'GIBBS SPEAKING'
-                : `YOU · "${userText}"`}
+                ? 'Gibbs is speaking'
+                : `You asked: “${userText}”`}
           </span>
           {hasAudio && (
-            <span className="hidden rounded-full border border-emerald-400/40 bg-emerald-500/15 px-1.5 py-0.5 text-[8px] text-emerald-300 sm:inline">
-              NEURAL AUDIO
+            <span className="hidden rounded-full border border-emerald-400/40 bg-emerald-500/15 px-1.5 py-0.5 text-[10px] text-emerald-300 sm:inline">
+              Voice
             </span>
           )}
         </div>
@@ -349,14 +359,14 @@ function LiveStreamCaptionView({
               onClick={onToggleExpanded}
               aria-pressed={expandedFullText}
               title={expandedFullText ? 'Switch back to 2-line captions' : 'View full reply'}
-              className={`focus-ring inline-flex h-6 items-center gap-1 rounded-full border px-2 font-mono text-[8.5px] font-bold ${
+              className={`focus-ring inline-flex h-6 shrink-0 items-center gap-1 whitespace-nowrap rounded-full border px-2 text-[10.5px] font-medium ${
                 expandedFullText
                   ? 'border-amber-400/50 bg-amber-500/20 text-amber-200'
                   : 'border-white/15 bg-white/5 text-slate-300 hover:bg-white/15'
               }`}
             >
               <FileText className="h-2.5 w-2.5" aria-hidden="true" />
-              <span>{expandedFullText ? '2-LINE CC' : 'FULL TEXT'}</span>
+              <span>{expandedFullText ? 'Captions' : 'Full text'}</span>
             </button>
           )}
           <button
@@ -388,7 +398,7 @@ function LiveStreamCaptionView({
           {actions.map((act, idx) => (
             <div
               key={idx}
-              className="inline-flex items-center gap-1 rounded-full border border-amber-400/30 bg-amber-500/15 px-2 py-0.5 font-mono text-[9px] font-bold text-amber-200"
+              className="inline-flex items-center gap-1 rounded-full border border-amber-400/30 bg-amber-500/15 px-2 py-0.5 text-[10.5px] font-medium text-amber-200"
             >
               {act.kind === 'update_sliders' ? (
                 <Sliders className="h-2.5 w-2.5 shrink-0" aria-hidden="true" />
@@ -433,13 +443,13 @@ function LiveStreamCaptionView({
               >
                 {activeCue.lines.map((line, i) => (
                   <p key={i} className="m-0">
-                    {line}
+                    <MathText text={line} mode="prose" />
                   </p>
                 ))}
               </div>
             ) : (
-              <p className="font-mono text-[11px] text-slate-300" style={SUBTITLE_SHADOW}>
-                {error ? '' : statusLabel ?? 'Reading equipment telemetry...'}
+              <p className="text-[12px] text-slate-300" style={SUBTITLE_SHADOW}>
+                {error ? '' : statusLabel ?? 'Reading the equipment...'}
               </p>
             )}
           </div>
@@ -496,6 +506,29 @@ function LiveStreamCaptionView({
         </div>
       )}
 
+      {grounding && grounding.checkedNumbers > 0 && !thinking && (
+        <div
+          className="flex items-center gap-1.5 text-[11px] font-medium"
+          style={{ color: grounding.verified ? '#86efac' : '#fcd34d' }}
+          title={
+            grounding.verified
+              ? 'Every number in this answer appears in the live simulation or the sources Gibbs was given.'
+              : `Not found in the simulation: ${grounding.unmatched.join(', ')}`
+          }
+        >
+          {grounding.verified ? (
+            <CheckCircle2 className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+          ) : (
+            <XCircle className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+          )}
+          <span>
+            {grounding.verified
+              ? 'Numbers checked against the live simulation'
+              : `${grounding.unmatched.length === 1 ? 'One number' : `${grounding.unmatched.length} numbers`} not found in the simulation (${grounding.unmatched.join(', ')}). Treat as approximate.`}
+          </span>
+        </div>
+      )}
+
       {citations && (citations.partIds.length > 0 || citations.provenanceIds.length > 0) && (
         <div className="flex flex-wrap gap-1 pt-0.5">
           {citations.partIds.map((pid) => (
@@ -503,9 +536,9 @@ function LiveStreamCaptionView({
               key={pid}
               type="button"
               onClick={() => onFocusPart(pid)}
-              className="focus-ring rounded-full border border-white/15 bg-white/5 px-2 py-0.5 font-mono text-[9px] font-bold text-slate-200 hover:bg-white/15"
+              className="focus-ring rounded-full border border-white/15 bg-white/5 px-2 py-0.5 text-[10.5px] font-medium text-slate-200 hover:bg-white/15"
             >
-              Focus {pid}
+              Show {formatPartLabel(pid)}
             </button>
           ))}
           {citations.provenanceIds.map((prId) => (
@@ -513,7 +546,8 @@ function LiveStreamCaptionView({
               key={prId}
               type="button"
               onClick={() => onOpenProvenance(prId)}
-              className="focus-ring rounded-full border border-amber-400/35 bg-amber-500/15 px-2 py-0.5 font-mono text-[9px] font-bold text-amber-200 hover:bg-amber-500/25"
+              className="focus-ring rounded-full border border-amber-400/35 bg-amber-500/15 px-2 py-0.5 text-[10.5px] font-medium text-amber-100 hover:bg-amber-500/25"
+              title="Open this source"
             >
               {provenanceById.get(prId) ?? prId}
             </button>

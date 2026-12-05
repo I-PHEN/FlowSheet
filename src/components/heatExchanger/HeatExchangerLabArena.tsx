@@ -1,5 +1,10 @@
 'use client';
 
+import { MissionPanel } from '@/components/arena/MissionPanel';
+import { HX_MISSIONS } from '@/lib/missions/catalog';
+import { useMissions } from '@/lib/missions/useMissions';
+import { sampleHeatExchangerProbe } from '@/lib/heatExchanger/probe';
+import { useSpatialProbe } from '@/lib/three/useSpatialProbe';
 import { useCallback, useDeferredValue, useEffect, useMemo, useRef, useState } from 'react';
 import { useSearchParams } from 'next/navigation';
 import { AlertTriangle, CheckCircle2 } from 'lucide-react';
@@ -60,13 +65,13 @@ const autopsyCatalog = autopsyCatalogJson as HxAutopsyCasesCatalog;
 const provenanceCatalog = provenanceCatalogJson as HxProvenanceCatalog;
 
 const HX_COLOR_OPTIONS: ArenaColorOption[] = [
-  { id: 'realistic', label: 'REAL' },
-  { id: 'temperature', label: 'TEMP °C' },
-  { id: 'fouling', label: 'FOULING' },
+  { id: 'realistic', label: 'Real' },
+  { id: 'temperature', label: 'Temperature' },
+  { id: 'fouling', label: 'Fouling' },
 ];
 
 const HX_TEARDOWN_CONFIG: ArenaTeardownConfig = {
-  title: 'TEMA-AES TEARDOWN',
+  title: 'Take apart (TEMA AES)',
   stages: [
     { maxProgress: 0.05, label: 'Assembled' },
     { maxProgress: 0.38, label: 'Stage 1: Front Head & Bolts' },
@@ -74,9 +79,9 @@ const HX_TEARDOWN_CONFIG: ArenaTeardownConfig = {
     { maxProgress: 1.0, label: 'Stage 3: Bundle Pull' },
   ],
   presets: [
-    { label: '0% CLOSE', value: 0 },
-    { label: '55% SHELL', value: 0.55 },
-    { label: '100% PULL', value: 1.0 },
+    { label: 'Closed', value: 0 },
+    { label: 'Shell off', value: 0.55 },
+    { label: 'Bundle out', value: 1.0 },
   ],
 };
 
@@ -222,6 +227,7 @@ export function HeatExchangerLabArena() {
   const activeInput = viewingBaseline && baselineInput ? baselineInput : input;
   const deferredInput = useDeferredValue(activeInput);
   const liveResult = useMemo(() => solveHeatExchanger(activeInput), [activeInput]);
+  const probe = useSpatialProbe(liveResult, sampleHeatExchangerProbe);
   const chartResult = useMemo(() => solveHeatExchanger(deferredInput), [deferredInput]);
   const baselineResult = useMemo(
     () => (baselineInput ? solveHeatExchanger(baselineInput) : null),
@@ -472,6 +478,18 @@ export function HeatExchangerLabArena() {
     setPendingGibbsPrompt({ nonce: Date.now(), text: prompt });
   }, []);
 
+  const handleMissionStart = useCallback(() => setViewingBaseline(false), []);
+  const missions = useMissions({
+    lab: 'heat-exchanger',
+    missions: HX_MISSIONS,
+    baseline: BASELINE_HX_INPUT,
+    input,
+    solve: solveHeatExchanger,
+    applyInput: animateInputsTo,
+    enabled: mode === 'lab' && !cinemaMode,
+    onStart: handleMissionStart,
+  });
+
   const handleExecuteGibbsAction = useCallback(
     (act: HxGibbsClientAction) => {
       if (act.kind === 'update_sliders') {
@@ -556,6 +574,7 @@ export function HeatExchangerLabArena() {
       },
       activePresetId,
       selectedPartId,
+      probes: probe.gibbsProbes,
       chapterIndex,
       activeAutopsyId,
       revealedClueCount: activeAutopsyId ? revealedCluesByCase[activeAutopsyId] ?? 0 : 0,
@@ -573,6 +592,7 @@ export function HeatExchangerLabArena() {
           : null,
     }),
     [
+      probe.gibbsProbes,
       activeAutopsyId,
       activePresetId,
       activeQuizId,
@@ -658,9 +678,41 @@ export function HeatExchangerLabArena() {
   return (
     <>
       <EquipmentArenaShell
+        missions={
+          mode === 'lab'
+            ? {
+                done: missions.doneCount,
+                total: missions.total,
+                open: missions.open,
+                onToggle: missions.toggle,
+                afterTour: missions.afterTour,
+                panel: (
+                  <MissionPanel ctl={missions} result={liveResult} onAskGibbs={handleAskGibbs} />
+                ),
+              }
+            : undefined
+        }
+        probe={{
+          active: probe.active,
+          count: probe.count,
+          onToggle: probe.toggle,
+          onClear: probe.clear,
+          pins: probe.pins,
+          onRemove: (id) => probe.onProbeEvent({ kind: 'remove', id }),
+          onAsk: () =>
+            handleAskGibbs(
+              probe.count >= 2
+                ? 'Why are my two probe readings different?'
+                : 'What does my probe reading tell me about this spot?',
+            ),
+          hint: 'Click along E-100 to read the hot and cold sides at that spot.',
+        }}
         stageSlot={
           <div className="absolute inset-0">
             <PersistentStageViewport
+              probeMode={probe.active}
+              probePins={probe.pins}
+              onProbeEvent={probe.onProbeEvent}
               model={SHELL_AND_TUBE_MODEL_ENTRY}
               shellMode={shellMode}
               colorMode={colorMode}
@@ -685,6 +737,8 @@ export function HeatExchangerLabArena() {
               }
               onAskGibbs={handleAskGibbs}
               drawerOffsetPx={drawerOpen ? 360 : 0}
+              frameContentAspect={2.0}
+              frameLongAxis="z"
               cinemaMode={cinemaMode}
             />
             {!stageReady && <StageLoader visible label="Warming E-100 3D Exchanger Stage..." />}
