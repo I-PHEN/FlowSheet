@@ -1,5 +1,8 @@
 'use client';
 
+import { MissionPanel } from '@/components/arena/MissionPanel';
+import { DISTILLATION_MISSIONS } from '@/lib/missions/catalog';
+import { useMissions } from '@/lib/missions/useMissions';
 import { DISTILLATION_PROBE_VOLUME, sampleDistillationProbe } from '@/lib/distillation/probe';
 import { useSpatialProbe } from '@/lib/three/useSpatialProbe';
 import { useCallback, useDeferredValue, useEffect, useMemo, useRef, useState } from 'react';
@@ -569,6 +572,22 @@ export function DistillationLabArena() {
     setPendingGibbsPrompt({ nonce: Date.now(), text: prompt });
   }, []);
 
+  const applyMissionInput = useCallback(
+    (next: DistillationInput) => animateInputTransition(next, { keepMode: true, preserveTab: true }),
+    [animateInputTransition],
+  );
+  const handleMissionStart = useCallback(() => setViewingBaseline(false), []);
+  const missions = useMissions({
+    lab: 'distillation',
+    missions: DISTILLATION_MISSIONS,
+    baseline: BASELINE_INPUT,
+    input,
+    solve: solveDistillation,
+    applyInput: applyMissionInput,
+    enabled: mode === 'lab' && !cinemaMode,
+    onStart: handleMissionStart,
+  });
+
   const handleGibbsAction = useCallback(
     (action: GibbsClientAction) => {
       if (action.kind === 'run_demo') {
@@ -781,6 +800,19 @@ export function DistillationLabArena() {
   return (
     <>
       <EquipmentArenaShell
+        missions={
+          mode === 'lab'
+            ? {
+                done: missions.doneCount,
+                total: missions.total,
+                open: missions.open,
+                onToggle: missions.toggle,
+                panel: (
+                  <MissionPanel ctl={missions} result={displayedResult} onAskGibbs={handleAskGibbs} />
+                ),
+              }
+            : undefined
+        }
         probe={{
           active: probe.active,
           count: probe.count,

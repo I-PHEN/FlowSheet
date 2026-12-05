@@ -9,10 +9,12 @@ interface ProbeReadingsPanelProps {
   pins: ProbePin[];
   onRemove: (id: string) => void;
   onAsk?: () => void;
+  /** Hide the notes when another panel shares the column. */
+  compact?: boolean;
 }
 
 /** Live readings for the probe pins, docked under the lab's top-left controls. */
-export function ProbeReadingsPanel({ pins, onRemove, onAsk }: ProbeReadingsPanelProps) {
+export function ProbeReadingsPanel({ pins, onRemove, onAsk, compact = false }: ProbeReadingsPanelProps) {
   if (pins.length === 0) return null;
   return (
     <div className="pointer-events-none flex flex-col items-start gap-2">
@@ -93,7 +95,7 @@ export function ProbeReadingsPanel({ pins, onRemove, onAsk }: ProbeReadingsPanel
                 </p>
               )}
 
-              {pin.note && (
+              {pin.note && !compact && (
                 <p className="mt-1.5 hidden text-[11.5px] leading-snug md:block" style={{ color: C.textMuted }}>
                   {pin.note}
                 </p>

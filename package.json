@@ -12,6 +12,7 @@
     "validate:exchanger": "bun scripts/validate-exchanger.ts",
     "validate:cstr": "bun scripts/validate-cstr.ts",
     "validate:plant": "bun scripts/validate-plant.ts",
+    "validate:missions": "bun scripts/validate-missions.ts",
     "test:poison": "bun scripts/poison-test.ts",
     "test:gibbs": "bun scripts/test-gibbs-engine.ts",
     "posters:hero": "node scripts/capture-hero-posters.mjs",

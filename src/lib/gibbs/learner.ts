@@ -14,6 +14,8 @@ export const LearnerProfileSchema = z.object({
   recentQuestions: z.array(shortText(120)).max(5).default([]),
   /** Check questions the student got wrong, newest first. */
   missedChecks: z.array(shortText(140)).max(4).default([]),
+  /** Missions finished, newest first. */
+  missionsDone: z.array(shortText(60)).max(9).default([]),
   turns: z.number().int().min(0).max(100_000).default(0),
 });
 
@@ -36,6 +38,9 @@ export function learnerPromptBlock(profile: LearnerProfile | null | undefined): 
   if (labs.length > 0) lines.push(`- Labs opened: ${labs.join(', ')}.`);
   if (profile.recentQuestions.length > 0) {
     lines.push(`- Recent questions: ${profile.recentQuestions.map((q) => `"${q}"`).join('; ')}.`);
+  }
+  if (profile.missionsDone.length > 0) {
+    lines.push(`- Missions finished: ${profile.missionsDone.join('; ')}.`);
   }
   if (profile.missedChecks.length > 0) {
     lines.push(`- Check questions they missed: ${profile.missedChecks.map((q) => `"${q}"`).join('; ')}.`);

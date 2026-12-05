@@ -9,7 +9,7 @@ const listeners = new Set<() => void>();
 let cache: LearnerProfile | null | undefined;
 
 function empty(): LearnerProfile {
-  return { labsVisited: [], recentQuestions: [], missedChecks: [], turns: 0 };
+  return { labsVisited: [], recentQuestions: [], missedChecks: [], missionsDone: [], turns: 0 };
 }
 
 export function loadLearner(): LearnerProfile | null {
@@ -81,6 +81,10 @@ export function recordMissedCheck(prompt: string): void {
   update((p) => ({ ...p, missedChecks: pushFront(p.missedChecks, clip(prompt, 140), 4) }));
 }
 
+export function recordMissionDone(title: string): void {
+  update((p) => ({ ...p, missionsDone: pushFront(p.missionsDone, clip(title, 60), 9) }));
+}
+
 export function forgetLearner(): void {
   if (typeof window === 'undefined') return;
   save(null);
@@ -94,7 +98,9 @@ export function subscribeLearner(fn: () => void): () => void {
 /** True when there is something remembered worth offering to forget. */
 export function hasLearnerMemory(): boolean {
   const p = loadLearner();
-  return Boolean(p && (p.name || p.turns > 0 || p.missedChecks.length > 0));
+  return Boolean(
+    p && (p.name || p.turns > 0 || p.missedChecks.length > 0 || p.missionsDone.length > 0),
+  );
 }
 
 export const hasLearnerMemoryServer = () => false;

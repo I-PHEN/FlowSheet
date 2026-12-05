@@ -1,5 +1,8 @@
 'use client';
 
+import { MissionPanel } from '@/components/arena/MissionPanel';
+import { CSTR_MISSIONS } from '@/lib/missions/catalog';
+import { useMissions } from '@/lib/missions/useMissions';
 import { CSTR_PROBE_VOLUME, sampleCstrProbe } from '@/lib/cstr/probe';
 import { useSpatialProbe } from '@/lib/three/useSpatialProbe';
 import { useCallback, useDeferredValue, useEffect, useMemo, useRef, useState } from 'react';
@@ -616,6 +619,21 @@ export function CstrLabArena() {
     setPendingGibbsPrompt({ nonce: Date.now(), text: prompt });
   }, []);
 
+  const handleMissionStart = useCallback(() => {
+      setDynamicMode(false);
+      setViewingBaseline(false);
+    }, []);
+  const missions = useMissions({
+    lab: 'cstr',
+    missions: CSTR_MISSIONS,
+    baseline: BASELINE_CSTR_INPUT,
+    input,
+    solve: solveCstrSteadyState,
+    applyInput: animateInputsTo,
+    enabled: mode === 'lab' && !cinemaMode,
+    onStart: handleMissionStart,
+  });
+
   const handleLoadAutopsyCase = useCallback(
     (ac: CstrAutopsyCase) => {
       setActiveAutopsyId(ac.id);
@@ -882,6 +900,19 @@ export function CstrLabArena() {
   return (
     <>
       <EquipmentArenaShell
+        missions={
+          mode === 'lab'
+            ? {
+                done: missions.doneCount,
+                total: missions.total,
+                open: missions.open,
+                onToggle: missions.toggle,
+                panel: (
+                  <MissionPanel ctl={missions} result={liveResult} onAskGibbs={handleAskGibbs} />
+                ),
+              }
+            : undefined
+        }
         probe={{
           active: probe.active,
           count: probe.count,

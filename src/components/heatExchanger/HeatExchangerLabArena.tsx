@@ -1,5 +1,8 @@
 'use client';
 
+import { MissionPanel } from '@/components/arena/MissionPanel';
+import { HX_MISSIONS } from '@/lib/missions/catalog';
+import { useMissions } from '@/lib/missions/useMissions';
 import { sampleHeatExchangerProbe } from '@/lib/heatExchanger/probe';
 import { useSpatialProbe } from '@/lib/three/useSpatialProbe';
 import { useCallback, useDeferredValue, useEffect, useMemo, useRef, useState } from 'react';
@@ -475,6 +478,18 @@ export function HeatExchangerLabArena() {
     setPendingGibbsPrompt({ nonce: Date.now(), text: prompt });
   }, []);
 
+  const handleMissionStart = useCallback(() => setViewingBaseline(false), []);
+  const missions = useMissions({
+    lab: 'heat-exchanger',
+    missions: HX_MISSIONS,
+    baseline: BASELINE_HX_INPUT,
+    input,
+    solve: solveHeatExchanger,
+    applyInput: animateInputsTo,
+    enabled: mode === 'lab' && !cinemaMode,
+    onStart: handleMissionStart,
+  });
+
   const handleExecuteGibbsAction = useCallback(
     (act: HxGibbsClientAction) => {
       if (act.kind === 'update_sliders') {
@@ -663,6 +678,19 @@ export function HeatExchangerLabArena() {
   return (
     <>
       <EquipmentArenaShell
+        missions={
+          mode === 'lab'
+            ? {
+                done: missions.doneCount,
+                total: missions.total,
+                open: missions.open,
+                onToggle: missions.toggle,
+                panel: (
+                  <MissionPanel ctl={missions} result={liveResult} onAskGibbs={handleAskGibbs} />
+                ),
+              }
+            : undefined
+        }
         probe={{
           active: probe.active,
           count: probe.count,

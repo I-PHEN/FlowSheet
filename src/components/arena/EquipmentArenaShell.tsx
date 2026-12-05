@@ -1,7 +1,7 @@
 'use client';
 
 import { useSyncExternalStore, type ReactNode } from 'react';
-import { Box, Crosshair, Laptop, X } from 'lucide-react';
+import { Box, Crosshair, Flag, Laptop, X } from 'lucide-react';
 import { C } from '@/lib/design/tokens';
 import type { ProbePin } from '@/lib/three/probe';
 import type { CameraPreset } from '@/lib/three/types';
@@ -67,6 +67,14 @@ export interface EquipmentArenaShellProps {
     onRemove: (id: string) => void;
     onAsk?: () => void;
   };
+  /** Mission list and the active mission card. */
+  missions?: {
+    done: number;
+    total: number;
+    open: boolean;
+    onToggle: () => void;
+    panel: ReactNode;
+  };
 }
 
 /**
@@ -88,6 +96,7 @@ export function EquipmentArenaShell({
   activePresetId,
   onSelectPreset,
   probe,
+  missions,
 }: EquipmentArenaShellProps) {
   const tipDismissed = useSyncExternalStore(
     subscribeLaptopTip,
@@ -137,6 +146,24 @@ export function EquipmentArenaShell({
                       {probe.active ? 'Probing' : 'Probe'}
                     </button>
                   )}
+                  {missions && (
+                    <button
+                      type="button"
+                      onClick={missions.onToggle}
+                      aria-pressed={missions.open}
+                      className="glass focus-ring hover-band pointer-events-auto inline-flex items-center gap-1.5 rounded-full px-3.5 py-2 text-[13px] font-semibold"
+                      style={{
+                        color: missions.open ? C.accentPrimary : C.textPrimary,
+                        boxShadow: missions.open ? `inset 0 0 0 1.5px ${C.accentPrimary}` : undefined,
+                      }}
+                    >
+                      <Flag className="h-3.5 w-3.5" aria-hidden="true" />
+                      Missions
+                      <span className="text-[12px] font-medium tabular-nums" style={{ color: C.textMuted }}>
+                        {missions.done}/{missions.total}
+                      </span>
+                    </button>
+                  )}
                   {probe && probe.count > 0 && (
                     <button
                       type="button"
@@ -148,8 +175,14 @@ export function EquipmentArenaShell({
                     </button>
                   )}
                 </div>
+                {missions?.open && missions.panel}
                 {probe && (
-                  <ProbeReadingsPanel pins={probe.pins} onRemove={probe.onRemove} onAsk={probe.onAsk} />
+                  <ProbeReadingsPanel
+                    pins={probe.pins}
+                    onRemove={probe.onRemove}
+                    onAsk={probe.onAsk}
+                    compact={Boolean(missions?.open)}
+                  />
                 )}
               </div>
             ) : undefined
