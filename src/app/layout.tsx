@@ -20,7 +20,14 @@ const newsreader = Newsreader({
   style: ["normal", "italic"],
 });
 
+const siteUrl =
+  process.env.NEXT_PUBLIC_SITE_URL ??
+  (process.env.VERCEL_PROJECT_PRODUCTION_URL
+    ? `https://${process.env.VERCEL_PROJECT_PRODUCTION_URL}`
+    : "http://localhost:3001");
+
 export const metadata: Metadata = {
+  metadataBase: new URL(siteUrl),
   title: "ProcessX — Interactive 3D Process Engineering Lab",
   description:
     "Inspect cutaway 3D process equipment, run first-principles thermodynamic solvers, diagnose plant upsets in Equipment Autopsy, and interrogate live engineering telemetry with Gibbs.",

@@ -265,9 +265,10 @@ export function GibbsVoiceBar<
     onLiveCaptionVisibilityChange?.(liveCaptionVisible);
   }, [liveCaptionVisible, onLiveCaptionVisibilityChange]);
 
+  const activeAssistantText = activeTurn?.assistantText;
   const liveCues = useMemo(
-    () => (activeTurn?.assistantText ? splitIntoNetflixCues(activeTurn.assistantText) : []),
-    [activeTurn?.assistantText],
+    () => (activeAssistantText ? splitIntoNetflixCues(activeAssistantText) : []),
+    [activeAssistantText],
   );
 
   // Sync live Netflix cues with streaming tokens & neural TTS playback clock (zero React spam)

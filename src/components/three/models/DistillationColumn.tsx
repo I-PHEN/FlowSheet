@@ -12,7 +12,7 @@
  * - Pipe X-Ray mode (FLOW pill) revealing tangential sight-flow capsules inside translucent pipes
  */
 
-import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef } from 'react';
+import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import * as THREE from 'three';
 import { type ThreeEvent, useFrame } from '@react-three/fiber';
 import { getDistillationPresets, TRAY_START_Y, TRAY_TOP_Y } from '@/lib/distillation/presets';
@@ -1115,20 +1115,13 @@ function SightFlowOverlay({
     feedCurveRef.current = feedCurve;
   }, [feedCurve]);
 
-  const scratchRef = useRef<{
-    dummy: THREE.Object3D;
-    pt: THREE.Vector3;
-    tan: THREE.Vector3;
-    up: THREE.Vector3;
-  } | null>(null);
-  if (!scratchRef.current) {
-    scratchRef.current = {
-      dummy: new THREE.Object3D(),
-      pt: new THREE.Vector3(),
-      tan: new THREE.Vector3(),
-      up: new THREE.Vector3(0, 1, 0),
-    };
-  }
+  const [scratchInit] = useState(() => ({
+    dummy: new THREE.Object3D(),
+    pt: new THREE.Vector3(),
+    tan: new THREE.Vector3(),
+    up: new THREE.Vector3(0, 1, 0),
+  }));
+  const scratchRef = useRef(scratchInit);
 
   const prevVisibleRef = useRef(visible);
   const warmedRef = useRef(false);
