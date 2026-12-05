@@ -308,7 +308,7 @@ export function WorkbenchDrawer({
                     style={{ borderColor: C.accentPrimary, color: C.accentPrimary, backgroundColor: C.bgBase }}
                   >
                     <PinOff className="h-3 w-3" aria-hidden="true" />
-                    CLEAR BASELINE
+                    Clear baseline
                   </button>
                 ) : (
                   <button
@@ -343,7 +343,7 @@ export function WorkbenchDrawer({
                 <div className="flex items-center justify-between font-mono text-[10px] font-bold tracking-wider" style={{ color: C.accentPrimary }}>
                   <span className="inline-flex items-center gap-1">
                     <GitCompareArrows className="h-3 w-3" aria-hidden="true" />
-                    VS. PINNED BASELINE
+                    vs pinned baseline
                   </span>
                   <span style={{ color: comparison.specStatus.bothMet ? C.statusSuccess : C.statusError }}>
                     {comparison.specStatus.bothMet ? 'On spec' : 'Off spec'}

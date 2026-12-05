@@ -374,7 +374,7 @@ export function PlantWorkbench({
                 onClick={() => onTabChange('autopsy')}
                 className="underline"
               >
-                VIEW CASE
+                View case
               </button>
             </div>
             <div className="mt-0.5 font-semibold" style={{ color: C.textPrimary }}>
@@ -892,7 +892,7 @@ export function PlantWorkbench({
                     {solved && (
                       <span className="inline-flex items-center gap-1 text-[12px] font-medium" style={{ color: C.statusSuccess }}>
                         <CheckCircle2 className="h-3 w-3" />
-                        SOLVED
+                        Solved
                       </span>
                     )}
                   </div>
@@ -924,7 +924,7 @@ export function PlantWorkbench({
                         style={{ borderColor: C.glassBorder, color: C.textPrimary }}
                       >
                         <Sparkles className="h-3 w-3" style={{ color: C.accentPrimary }} />
-                        ASK GIBBS
+                        Ask Gibbs
                       </button>
                     )}
                   </div>
@@ -954,7 +954,7 @@ export function PlantWorkbench({
                       {recovery && (
                         <div className="space-y-1">
                           <div className="text-[12px] font-medium" style={{ color: C.textMuted }}>
-                            RECOVERY TARGETS
+                            Recovery targets
                           </div>
                           {recovery.checks.map((chk, idx) => (
                             <div key={idx} className="flex items-center justify-between font-mono text-[10px]">
@@ -974,7 +974,7 @@ export function PlantWorkbench({
                               style={{ backgroundColor: C.statusSuccess, color: '#0B0D11' }}
                             >
                               <Wrench className="h-3 w-3" />
-                              CONFIRM RECOVERY &amp; UNLOCK DIAGNOSIS
+                              Confirm recovery and see the diagnosis
                             </button>
                           )}
                           {recovery.passed && (
@@ -1024,7 +1024,7 @@ export function PlantWorkbench({
                 ) : (
                   <ShieldAlert className="h-3.5 w-3.5" />
                 )}
-                MODEL SCOPE &amp; IDEALIZATIONS
+                Model scope and idealizations
               </div>
               <p className="mt-1 leading-relaxed" style={{ color: C.textSecondary }}>
                 Sequential open-train steady-state (R-100 → E-100 → T-101) with lumped CMO distillation stages and Bell–Delaware / Gnielinski shell-tube transport. Zero-recycle pass allows real-time &lt;3 ms updates across all 3 units.

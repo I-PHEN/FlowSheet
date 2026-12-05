@@ -29,7 +29,7 @@ export function ProvenanceDrawer({ focusedId }: ProvenanceDrawerProps) {
         style={{ borderColor: C.glassBorder, backgroundColor: C.bgBase }}
       >
         <div className="font-mono text-[10px] font-bold tracking-[0.14em]" style={{ color: C.accentPrimary }}>
-          STAGE-COUNT &amp; PRESSURE CONVENTION
+          Stage count and pressure convention
         </div>
         <ul className="mt-2 space-y-1.5 text-[11.5px] leading-relaxed" style={{ color: C.textSecondary }}>
           <li>
@@ -55,7 +55,7 @@ export function ProvenanceDrawer({ focusedId }: ProvenanceDrawerProps) {
       <div>
         <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
           <span className="font-mono text-[10px] font-bold tracking-[0.12em]" style={{ color: C.textMuted }}>
-            EVIDENCE &amp; ASSUMPTIONS REGISTER ({entries.length})
+            Evidence and assumptions ({entries.length})
           </span>
           <div className="flex flex-wrap gap-1 font-mono text-[9.5px] font-bold">
             {(
@@ -131,7 +131,7 @@ export function ProvenanceDrawer({ focusedId }: ProvenanceDrawerProps) {
       >
         <div className="flex items-center gap-1.5 font-mono text-[10px] font-bold tracking-[0.14em]" style={{ color: C.statusWarning }}>
           <ShieldAlert className="h-3.5 w-3.5" aria-hidden="true" />
-          EXPLICIT MODEL BOUNDARIES (OUTSIDE SCOPE)
+          Model boundaries (outside scope)
         </div>
         <div className="mt-2 space-y-2">
           {catalog.limitations.map((lim) => (

@@ -213,7 +213,7 @@ export function ComponentInspector({
           }}
         >
           <Maximize2 className="h-3 w-3" aria-hidden="true" />
-          FOCUS CAMERA
+          Focus camera
         </button>
 
         {isTray && (
@@ -230,12 +230,12 @@ export function ComponentInspector({
             {trayExtractEnabled ? (
               <>
                 <EyeOff className="h-3 w-3" aria-hidden="true" />
-                PUSH TRAY BACK
+                Push tray back
               </>
             ) : (
               <>
                 <Box className="h-3 w-3" aria-hidden="true" />
-                PULL TRAY OUT
+                Pull tray out
               </>
             )}
           </button>

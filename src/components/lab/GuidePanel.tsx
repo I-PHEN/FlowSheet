@@ -64,7 +64,7 @@ export function GuidePanel({
       {/* Chapter progress strip */}
       <div className="flex items-center justify-between gap-2">
         <span className="font-mono text-[10px] font-bold tracking-[0.14em]" style={{ color: C.accentPrimary }}>
-          GUIDED STORY · CHAPTER {String(active.index).padStart(2, '0')} / {String(chapters.length).padStart(2, '0')}
+          Guided story · chapter {active.index} of {chapters.length}
         </span>
         <button
           type="button"
@@ -73,7 +73,7 @@ export function GuidePanel({
           style={{ borderColor: C.glassBorder, color: C.textSecondary }}
         >
           <RotateCcw className="h-2.5 w-2.5" aria-hidden="true" />
-          RESET STAGE
+          Reset stage
         </button>
       </div>
 
@@ -136,17 +136,17 @@ export function GuidePanel({
                 {isPlaying ? (
                   <>
                     <Pause className="h-3 w-3" aria-hidden="true" />
-                    PAUSE GUIDED LAB
+                    Pause guided lab
                   </>
                 ) : isPaused ? (
                   <>
                     <Play className="h-3 w-3" aria-hidden="true" />
-                    RESUME GUIDED LAB
+                    Resume guided lab
                   </>
                 ) : (
                   <>
                     <Play className="h-3 w-3" aria-hidden="true" />
-                    PLAY GUIDED LAB
+                    Play guided lab
                   </>
                 )}
               </button>
@@ -157,7 +157,7 @@ export function GuidePanel({
                   style={{ borderColor: C.glassBorder, color: C.textSecondary }}
                 >
                   <Volume2 className="h-2.5 w-2.5" style={{ color: C.accentPrimary }} aria-hidden="true" />
-                  {directorHasAudio ? 'STUDIO · 0 QUOTA' : 'SYNCED CAPTIONS'}
+                  {directorHasAudio ? 'Studio voice' : 'Synced captions'}
                 </span>
                 {isThisChapterActive && (
                   <button
@@ -239,7 +239,7 @@ export function GuidePanel({
               style={{ borderColor: C.chipBorder, backgroundColor: C.chipBg, color: C.chipText }}
             >
               <Sparkles className="h-3 w-3" aria-hidden="true" />
-              ASK GIBBS
+              Ask Gibbs
             </button>
             <button
               type="button"
@@ -251,7 +251,7 @@ export function GuidePanel({
               className="focus-ring hover-band inline-flex items-center gap-1 rounded-full border px-2.5 py-1 font-mono text-[10px] font-bold"
               style={{ borderColor: C.glassBorder, backgroundColor: C.bgElevated, color: C.textPrimary }}
             >
-              QUIZ ME ON CH. 0{active.index}
+              Quiz me on chapter {active.index}
             </button>
           </div>
         )}
@@ -280,7 +280,7 @@ export function GuidePanel({
             color: C.ctaText,
           }}
         >
-          NEXT CHAPTER
+          Next chapter
           <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
         </button>
       </div>

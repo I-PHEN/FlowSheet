@@ -59,7 +59,7 @@ const CSTR_WARNING_META: Record<CstrWarningCode, { label: string; severity: 'cri
   THERMAL_RUNAWAY: { label: 'Heading for thermal runaway', severity: 'critical' },
   NUCLEATE_BOILING: { label: 'Bulk boiling', severity: 'critical' },
   PSV_RELIEF_OPEN: { label: 'PSV-100 venting', severity: 'critical' },
-  AGITATOR_TRIP: { label: 'Agitator M-100 tripped', severity: 'critical' },
+  AGITATOR_TRIP: { label: 'Agitator stalled (under 20 rpm)', severity: 'critical' },
   UNBAFFLED_VORTEX: { label: 'Deep vortex, no baffles', severity: 'warning' },
   JACKET_FOULING_HIGH: { label: 'Heavy jacket fouling', severity: 'warning' },
   VALVE_SATURATED: { label: 'TV-100 at its limit', severity: 'warning' },
@@ -367,7 +367,7 @@ export function CstrWorkbench({
               >
                 <div className="flex items-center justify-between">
                   <span className="font-mono text-[10px] font-extrabold tracking-wider" style={{ color: C.accentPrimary }}>
-                    R-100 GUIDED LABS ({guideCatalog.chapters.length})
+                    R-100 guided labs ({guideCatalog.chapters.length})
                   </span>
                   <span className="font-mono text-[9.5px]" style={{ color: C.textMuted }}>
                     Ch {chapterIndex + 1}/{guideCatalog.chapters.length}
@@ -424,12 +424,12 @@ export function CstrWorkbench({
                               ) : pausedThis ? (
                                 <>
                                   <Play className="h-3 w-3" aria-hidden="true" />
-                                  RESUME
+                                  Resume
                                 </>
                               ) : (
                                 <>
                                   <Play className="h-3 w-3" aria-hidden="true" />
-                                  PLAY TOUR
+                                  Play tour
                                 </>
                               )}
                             </button>
@@ -459,7 +459,7 @@ export function CstrWorkbench({
               >
                 <div className="flex items-center justify-between">
                   <span className="font-mono text-[10px] font-extrabold tracking-wider" style={{ color: C.statusWarning }}>
-                    R-100 PLANT AUTOPSY ({autopsySolvedIds.length}/{autopsyCatalog.cases.length})
+                    R-100 autopsy ({autopsySolvedIds.length}/{autopsyCatalog.cases.length})
                   </span>
                   {activeAutopsy && (
                     <button
@@ -468,7 +468,7 @@ export function CstrWorkbench({
                       className="focus-ring text-[12px] font-medium"
                       style={{ color: C.textMuted }}
                     >
-                      ALL CASES
+                      All cases
                     </button>
                   )}
                 </div>
@@ -549,7 +549,7 @@ export function CstrWorkbench({
                           style={{ borderColor: C.glassBorder, backgroundColor: C.bgElevated }}
                         >
                           <div className="flex items-center justify-between text-[12px] font-medium" style={{ color: C.accentPrimary }}>
-                            <span>CLUE · {cl.title}</span>
+                            <span>Clue · {cl.title}</span>
                             <Compass className="h-3 w-3" aria-hidden="true" />
                           </div>
                           <p className="mt-0.5 text-[11px]" style={{ color: C.textSecondary }}>
@@ -565,7 +565,7 @@ export function CstrWorkbench({
                           style={{ borderColor: C.glassBorder, color: C.textPrimary }}
                         >
                           <Eye className="h-3 w-3" aria-hidden="true" />
-                          REVEAL CLUE ({revealedClueCount + 1}/{activeAutopsy.clues.length})
+                          Reveal clue ({revealedClueCount + 1}/{activeAutopsy.clues.length})
                         </button>
                       )}
                     </div>
@@ -578,7 +578,7 @@ export function CstrWorkbench({
                         style={{ backgroundColor: C.statusSuccess, color: '#ffffff' }}
                       >
                         <CheckCircle2 className="h-3.5 w-3.5" aria-hidden="true" />
-                        VERIFY &amp; LOG RESCUE
+                        Verify the rescue
                       </button>
                     )}
 
@@ -588,7 +588,7 @@ export function CstrWorkbench({
                         style={{ borderColor: C.statusSuccess, backgroundColor: 'rgba(22,163,74,0.1)' }}
                       >
                         <div className="text-[12px] font-medium" style={{ color: C.statusSuccess }}>
-                          SOLVED · {activeAutopsy.faultLabel}
+                          Solved · {activeAutopsy.faultLabel}
                         </div>
                         <p className="mt-0.5" style={{ color: C.textPrimary }}>
                           {activeAutopsy.faultDiagnosis}
@@ -607,7 +607,7 @@ export function CstrWorkbench({
               >
                 <div className="flex items-center justify-between text-[12px] font-medium">
                   <span style={{ color: C.accentPrimary }}>
-                    R-100 QUIZ ({quizCompletedIds.length}/{quizCatalog.items.length})
+                    R-100 quiz ({quizCompletedIds.length}/{quizCatalog.items.length})
                   </span>
                   <div className="flex flex-wrap gap-1">
                     {quizCatalog.items.map((q, idx) => (
@@ -762,14 +762,14 @@ export function CstrWorkbench({
                       ))}
                     </div>
                   </div>
-                  <div className="grid grid-cols-4 gap-1 font-mono text-[8.5px] font-bold">
+                  <div className="grid grid-cols-4 gap-1 text-[10px] font-semibold leading-tight">
                     <button
                       type="button"
                       onClick={() => onTriggerUpset('coolant_loss')}
                       className="focus-ring hover-band rounded-lg border py-1 text-center"
                       style={{ borderColor: C.glassBorder, color: C.statusError }}
                     >
-                      CUT CW
+                      Cut coolant
                     </button>
                     <button
                       type="button"
@@ -777,7 +777,7 @@ export function CstrWorkbench({
                       className="focus-ring hover-band rounded-lg border py-1 text-center"
                       style={{ borderColor: C.glassBorder, color: C.statusWarning }}
                     >
-                      TRIP M100
+                      Trip agitator
                     </button>
                     <button
                       type="button"
@@ -785,7 +785,7 @@ export function CstrWorkbench({
                       className="focus-ring hover-band rounded-lg border py-1 text-center"
                       style={{ borderColor: C.glassBorder, color: C.textPrimary }}
                     >
-                      SURGE F₀
+                      Surge feed
                     </button>
                     <button
                       type="button"
@@ -793,7 +793,7 @@ export function CstrWorkbench({
                       className="focus-ring hover-band rounded-lg border py-1 text-center"
                       style={{ borderColor: C.glassBorder, color: C.statusSuccess }}
                     >
-                      SNAP SS
+                      Back to steady
                     </button>
                   </div>
                 </div>
@@ -811,7 +811,7 @@ export function CstrWorkbench({
                     style={{ borderColor: C.accentPrimary, color: C.accentPrimary }}
                   >
                     <PinOff className="h-3 w-3" aria-hidden="true" />
-                    UNPIN
+                    Unpin
                   </button>
                 ) : (
                   <button
@@ -856,7 +856,7 @@ export function CstrWorkbench({
               >
                 <span className="inline-flex items-center gap-1 font-bold" style={{ color: C.accentPrimary }}>
                   <GitCompareArrows className="h-3 w-3" aria-hidden="true" />
-                  VS BASELINE
+                  vs baseline
                 </span>
                 <span>
                   ΔT {comparison.tempDeltaC >= 0 ? '+' : ''}
@@ -1129,7 +1129,7 @@ export function CstrWorkbench({
             <div className="rounded-xl border p-2.5" style={{ borderColor: C.glassBorder, backgroundColor: C.bgBase }}>
               <div className="flex items-center gap-1.5 font-mono text-[10px] font-extrabold tracking-wider" style={{ color: C.statusWarning }}>
                 <ShieldAlert className="h-3.5 w-3.5" aria-hidden="true" />
-                EXPLICIT MODEL BOUNDARIES
+                Model boundaries
               </div>
               <ul className="mt-1.5 space-y-1 text-[11px]" style={{ color: C.textSecondary }}>
                 {provenanceCatalog.modelBoundaries.map((b, i) => (

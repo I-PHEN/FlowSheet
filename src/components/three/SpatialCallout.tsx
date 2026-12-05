@@ -235,7 +235,7 @@ export const SpatialCallout = memo(function SpatialCallout({
                 }}
               >
                 <Eye className="h-2.5 w-2.5" aria-hidden="true" />
-                {isolateActive ? 'SOLO' : 'ISOLATE'}
+                {isolateActive ? 'Show all' : 'Isolate'}
               </button>
             )}
 

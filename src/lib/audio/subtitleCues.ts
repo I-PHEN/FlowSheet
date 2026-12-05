@@ -105,6 +105,43 @@ function splitSentencesPreservingDecimals(text: string): string[] {
   return out;
 }
 
+const UNIT_TOKEN =
+  /^(?:°C|°F|K|kW|MW|W|kJ|GJ|kg\/s|kg\/h|kmol\/h|mol\/m³|m³\/s|L\/s|m\/s|bar|kPa|Pa|%|rpm|RPM|s|min|h|m|mm|m²|pts|stages|trays|tubes)[,.;:!?]?$/;
+const WEAK_LINE_END = /^(?:a|an|the|to|of|from|in|at|by|for|with|on|and|or|is|are)$/i;
+const GOOD_LINE_START = /^(?:so|and|but|while|because|which|then|instead|until|when)$/i;
+
+/**
+ * Split an over-long clause into pieces of at most MAX_CUE_CHARS, breaking near
+ * the middle at a natural word boundary. Never separates a number from its unit
+ * and avoids ending a piece on an article or preposition.
+ */
+function splitBalanced(text: string): string[] {
+  if (text.length <= MAX_CUE_CHARS) return [text];
+  const words = text.split(/\s+/);
+  let best = -1;
+  let bestScore = Infinity;
+  let pos = 0;
+  for (let i = 0; i < words.length - 1; i++) {
+    pos += words[i].length + (i > 0 ? 1 : 0);
+    const left = pos;
+    const right = text.length - left - 1;
+    let score = Math.abs(left - right);
+    if (left > MAX_CUE_CHARS || right > MAX_CUE_CHARS) score += 200;
+    if (/\d$/.test(words[i]) && UNIT_TOKEN.test(words[i + 1])) score += 1000;
+    if (WEAK_LINE_END.test(words[i])) score += 30;
+    if (/[,;:]$/.test(words[i])) score -= 18;
+    if (GOOD_LINE_START.test(words[i + 1])) score -= 10;
+    if (score < bestScore) {
+      bestScore = score;
+      best = i;
+    }
+  }
+  if (best < 0) return [text];
+  const head = words.slice(0, best + 1).join(' ');
+  const tail = words.slice(best + 1).join(' ');
+  return [...splitBalanced(head), ...splitBalanced(tail)];
+}
+
 /**
  * Split a long sentence into natural sub-clauses <= MAX_CUE_CHARS.
  */
@@ -127,20 +164,8 @@ function chunkSentenceToCueTexts(sentence: string): string[] {
       chunks.push(clean);
       return;
     }
-    // Fall back to balanced word-level splitting
-    const words = clean.split(/\s+/);
-    let buf = '';
-    for (const w of words) {
-      if (!buf) {
-        buf = w;
-      } else if (buf.length + 1 + w.length <= MAX_CUE_CHARS) {
-        buf = `${buf} ${w}`;
-      } else {
-        chunks.push(buf);
-        buf = w;
-      }
-    }
-    if (buf) chunks.push(buf);
+    // Fall back to a balanced split that keeps numbers with their units
+    for (const piece of splitBalanced(clean)) chunks.push(piece);
   };
 
   for (const part of parts) {
@@ -202,7 +227,13 @@ function formatBalancedLines(text: string): string[] {
     // Slight preference to break after punctuation (, ; : —)
     const prevChar = clean[i - 1];
     const punctBonus = /[,;:\u2014]/.test(prevChar) ? -8 : 0;
-    const balance = Math.abs(leftLen - mid) + orphanPenalty + punctBonus;
+    // Keep a number with its unit, and avoid ending a line on "to", "the", "of"...
+    const lastWord = clean.slice(0, i).split(/\s+/).pop() ?? '';
+    const nextWord = clean.slice(i + 1).split(/\s+/)[0] ?? '';
+    const unitPenalty = /\d$/.test(lastWord) && UNIT_TOKEN.test(nextWord) ? 1000 : 0;
+    const weakEndPenalty = WEAK_LINE_END.test(lastWord) ? 14 : 0;
+    const balance =
+      Math.abs(leftLen - mid) + orphanPenalty + punctBonus + unitPenalty + weakEndPenalty;
 
     if (balance < bestScore) {
       bestScore = balance;

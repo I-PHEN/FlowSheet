@@ -341,7 +341,7 @@ export function HeatExchangerWorkbench({
               >
                 <div className="flex items-center justify-between">
                   <span className="font-mono text-[10px] font-extrabold tracking-wider" style={{ color: C.accentPrimary }}>
-                    E-100 GUIDED LABS ({guideCatalog.chapters.length})
+                    E-100 guided labs ({guideCatalog.chapters.length})
                   </span>
                   <span className="font-mono text-[9.5px]" style={{ color: C.textMuted }}>
                     Ch {chapterIndex + 1}/{guideCatalog.chapters.length}
@@ -400,12 +400,12 @@ export function HeatExchangerWorkbench({
                               ) : pausedThis ? (
                                 <>
                                   <Play className="h-3 w-3" aria-hidden="true" />
-                                  RESUME
+                                  Resume
                                 </>
                               ) : (
                                 <>
                                   <Play className="h-3 w-3" aria-hidden="true" />
-                                  PLAY TOUR
+                                  Play tour
                                 </>
                               )}
                             </button>
@@ -435,7 +435,7 @@ export function HeatExchangerWorkbench({
               >
                 <div className="flex items-center justify-between">
                   <span className="font-mono text-[10px] font-extrabold tracking-wider" style={{ color: C.statusWarning }}>
-                    E-100 PLANT AUTOPSY ({autopsySolvedIds.length}/{autopsyCatalog.cases.length})
+                    E-100 autopsy ({autopsySolvedIds.length}/{autopsyCatalog.cases.length})
                   </span>
                   {activeAutopsy && (
                     <button
@@ -444,7 +444,7 @@ export function HeatExchangerWorkbench({
                       className="focus-ring text-[12px] font-medium"
                       style={{ color: C.textMuted }}
                     >
-                      ALL CASES
+                      All cases
                     </button>
                   )}
                 </div>
@@ -518,7 +518,7 @@ export function HeatExchangerWorkbench({
                           style={{ borderColor: C.glassBorder, backgroundColor: C.bgElevated }}
                         >
                           <div className="flex items-center justify-between text-[12px] font-medium" style={{ color: C.accentPrimary }}>
-                            <span>CLUE · {cl.title}</span>
+                            <span>Clue · {cl.title}</span>
                             <Compass className="h-3 w-3" aria-hidden="true" />
                           </div>
                           <p className="mt-0.5 text-[11px]" style={{ color: C.textSecondary }}>
@@ -534,7 +534,7 @@ export function HeatExchangerWorkbench({
                           style={{ borderColor: C.glassBorder, color: C.textPrimary }}
                         >
                           <Eye className="h-3 w-3" aria-hidden="true" />
-                          REVEAL CLUE ({revealedClueCount + 1}/{activeAutopsy.clues.length})
+                          Reveal clue ({revealedClueCount + 1}/{activeAutopsy.clues.length})
                         </button>
                       )}
                     </div>
@@ -547,14 +547,14 @@ export function HeatExchangerWorkbench({
                         style={{ backgroundColor: C.statusSuccess, color: '#ffffff' }}
                       >
                         <CheckCircle2 className="h-3.5 w-3.5" aria-hidden="true" />
-                        VERIFY &amp; LOG RESCUE
+                        Verify the rescue
                       </button>
                     )}
 
                     {autopsySolvedIds.includes(activeAutopsy.id) && (
                       <div className="rounded-xl border p-2 text-[11px]" style={{ borderColor: C.statusSuccess, backgroundColor: 'rgba(22,163,74,0.1)' }}>
                         <div className="text-[12px] font-medium" style={{ color: C.statusSuccess }}>
-                          SOLVED · {activeAutopsy.faultLabel}
+                          Solved · {activeAutopsy.faultLabel}
                         </div>
                         <p className="mt-0.5" style={{ color: C.textPrimary }}>
                           {activeAutopsy.faultDiagnosis}
@@ -573,7 +573,7 @@ export function HeatExchangerWorkbench({
               >
                 <div className="flex items-center justify-between text-[12px] font-medium">
                   <span style={{ color: C.accentPrimary }}>
-                    E-100 QUIZ ({quizCompletedIds.length}/{quizCatalog.items.length})
+                    E-100 quiz ({quizCompletedIds.length}/{quizCatalog.items.length})
                   </span>
                   <div className="flex gap-1">
                     {quizCatalog.items.map((q, idx) => (
@@ -701,7 +701,7 @@ export function HeatExchangerWorkbench({
               >
                 <span className="inline-flex items-center gap-1 font-bold" style={{ color: C.accentPrimary }}>
                   <GitCompareArrows className="h-3 w-3" aria-hidden="true" />
-                  VS BASELINE
+                  vs baseline
                 </span>
                 <span>
                   ΔQ {comparison.dutyDeltaMW >= 0 ? '+' : ''}
@@ -926,7 +926,7 @@ export function HeatExchangerWorkbench({
             >
               <div className="flex items-center justify-between">
                 <span className="font-mono text-[10px] font-extrabold tracking-wider" style={{ color: C.textSecondary }}>
-                  BELL–DELAWARE SHELL-SIDE
+                  Bell–Delaware shell side
                 </span>
                 <button
                   type="button"
@@ -934,7 +934,7 @@ export function HeatExchangerWorkbench({
                   className="focus-ring inline-flex items-center gap-1 text-[12px] font-medium"
                   style={{ color: C.accentPrimary }}
                 >
-                  FOCUS BAFFLES
+                  Focus baffles
                   <ArrowRight className="h-2.5 w-2.5" aria-hidden="true" />
                 </button>
               </div>
@@ -997,7 +997,7 @@ export function HeatExchangerWorkbench({
             >
               <div className="flex items-center justify-between">
                 <span className="font-mono text-[10px] font-extrabold tracking-wider" style={{ color: C.textSecondary }}>
-                  TUBE-SIDE GNIELINSKI &amp; DARCY Δ<i className="italic">P</i>
+                  Tube side: Gnielinski and Darcy Δ<i className="italic">P</i>
                 </span>
                 <button
                   type="button"
@@ -1005,7 +1005,7 @@ export function HeatExchangerWorkbench({
                   className="focus-ring inline-flex items-center gap-1 text-[12px] font-medium"
                   style={{ color: C.accentPrimary }}
                 >
-                  TUBESHEET
+                  Tubesheet
                   <ArrowRight className="h-2.5 w-2.5" aria-hidden="true" />
                 </button>
               </div>
@@ -1067,7 +1067,7 @@ export function HeatExchangerWorkbench({
             <div className="rounded-xl border p-2.5" style={{ borderColor: C.glassBorder, backgroundColor: C.bgBase }}>
               <div className="flex items-center gap-1.5 font-mono text-[10px] font-extrabold tracking-wider" style={{ color: C.statusWarning }}>
                 <ShieldAlert className="h-3.5 w-3.5" aria-hidden="true" />
-                EXPLICIT MODEL BOUNDARIES
+                Model boundaries
               </div>
               <ul className="mt-1.5 space-y-1 text-[11px]" style={{ color: C.textSecondary }}>
                 {provenanceCatalog.modelBoundaries.map((b, i) => (
