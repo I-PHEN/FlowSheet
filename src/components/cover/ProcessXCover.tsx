@@ -22,7 +22,7 @@ import { useDeviceGraphicsProfile } from '@/lib/three/deviceProfile';
 
 const HeroStage = dynamic(() => import('./HeroStage'), { ssr: false, loading: () => null });
 
-const REPO_URL = 'https://github.com/I-PHEN/FlowSheet';
+const REPO_URL = 'https://github.com/I-PHEN/ProcessX';
 
 // Labs are listed in the order the feed travels through the plant.
 const PROCESS_ORDER = ['R-100', 'E-100', 'T-101'];
