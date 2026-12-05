@@ -685,6 +685,7 @@ export function HeatExchangerLabArena() {
                 total: missions.total,
                 open: missions.open,
                 onToggle: missions.toggle,
+                afterTour: missions.afterTour,
                 panel: (
                   <MissionPanel ctl={missions} result={liveResult} onAskGibbs={handleAskGibbs} />
                 ),

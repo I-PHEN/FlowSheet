@@ -1,12 +1,14 @@
 'use client';
 
-import { useSyncExternalStore, type ReactNode } from 'react';
+import { useCallback, useEffect, useState, useSyncExternalStore, type ReactNode } from 'react';
 import { Box, Crosshair, Flag, Laptop, X } from 'lucide-react';
 import { C } from '@/lib/design/tokens';
 import type { ProbePin } from '@/lib/three/probe';
 import type { CameraPreset } from '@/lib/three/types';
 import { ArenaBottomDock } from './ArenaBottomDock';
+import { LAB_TOUR_ID, markTourSeen, tourSeen } from '@/lib/tour/progress';
 import { ArenaHeader, type ArenaHeaderProps } from './ArenaHeader';
+import { GuidedTour, type TourStep } from './GuidedTour';
 import { ProbeReadingsPanel } from './ProbeReadingsPanel';
 import {
   ArenaPrincipleAidsBar,
@@ -29,6 +31,30 @@ function subscribeLaptopTip(cb: () => void): () => void {
   tipListeners.add(cb);
   return () => tipListeners.delete(cb);
 }
+
+// The same four controls exist in every equipment lab, so one tour covers them all.
+const LAB_TOUR_STEPS: TourStep[] = [
+  {
+    target: 'inspector',
+    title: 'Tap any part to see what it is',
+    body: 'Inspector names each part and what it does. Pick one, then press Ghost others to fade the steel around it.',
+  },
+  {
+    target: 'probe',
+    title: 'Read the inside with Probe',
+    body: 'Turn on Probe and tap the equipment to drop a pin. It reads the live values at that spot. Drop a second pin to compare two places.',
+  },
+  {
+    target: 'workbench',
+    title: 'Change the conditions',
+    body: 'The Workbench holds the controls. Move a slider and the 3D and every number re-solve straight away.',
+  },
+  {
+    target: 'gibbs',
+    title: 'Ask Gibbs, your AI tutor',
+    body: 'Type or talk to Gibbs. Ask why something happened and the answer comes from this simulation, with its numbers checked.',
+  },
+];
 
 function dismissLaptopTip(): void {
   if (typeof window !== 'undefined') {
@@ -74,6 +100,8 @@ export interface EquipmentArenaShellProps {
     open: boolean;
     onToggle: () => void;
     panel: ReactNode;
+    /** Called once the first-visit tour closes; `openList` asks for the mission list. */
+    afterTour?: (openList: boolean) => void;
   };
 }
 
@@ -104,12 +132,35 @@ export function EquipmentArenaShell({
     () => true,
   );
 
+  // First visit to any lab: walk through the four controls once, then hand over to missions.
+  const [tourOpen, setTourOpen] = useState(false);
+  const hasMissions = Boolean(missions);
+  useEffect(() => {
+    if (!hasMissions) return;
+    const t = window.setTimeout(() => {
+      if (!tourSeen(LAB_TOUR_ID)) setTourOpen(true);
+    }, 1400);
+    return () => window.clearTimeout(t);
+  }, [hasMissions]);
+
+  const afterTour = missions?.afterTour;
+  const closeTour = useCallback(
+    () => {
+      setTourOpen(false);
+      markTourSeen(LAB_TOUR_ID);
+      // Counts as this lab's first visit, so the mission list doesn't pop up later on its own.
+      afterTour?.(false);
+    },
+    [afterTour],
+  );
+  const openTour = useCallback(() => setTourOpen(true), []);
+
   return (
     <div className="relative flex h-dvh flex-col overflow-hidden" style={{ backgroundColor: C.bgBase }}>
       <main className="relative min-h-0 flex-1">
         {stageSlot}
 
-        <ArenaHeader {...headerProps} />
+        <ArenaHeader {...headerProps} onOpenTour={openTour} />
 
         <ArenaPrincipleAidsBar
           {...principleAidsProps}
@@ -117,6 +168,7 @@ export function EquipmentArenaShell({
           lowPower={headerProps.lowPower}
           onToggleLowPower={headerProps.onToggleLowPower}
           onOpenFeedback={headerProps.onOpenFeedback}
+          onOpenTour={openTour}
           belowBarSlot={
             !inspectorOpen && !headerProps.cinemaMode ? (
               <div className="pointer-events-none flex flex-col items-start gap-2">
@@ -124,6 +176,7 @@ export function EquipmentArenaShell({
                   <button
                     type="button"
                     onClick={onOpenInspector}
+                    data-tour="inspector"
                     className="glass focus-ring hover-band pointer-events-auto hidden items-center gap-1.5 rounded-full px-3.5 py-2 text-[13px] font-semibold md:inline-flex"
                     style={{ color: C.textPrimary }}
                   >
@@ -135,6 +188,7 @@ export function EquipmentArenaShell({
                       type="button"
                       onClick={probe.onToggle}
                       aria-pressed={probe.active}
+                      data-tour="probe"
                       title="Drop pins on the equipment to read live values"
                       className="glass focus-ring hover-band pointer-events-auto inline-flex items-center gap-1.5 rounded-full px-3.5 py-2 text-[13px] font-semibold"
                       style={{
@@ -151,6 +205,7 @@ export function EquipmentArenaShell({
                       type="button"
                       onClick={missions.onToggle}
                       aria-pressed={missions.open}
+                      data-tour="missions"
                       className="glass focus-ring hover-band pointer-events-auto inline-flex items-center gap-1.5 rounded-full px-3.5 py-2 text-[13px] font-semibold"
                       style={{
                         color: missions.open ? C.accentPrimary : C.textPrimary,
@@ -219,6 +274,17 @@ export function EquipmentArenaShell({
           cameraPresets={cameraPresets}
           activePresetId={activePresetId}
           onSelectPreset={onSelectPreset}
+        />
+
+        <GuidedTour
+          open={tourOpen}
+          steps={LAB_TOUR_STEPS}
+          onClose={closeTour}
+          finalAction={
+            afterTour
+              ? { label: 'Start a mission', onClick: () => afterTour(true) }
+              : undefined
+          }
         />
       </main>
     </div>

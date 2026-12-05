@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useState, useSyncExternalStore } from 'react';
 import { recordMissedCheck, recordMissionDone } from '@/lib/gibbs/learnerMemory';
+import { LAB_TOUR_ID, tourSeen } from '@/lib/tour/progress';
 import {
   firstVisitToLab,
   markMissionDone,
@@ -49,14 +50,23 @@ export function useMissions<I, R>({
   const [open, setOpen] = useState(false);
   const [active, setActive] = useState<ActiveMission<I, R> | null>(null);
 
-  // Greet a first-time visitor with the mission list once.
+  // Greet a first-time visitor with the mission list once. A visitor who hasn't had the
+  // guided tour gets the tour instead, and the tour hands over through `afterTour`.
   useEffect(() => {
     if (!enabled) return;
     const t = window.setTimeout(() => {
-      if (firstVisitToLab(lab)) setOpen(true);
+      if (tourSeen(LAB_TOUR_ID) && firstVisitToLab(lab)) setOpen(true);
     }, 1200);
     return () => window.clearTimeout(t);
   }, [enabled, lab]);
+
+  const afterTour = useCallback(
+    (openList: boolean) => {
+      firstVisitToLab(lab);
+      if (openList) setOpen(true);
+    },
+    [lab],
+  );
 
   const start = useCallback(
     (id: string) => {
@@ -113,6 +123,7 @@ export function useMissions<I, R>({
     open: open && enabled,
     setOpen,
     toggle,
+    afterTour,
     active: enabled ? active : null,
     doneIds,
     doneCount,

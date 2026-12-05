@@ -1106,6 +1106,7 @@ export function GibbsVoiceBar<
         className="glass-strong pointer-events-auto flex items-center gap-1 rounded-full px-1.5 py-1.5 shadow-sm sm:gap-1.5 sm:px-2"
         role="region"
         aria-label="Gibbs voice control bar"
+        data-tour="gibbs"
       >
         <button
           type="button"

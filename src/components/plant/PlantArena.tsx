@@ -1,9 +1,10 @@
 'use client';
 
-import { useCallback, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { AlertTriangle, CheckCircle2, Flame, Layers, Wind } from 'lucide-react';
 import { ArenaBottomDock } from '@/components/arena/ArenaBottomDock';
 import { ArenaHeader } from '@/components/arena/ArenaHeader';
+import { GuidedTour, type TourStep } from '@/components/arena/GuidedTour';
 import { FeedbackModal } from '@/components/feedback/FeedbackModal';
 import { GibbsVoiceBar, type PendingGibbsPrompt } from '@/components/lab/GibbsVoiceBar';
 import {
@@ -15,6 +16,7 @@ import type { ArenaMode } from '@/lib/arena/types';
 import { C } from '@/lib/design/tokens';
 import type { PlantGibbsClientAction, PlantGibbsUiContext } from '@/lib/plant/gibbs';
 import { PLANT_KNOWLEDGE_TOPICS } from '@/lib/plant/rag';
+import { markTourSeen, PLANT_TOUR_ID, tourSeen } from '@/lib/tour/progress';
 import { getPlantPresets } from '@/lib/plant/presets';
 import {
   BASELINE_PLANT_INPUT,
@@ -88,6 +90,30 @@ function PlantTelemetryBadge({ result }: { result: PlantResult }) {
   );
 }
 
+const PLANT_TOUR_STEPS: TourStep[] = [
+  {
+    target: 'pfd',
+    title: 'Follow the process',
+    body: 'This strip is the flow sheet: feed, R-100, E-100, T-101 and the product. Tap a unit to fly to it.',
+  },
+  {
+    target: 'plant-views',
+    title: 'Look inside the units',
+    body: 'Cutaway and Glass open the steel up. Temperature colours each unit by how hot it runs, and Flow and Heat trace the streams.',
+    optional: true,
+  },
+  {
+    target: 'workbench',
+    title: 'Run the whole plant',
+    body: 'Change the feed or the cooling in the Workbench and every unit re-solves, from the reactor to the column. Autopsy lets you break it on purpose.',
+  },
+  {
+    target: 'gibbs',
+    title: 'Ask Gibbs, your AI tutor',
+    body: 'Type or talk to Gibbs about anything you see. Each unit also has its own lab with missions: open it from the ProcessX menu at the top left.',
+  },
+];
+
 export function PlantArena() {
   const persistentReady = usePersistentStageReady();
   const { isMobile, isConstrained } = useDeviceGraphicsProfile();
@@ -96,6 +122,15 @@ export function PlantArena() {
   const stageReady = stageReadyLocal || persistentReady;
 
   const [mode, setMode] = useState<ArenaMode>('lab');
+  const [tourOpen, setTourOpen] = useState(false);
+
+  // First visit: a short tour of the flow strip, the views, the Workbench and Gibbs.
+  useEffect(() => {
+    const t = window.setTimeout(() => {
+      if (!tourSeen(PLANT_TOUR_ID)) setTourOpen(true);
+    }, 1400);
+    return () => window.clearTimeout(t);
+  }, []);
   const [workbenchTab, setWorkbenchTab] = useState<PlantWorkbenchTab>('operate');
   // Phones open on the 3D; the workbench sheet is one tap away.
   const [drawerOverride, setDrawerOverride] = useState<boolean | null>(null);
@@ -323,6 +358,7 @@ export function PlantArena() {
           drawerBadgeText={result.warnings.length > 0 ? String(result.warnings.length) : null}
           drawerBadgeTone={result.warnings.length > 0 ? 'warning' : 'chip'}
           onOpenFeedback={() => setFeedbackOpen(true)}
+          onOpenTour={() => setTourOpen(true)}
         />
 
         <PlantPfdBar
@@ -332,7 +368,7 @@ export function PlantArena() {
           onFocusUnit={handleFocusUnit}
           onFocusRack={() => handleSelectPreset('rack')}
           belowPfdSlot={
-            <div className="pointer-events-none hidden flex-wrap items-center gap-1.5 md:flex">
+            <div className="pointer-events-none hidden flex-wrap items-center gap-1.5 md:flex" data-tour="plant-views">
               <div
                 className="glass pointer-events-auto inline-flex overflow-hidden rounded-full text-[12.5px] font-medium"
                 role="group"
@@ -490,6 +526,14 @@ export function PlantArena() {
               onMutedChange={setVoiceMuted}
             />
           }
+        />
+        <GuidedTour
+          open={tourOpen}
+          steps={PLANT_TOUR_STEPS}
+          onClose={() => {
+            setTourOpen(false);
+            markTourSeen(PLANT_TOUR_ID);
+          }}
         />
       </main>
 

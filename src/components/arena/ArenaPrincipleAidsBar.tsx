@@ -8,6 +8,7 @@ import {
   Eye,
   Flame,
   GitCompareArrows,
+  HelpCircle,
   Layers,
   Layers2,
   MessageSquare,
@@ -67,6 +68,8 @@ export interface ArenaPrincipleAidsBarProps {
   lowPower?: boolean;
   onToggleLowPower?: () => void;
   onOpenFeedback?: () => void;
+  /** Replays the guided tour from the phone view menu. */
+  onOpenTour?: () => void;
   spatialTargets?: SpatialTarget[];
   selectedPartId?: string | null;
   onSelectPart?: (partId: string) => void;
@@ -90,6 +93,7 @@ export function ArenaPrincipleAidsBar({
   lowPower = false,
   onToggleLowPower,
   onOpenFeedback,
+  onOpenTour,
   spatialTargets,
   selectedPartId = null,
   onSelectPart,
@@ -459,6 +463,20 @@ export function ArenaPrincipleAidsBar({
               >
                 <MessageSquare className="h-3 w-3" aria-hidden="true" />
                 Feedback
+              </button>
+            )}
+            {onOpenTour && (
+              <button
+                type="button"
+                onClick={() => {
+                  setMobileMenuOpen(false);
+                  onOpenTour();
+                }}
+                className="focus-ring inline-flex items-center gap-1 rounded-full border px-2.5 py-1 text-[12px] font-medium"
+                style={{ borderColor: C.glassBorder, color: C.textSecondary, backgroundColor: C.bgBase }}
+              >
+                <HelpCircle className="h-3 w-3" aria-hidden="true" />
+                Take the tour
               </button>
             )}
           </div>

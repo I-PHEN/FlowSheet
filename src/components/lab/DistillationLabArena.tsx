@@ -807,6 +807,7 @@ export function DistillationLabArena() {
                 total: missions.total,
                 open: missions.open,
                 onToggle: missions.toggle,
+                afterTour: missions.afterTour,
                 panel: (
                   <MissionPanel ctl={missions} result={displayedResult} onAskGibbs={handleAskGibbs} />
                 ),

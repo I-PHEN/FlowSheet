@@ -2,7 +2,7 @@
 
 import { useState, type ReactNode } from 'react';
 import Link from 'next/link';
-import { ArrowLeft, ChevronDown, Layers, Maximize2, MessageSquare, Minimize2, PanelRight, PanelRightClose } from 'lucide-react';
+import { ArrowLeft, ChevronDown, HelpCircle, Layers, Maximize2, MessageSquare, Minimize2, PanelRight, PanelRightClose } from 'lucide-react';
 import { ProcessXMark, ProcessXName } from '@/components/brand/ProcessXMark';
 import { ThemeToggle } from '@/components/ThemeToggle';
 import { EQUIPMENT_REGISTRY } from '@/lib/arena/equipmentRegistry';
@@ -31,6 +31,8 @@ export interface ArenaHeaderProps {
   drawerBadgeText?: string | null;
   drawerBadgeTone?: 'warning' | 'chip';
   onOpenFeedback?: () => void;
+  /** Replays the guided tour; omit to hide the button. */
+  onOpenTour?: () => void;
 }
 
 export function ArenaHeader({
@@ -48,6 +50,7 @@ export function ArenaHeader({
   drawerBadgeText = null,
   drawerBadgeTone = 'chip',
   onOpenFeedback,
+  onOpenTour,
 }: ArenaHeaderProps) {
   const [switcherOpen, setSwitcherOpen] = useState(false);
   const liveUnits = EQUIPMENT_REGISTRY.filter((u) => u.availableInLab);
@@ -238,6 +241,7 @@ export function ArenaHeader({
           onClick={onToggleDrawer}
           aria-pressed={drawerOpen}
           aria-label="Toggle engineering workbench"
+          data-tour="workbench"
           className="glass focus-ring hover-band inline-flex h-[38px] items-center gap-1.5 rounded-full px-2.5 text-[13px] font-semibold sm:h-[40px] sm:px-3.5"
           style={{
             color: drawerOpen ? C.accentPrimary : C.textPrimary,
@@ -276,6 +280,19 @@ export function ArenaHeader({
           >
             <MessageSquare className="h-3.5 w-3.5" aria-hidden="true" />
             <span className="hidden 2xl:inline">Feedback</span>
+          </button>
+        )}
+
+        {onOpenTour && (
+          <button
+            type="button"
+            onClick={onOpenTour}
+            aria-label="Take the tour"
+            title="Take the tour"
+            className="glass focus-ring hover-band hidden h-[40px] w-[40px] items-center justify-center rounded-full sm:inline-flex"
+            style={{ color: C.textSecondary }}
+          >
+            <HelpCircle className="h-4 w-4" aria-hidden="true" />
           </button>
         )}
 
